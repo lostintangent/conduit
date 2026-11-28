@@ -1,4 +1,3 @@
-import type { SimpleGit } from "simple-git";
 import { afterEach, expect, it, vi } from "vitest";
 import { startSync, stopSync } from "./sync";
 
@@ -16,7 +15,6 @@ vi.mock("../../files/main/ParcelFileWatcher", () => ({
     async dispose() {}
   },
 }));
-vi.mock("./git", () => ({ commitAndPush: vi.fn(), syncRepo: vi.fn() }));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -24,13 +22,7 @@ afterEach(() => {
 
 it("leaves no timers behind when it stops with an edit still waiting to push", async () => {
   vi.useFakeTimers();
-  await startSync(
-    "/repo",
-    "/home",
-    {} as SimpleGit,
-    () => "idle",
-    () => {},
-  );
+  await startSync("/repo", "/home", vi.fn(), vi.fn());
   watcher.modified();
   expect(vi.getTimerCount()).toBe(2);
 

@@ -24,7 +24,13 @@ import {
   discoverDotfilesRepo,
   normalizeDotfilesRepo,
 } from "./gh";
-import { cloneRepo, getRemoteUrl, repoExists, syncRepo } from "./git";
+import {
+  cloneRepo,
+  commitAndPush,
+  getRemoteUrl,
+  repoExists,
+  syncRepo,
+} from "./git";
 import { removeSymlinks } from "./symlinks";
 import { startSync, stopSync } from "./sync";
 
@@ -34,11 +40,10 @@ let repoUrl: string | null | undefined;
 let status: DotfilesStatus = "disabled";
 let isStopped = false;
 let settingRepo = Promise.resolve();
+let gitTask = Promise.resolve();
 
-// Created on first use rather than at import, which runs before main.ts
-// hydrates the login shell's environment.
+// The clone's git, once there's a clone.
 let git: SimpleGit | undefined;
-const currentGit = () => (git ??= createGit());
 
 const homeDirectory = () => app.getPath("home");
 
@@ -55,6 +60,37 @@ function updateStatus(newStatus: DotfilesStatus): void {
   emit("statusChanged", newStatus);
 }
 
+/**
+ * Runs a git task on the clone under the status it shows, and returns whether
+ * it worked. Tasks run one at a time, since the debounced push, the hourly
+ * pull and a manual fetch can land together.
+ */
+function runGit(
+  during: DotfilesStatus,
+  task: () => Promise<void>,
+): Promise<boolean> {
+  const run = gitTask.then(async () => {
+    updateStatus(during);
+    try {
+      await task();
+      updateStatus("idle");
+      return true;
+    } catch (error) {
+      console.error(`Dotfiles failed while ${during}:`, error);
+      updateStatus("failed");
+      return false;
+    }
+  });
+  gitTask = run.then(() => {});
+  return run;
+}
+
+function sync(repoGit: SimpleGit): Promise<boolean> {
+  return runGit("fetching", () =>
+    syncRepo(repoGit, getRepoPath(), homeDirectory()),
+  );
+}
+
 async function deleteRepo(): Promise<void> {
   try {
     await removeSymlinks(getRepoPath(), homeDirectory());
@@ -63,10 +99,6 @@ async function deleteRepo(): Promise<void> {
     console.error("Failed to delete repo:", error);
   }
 }
-
-// ============================================================================
-// Module API
-// ============================================================================
 
 /** Creates a "dotfiles" repo on the user's GitHub account and syncs it. */
 export async function createRepo(): Promise<string> {
@@ -80,18 +112,12 @@ export async function createRepo(): Promise<string> {
   }
 }
 
-/** Pulls the latest changes from the configured repo. */
+/** Syncs the clone with the configured repo. */
 export async function fetch(): Promise<void> {
-  if (!repoUrl) {
+  if (!git) {
     throw new Error("No dotfiles repository configured");
   }
-  await syncRepo(
-    currentGit(),
-    status,
-    updateStatus,
-    getRepoPath(),
-    homeDirectory(),
-  );
+  await sync(git);
 }
 
 /**
@@ -169,9 +195,12 @@ async function applyDotfilesRepo(url: string | undefined): Promise<void> {
 
   repoUrl = normalizedUrl;
   await stopSync();
+  // Let a task that's still running finish with the clone before it changes.
+  await gitTask;
 
   // Disable if URL is cleared or invalid
   if (!normalizedUrl) {
+    git = undefined;
     await deleteRepo();
     updateStatus("disabled");
     return;
@@ -191,20 +220,25 @@ async function applyDotfilesRepo(url: string | undefined): Promise<void> {
     !remoteUrl || normalizeDotfilesRepo(remoteUrl) !== normalizedUrl;
 
   if (needsClone) {
+    git = undefined;
     await deleteRepo();
-    git = await cloneRepo(
-      normalizedUrl,
-      repoPath,
-      home,
-      currentGit(),
-      updateStatus,
+    const cloned = await runGit("cloning", () =>
+      cloneRepo(normalizedUrl, repoPath, home),
     );
+    if (!cloned) return;
+    git = createGit(repoPath);
   } else {
     // Repo exists with matching remote - sync latest changes
     git = createGit(repoPath);
-    await syncRepo(git, status, updateStatus, repoPath, home);
+    await sync(git);
   }
 
   if (isStopped) return;
-  await startSync(repoPath, home, git, () => status, updateStatus);
+  const repoGit = git;
+  await startSync(
+    repoPath,
+    home,
+    () => sync(repoGit),
+    () => runGit("pushing", () => commitAndPush(repoGit)),
+  );
 }

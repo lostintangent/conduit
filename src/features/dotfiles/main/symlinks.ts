@@ -22,46 +22,15 @@ const MACOS_PROTECTED_DIRECTORIES = new Set([
   "Applications",
 ]);
 
-// ============================================================================
-// Helper Functions
-// ============================================================================
-
-/**
- * Gets the target path of a symlink.
- * @returns The symlink target path, or null if the path is not a symlink or cannot be read.
- */
-async function getSymlinkTarget(linkPath: string): Promise<string | null> {
-  try {
-    const stats = await fs.lstat(linkPath);
-    if (!stats.isSymbolicLink()) return null;
-    return await fs.readlink(linkPath);
-  } catch {
-    return null;
-  }
+/** Where a symlink points, or null for anything that isn't one. */
+async function readLink(linkPath: string): Promise<string | null> {
+  return fs.readlink(linkPath).catch(() => null);
 }
 
-/**
- * Checks if a path is a symlink pointing to a specific target.
- */
-async function isSymlinkTo(
-  linkPath: string,
-  targetPath: string,
-): Promise<boolean> {
-  const target = await getSymlinkTarget(linkPath);
-  return target === targetPath;
-}
-
-/**
- * Checks if a symlink points somewhere inside the given directory.
- */
-async function isSymlinkInto(
-  linkPath: string,
-  directoryPath: string,
-): Promise<boolean> {
-  const target = await getSymlinkTarget(linkPath);
+function isInside(target: string | null, directory: string): boolean {
   return (
     target !== null &&
-    (target.startsWith(directoryPath + path.sep) || target === directoryPath)
+    (target === directory || target.startsWith(directory + path.sep))
   );
 }
 
@@ -76,7 +45,7 @@ async function isParentSymlinkedToRepo(
   let current = path.dirname(destPath);
 
   while (current.length >= homeDirectory.length && current !== homeDirectory) {
-    if (await isSymlinkInto(current, repoPath)) {
+    if (isInside(await readLink(current), repoPath)) {
       return true;
     }
     const parent = path.dirname(current);
@@ -86,10 +55,6 @@ async function isParentSymlinkedToRepo(
 
   return false;
 }
-
-// ============================================================================
-// Public API
-// ============================================================================
 
 /**
  * Synchronizes symlinks between the dotfiles repo and home directory.
@@ -132,13 +97,15 @@ export async function removeSymlinks(
     try {
       const destStats = await fs.lstat(destPath);
 
-      if (await isSymlinkTo(destPath, sourcePath)) {
-        await fs.unlink(destPath);
-      } else if (destStats.isDirectory()) {
-        const sourceStats = await fs.lstat(sourcePath);
-        if (sourceStats.isDirectory()) {
-          await removeSymlinks(sourcePath, destPath);
+      if (destStats.isSymbolicLink()) {
+        if ((await fs.readlink(destPath)) === sourcePath) {
+          await fs.unlink(destPath);
         }
+      } else if (
+        destStats.isDirectory() &&
+        (await fs.lstat(sourcePath)).isDirectory()
+      ) {
+        await removeSymlinks(sourcePath, destPath);
       }
     } catch {
       // Dest doesn't exist, nothing to remove
@@ -159,13 +126,13 @@ export async function syncSymlink(
   filePath: string,
   remove = false,
 ): Promise<void> {
-  if (!filePath.startsWith(repoPath)) return;
+  if (!isInside(filePath, repoPath)) return;
 
   const relativePath = path.relative(repoPath, filePath);
   const destPath = path.join(homeDirectory, relativePath);
 
   if (remove) {
-    if (await isSymlinkTo(destPath, filePath)) {
+    if ((await readLink(destPath)) === filePath) {
       await fs.unlink(destPath);
     }
     return;
@@ -185,21 +152,12 @@ export async function syncSymlink(
   }
 
   try {
-    const sourceStats = await fs.lstat(filePath);
     await fs.mkdir(path.dirname(destPath), { recursive: true });
-    await fs.symlink(
-      filePath,
-      destPath,
-      sourceStats.isDirectory() ? "junction" : "file",
-    );
+    await fs.symlink(filePath, destPath);
   } catch (err) {
     console.warn(`Failed to sync symlink for ${relativePath}:`, err);
   }
 }
-
-// ============================================================================
-// Internal Functions
-// ============================================================================
 
 /**
  * Creates symlinks from repo to home directory, recursively merging with
@@ -223,35 +181,23 @@ export async function createSymlinks(
     const dest = path.join(destDir, item);
 
     try {
-      const sourceStats = await fs.lstat(source);
-      let destStats = null;
+      const destStats = await fs.lstat(dest).catch(() => null);
 
-      try {
-        destStats = await fs.lstat(dest);
-      } catch {
-        // Dest doesn't exist
-      }
-
-      if (destStats) {
-        if (destStats.isSymbolicLink()) {
-          // Ours already, or another tool's, which stays where it points
-        } else if (destStats.isDirectory() && sourceStats.isDirectory()) {
-          // Both are real directories, recurse to merge
-          await createSymlinks(source, dest);
-        } else {
-          // Conflict: existing file, skip to preserve user data
-          console.warn(
-            `Skipping symlink for ${item}: already exists and is not a symlink/mergeable dir`,
-          );
-        }
-      } else {
-        // Dest doesn't exist, create symlink
-        await fs.symlink(
-          source,
-          dest,
-          sourceStats.isDirectory() ? "junction" : "file",
+      if (!destStats) {
+        await fs.symlink(source, dest);
+      } else if (
+        destStats.isDirectory() &&
+        (await fs.lstat(source)).isDirectory()
+      ) {
+        // Both are real directories, recurse to merge
+        await createSymlinks(source, dest);
+      } else if (!destStats.isSymbolicLink()) {
+        // Conflict: existing file, skip to preserve user data
+        console.warn(
+          `Skipping symlink for ${item}: already exists and is not a symlink/mergeable dir`,
         );
       }
+      // A symlink is ours already, or another tool's, which stays
     } catch (err) {
       console.warn(`Failed to process symlink for ${item}:`, err);
     }
@@ -291,8 +237,8 @@ async function cleanupBrokenSymlinks(
       const stats = await fs.lstat(itemPath);
 
       if (stats.isSymbolicLink()) {
-        if (await isSymlinkInto(itemPath, repoPath)) {
-          const target = await fs.readlink(itemPath);
+        const target = await fs.readlink(itemPath);
+        if (isInside(target, repoPath)) {
           try {
             await fs.access(target);
           } catch {
