@@ -22,7 +22,7 @@ import {
   type TerminalConfig,
 } from "@features/workbench/model";
 import type { PaneType } from "@shared/types/panes";
-import { preCommands } from "@features/workbench/client/preCommands/registeredPreCommands";
+import { preCommands } from "@features/workbench/client/preCommands";
 import { openQuickEditor } from "@features/workbench/client/actions/tab";
 import { settingsMutations, useSettings } from "../../../client/queries";
 import { useMutation } from "@tanstack/react-query";

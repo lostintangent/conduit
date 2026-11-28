@@ -801,33 +801,17 @@ export async function splitPaneWithAgentSession(
 
   try {
     const session = await api.agents.spawnSession(paneCwd);
-    if (!session) {
-      return;
-    }
-
     await splitPane(tabId, paneId, direction, insertBefore, {
       terminalOptions: { cwd: session.worktreePath },
       agentSession: session,
     });
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-
-    if (errorMessage.includes("Unable to find a Git repository")) {
-      enqueueNotification({
-        kind: "error",
-        message: "No Git repository found",
-        details:
-          "The current directory is not part of a Git repository. Agent sessions require a Git repository to create an isolated worktree.",
-        autoCloseMs: 5000,
-      });
-    } else {
-      enqueueNotification({
-        kind: "error",
-        message: "Failed to spawn agent session",
-        details: errorMessage,
-        autoCloseMs: 5000,
-      });
-    }
+    enqueueNotification({
+      kind: "error",
+      message: "Failed to spawn agent session",
+      details: error instanceof Error ? error.message : String(error),
+      autoCloseMs: 5000,
+    });
     console.error("Failed to spawn agent session during split", error);
   }
 }

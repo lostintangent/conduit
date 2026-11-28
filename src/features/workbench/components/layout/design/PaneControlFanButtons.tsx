@@ -6,7 +6,7 @@ import {
   isTerminalConfig,
   MAX_ACTIONS,
 } from "@features/workbench/model";
-import { runPreCommand } from "@features/workbench/client/preCommands/registeredPreCommands";
+import { runPreCommand } from "@features/workbench/client/preCommands";
 import { enqueueNotification } from "@features/workbench/client/actions/notifications";
 import {
   openBrowserPane,

@@ -698,15 +698,6 @@ export async function duplicateTabIntoWorktree(
     );
   }
 
-  // Check if the directory is in a git repository
-  const hasGitRepo = (await api.git.findRoot(cwd)) !== null;
-  if (!hasGitRepo) {
-    throw new Error(
-      "Cannot create worktree: Current directory is not in a git repository",
-    );
-  }
-
-  // Create a new agent session (worktree)
   const session = await api.agents.spawnSession(cwd);
 
   // Duplicate the tab with the worktree path as CWD and agent session metadata

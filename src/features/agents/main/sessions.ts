@@ -155,7 +155,7 @@ export async function spawnSession(
   const repoRoot = await findRepoRoot(cwd);
   if (!repoRoot) {
     throw new Error(
-      `Unable to find a Git repository root above ${path.resolve(cwd)}`,
+      "No Git repository found. Agent sessions require a Git repository to create an isolated worktree.",
     );
   }
 
