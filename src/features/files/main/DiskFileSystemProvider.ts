@@ -1,8 +1,8 @@
 /**
  * DiskFileSystemProvider - Filesystem provider for local disk operations.
  *
- * This is the core implementation of the FileSystemProvider interface,
- * providing unified file operations with integrated watching and caching.
+ * It owns the operations that use its watcher or the directory cache, and
+ * emits an event for every change. Reads that use neither are `diskReads`.
  *
  * Key Features:
  * 1. **Integrated Watching**: Uses ParcelFileWatcher for real-time change detection
@@ -37,7 +37,6 @@ import {
   type FileDeletedEvent,
   type FileRenamedEvent,
   type FileStat,
-  type FileSystemProvider,
 } from "../model";
 
 // ============================================================================
@@ -114,13 +113,12 @@ export const diskReads = {
  *
  * // File operations
  * await provider.writeFile('/project/src/new.ts', Buffer.from('// code'));
- * const content = await provider.readFile('/project/src/new.ts');
  *
  * // Cleanup
  * provider.dispose();
  * ```
  */
-export class DiskFileSystemProvider implements FileSystemProvider {
+export class DiskFileSystemProvider {
   readonly cwd: string;
 
   // -------------------------------------------------------------------------
@@ -195,14 +193,7 @@ export class DiskFileSystemProvider implements FileSystemProvider {
   // -------------------------------------------------------------------------
 
   /**
-   * Get metadata for a file or directory.
-   */
-  stat(path: string): Promise<FileStat> {
-    return diskReads.stat(path);
-  }
-
-  /**
-   * List contents of a directory.
+   * List contents of a directory, folders first, then files, by name.
    *
    * Uses cache-first strategy:
    * 1. Return cached entries immediately if available
@@ -233,23 +224,6 @@ export class DiskFileSystemProvider implements FileSystemProvider {
   }
 
   /**
-   * Read complete file contents as binary.
-   */
-  readFile(filePath: string): Promise<Uint8Array> {
-    return diskReads.readFile(filePath);
-  }
-
-  /**
-   * Read complete file contents as text (UTF-8).
-   *
-   * Convenience method that returns a string directly, avoiding the need
-   * for TextDecoder on the caller side.
-   */
-  readTextFile(filePath: string): Promise<string> {
-    return diskReads.readTextFile(filePath);
-  }
-
-  /**
    * Write content to a file.
    *
    * Creates parent directories if they don't exist.
@@ -272,7 +246,7 @@ export class DiskFileSystemProvider implements FileSystemProvider {
   }
 
   /**
-   * Delete a file or directory.
+   * Delete a file or directory. A folder that isn't empty needs `recursive`.
    *
    * Updates the directory cache in-place for immediate consistency.
    */
@@ -362,13 +336,6 @@ export class DiskFileSystemProvider implements FileSystemProvider {
 
     // Initialize the new directory as empty in cache
     DirectoryCache.set(dirPath, []);
-  }
-
-  /**
-   * Check if a path exists.
-   */
-  exists(path: string): Promise<boolean> {
-    return diskReads.exists(path);
   }
 
   // -------------------------------------------------------------------------
@@ -701,7 +668,7 @@ export class DiskFileSystemProvider implements FileSystemProvider {
 
     try {
       // Check if directory still exists
-      const exists = await this.exists(normalizedPath);
+      const exists = await diskReads.exists(normalizedPath);
       if (!exists) {
         DirectoryCache.delete(normalizedPath);
         return;

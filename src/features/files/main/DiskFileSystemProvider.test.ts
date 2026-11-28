@@ -149,7 +149,7 @@ vi.mock("./DirectoryCache", () => ({
 // Imports (after mocks)
 // ============================================================================
 
-import { DiskFileSystemProvider } from "./DiskFileSystemProvider";
+import { DiskFileSystemProvider, diskReads } from "./DiskFileSystemProvider";
 
 // ============================================================================
 // Test Helpers
@@ -244,14 +244,14 @@ describe("DiskFileSystemProvider", () => {
   });
 
   // ===========================================================================
-  // stat()
+  // diskReads.stat()
   // ===========================================================================
 
-  describe("stat()", () => {
+  describe("diskReads.stat()", () => {
     it("should return file stats for a file", async () => {
       mockStat.mockResolvedValue(createMockStats({ isDirectory: () => false }));
 
-      const result = await provider.stat("/test/project/file.ts");
+      const result = await diskReads.stat("/test/project/file.ts");
 
       expect(result).toEqual({
         type: "file",
@@ -270,7 +270,7 @@ describe("DiskFileSystemProvider", () => {
         }),
       );
 
-      const result = await provider.stat("/test/project/src");
+      const result = await diskReads.stat("/test/project/src");
 
       expect(result).toEqual({
         type: "directory",
@@ -288,7 +288,7 @@ describe("DiskFileSystemProvider", () => {
         }),
       );
 
-      const result = await provider.stat("/test/project/readonly.ts");
+      const result = await diskReads.stat("/test/project/readonly.ts");
 
       expect(result.readonly).toBe(true);
     });
@@ -298,7 +298,7 @@ describe("DiskFileSystemProvider", () => {
         new Error("ENOENT: no such file or directory"),
       );
 
-      await expect(provider.stat("/test/project/missing.ts")).rejects.toThrow(
+      await expect(diskReads.stat("/test/project/missing.ts")).rejects.toThrow(
         "ENOENT",
       );
     });
@@ -377,15 +377,15 @@ describe("DiskFileSystemProvider", () => {
   });
 
   // ===========================================================================
-  // readFile()
+  // diskReads.readFile()
   // ===========================================================================
 
-  describe("readFile()", () => {
+  describe("diskReads.readFile()", () => {
     it("should return file contents as Uint8Array", async () => {
       const content = Buffer.from("const x = 1;");
       mockReadFile.mockResolvedValue(content);
 
-      const result = await provider.readFile("/test/project/file.ts");
+      const result = await diskReads.readFile("/test/project/file.ts");
 
       expect(result).toBeInstanceOf(Uint8Array);
       expect(Buffer.from(result).toString()).toBe("const x = 1;");
@@ -395,7 +395,7 @@ describe("DiskFileSystemProvider", () => {
       const binaryContent = Buffer.from([0x00, 0x01, 0x02, 0xff]);
       mockReadFile.mockResolvedValue(binaryContent);
 
-      const result = await provider.readFile("/test/project/image.png");
+      const result = await diskReads.readFile("/test/project/image.png");
 
       expect(result).toEqual(new Uint8Array([0x00, 0x01, 0x02, 0xff]));
     });
@@ -404,7 +404,7 @@ describe("DiskFileSystemProvider", () => {
       mockReadFile.mockRejectedValue(new Error("ENOENT"));
 
       await expect(
-        provider.readFile("/test/project/missing.ts"),
+        diskReads.readFile("/test/project/missing.ts"),
       ).rejects.toThrow("ENOENT");
     });
   });
@@ -550,14 +550,14 @@ describe("DiskFileSystemProvider", () => {
   });
 
   // ===========================================================================
-  // exists()
+  // diskReads.exists()
   // ===========================================================================
 
-  describe("exists()", () => {
+  describe("diskReads.exists()", () => {
     it("should return true for existing files", async () => {
       mockAccess.mockResolvedValue(undefined);
 
-      const result = await provider.exists("/test/project/file.ts");
+      const result = await diskReads.exists("/test/project/file.ts");
 
       expect(result).toBe(true);
     });
@@ -565,7 +565,7 @@ describe("DiskFileSystemProvider", () => {
     it("should return false for non-existent files", async () => {
       mockAccess.mockRejectedValue(new Error("ENOENT"));
 
-      const result = await provider.exists("/test/project/missing.ts");
+      const result = await diskReads.exists("/test/project/missing.ts");
 
       expect(result).toBe(false);
     });

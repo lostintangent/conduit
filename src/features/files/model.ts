@@ -10,8 +10,6 @@
  * - Two file types only: 'file' | 'directory' (no symlinks for now)
  */
 
-import type { Event } from "@shared/EventEmitter";
-
 // ============================================================================
 // Constants
 // ============================================================================
@@ -156,128 +154,6 @@ export type { Disposable, Event } from "@shared/EventEmitter";
  * This is a simpler alternative to Disposable for renderer-side callbacks.
  */
 export type Cleanup = () => void;
-
-/**
- * The core filesystem provider interface.
- *
- * Provides unified file operations with integrated change watching.
- * All paths are absolute. The provider is scoped to a CWD but can
- * access any path on the filesystem.
- *
- * Key Design Points:
- * 1. Operations are async (return Promises)
- * 2. Events fire automatically when files change
- * 3. Watching is integrated - no separate setup required
- * 4. Provider manages its own lifecycle (watcher, cache, etc.)
- *
- * @example
- * ```typescript
- * const provider = await service.getProvider('/project');
- *
- * // Read directory (automatically sets up watching)
- * const entries = await provider.readDirectory('/project/src');
- *
- * // Subscribe to changes
- * provider.onDirectoryListingChanged((event) => {
- *   console.log('Directory changed:', event.path);
- * });
- * ```
- */
-export interface FileSystemProvider {
-  /** The current working directory this provider is scoped to */
-  readonly cwd: string;
-
-  // -------------------------------------------------------------------------
-  // File Operations
-  // -------------------------------------------------------------------------
-
-  /**
-   * Get metadata for a file or directory.
-   * @throws If path does not exist
-   */
-  stat(path: string): Promise<FileStat>;
-
-  /**
-   * List contents of a directory.
-   *
-   * Returns entries sorted: directories first, then files, alphabetically.
-   * Results are cached and automatically invalidated when files change.
-   *
-   * @throws If dirPath is not a directory or does not exist
-   */
-  readDirectory(dirPath: string): Promise<DirectoryEntry[]>;
-
-  /**
-   * Read complete file contents.
-   * @throws If filePath is not a file or does not exist
-   */
-  readFile(filePath: string): Promise<Uint8Array>;
-
-  /**
-   * Write content to a file.
-   *
-   * Creates the file if it doesn't exist.
-   * Creates parent directories if they don't exist.
-   */
-  writeFile(filePath: string, content: Uint8Array): Promise<void>;
-
-  /**
-   * Delete a file or directory.
-   *
-   * @param options.recursive - Required for non-empty directories
-   * @throws If path does not exist or directory is non-empty without recursive
-   */
-  delete(path: string, options?: DeleteOptions): Promise<void>;
-
-  /**
-   * Rename or move a file/directory.
-   *
-   * @throws If oldPath does not exist or newPath already exists
-   */
-  rename(oldPath: string, newPath: string): Promise<void>;
-
-  /**
-   * Create a directory.
-   *
-   * Creates parent directories if they don't exist (like `mkdir -p`).
-   */
-  createDirectory(dirPath: string): Promise<void>;
-
-  /**
-   * Check if a path exists.
-   *
-   * Unlike other methods, this never throws - returns false if not found.
-   */
-  exists(path: string): Promise<boolean>;
-
-  // -------------------------------------------------------------------------
-  // Events
-  // -------------------------------------------------------------------------
-
-  /** Fired when directory contents change (files added, removed, renamed) */
-  readonly onDirectoryListingChanged: Event<DirectoryListingChangedEvent>;
-
-  /** Fired when a file's content is modified externally */
-  readonly onFileContentChanged: Event<FileContentChangedEvent>;
-
-  /** Fired when a file/directory is renamed or moved */
-  readonly onFileRenamed: Event<FileRenamedEvent>;
-
-  /** Fired when a file/directory is deleted */
-  readonly onFileDeleted: Event<FileDeletedEvent>;
-
-  // -------------------------------------------------------------------------
-  // Lifecycle
-  // -------------------------------------------------------------------------
-
-  /**
-   * Clean up resources (stop watcher, clear timers, etc.).
-   *
-   * Called automatically by FileSystemProviderService when reference
-   * count drops to zero and grace period expires.
-   */
-  dispose(): void;
-}
 
 /** An event from a `files.subscribe` watcher, which carries its id. */
 type Subscribed<Event> = Event & { subscriptionId: string };

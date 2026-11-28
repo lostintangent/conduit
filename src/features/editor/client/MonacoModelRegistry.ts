@@ -9,8 +9,8 @@
  * - **Preserved Undo/Redo**: Undo history lives in the model, so it survives tab switches.
  * - **Version-Based Dirty Tracking**: Uses Monaco's alternativeVersionId for accurate
  *   dirty detection that works correctly with undo/redo.
- * - **External Change Detection**: Integrates with FileSystemProvider to detect when
- *   files are modified externally, enabling auto-reload or conflict warnings.
+ * - **External Change Detection**: Listens for the files watcher's content changes to
+ *   detect when files are modified externally, enabling auto-reload or conflict warnings.
  *
  * Key Design Decisions:
  *
