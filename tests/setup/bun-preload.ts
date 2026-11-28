@@ -4,6 +4,10 @@ import { plugin } from "bun";
 import { afterAll, beforeEach } from "bun:test";
 import { holdEarlyChildExits } from "./spawn";
 
+// Bun only sets NODE_ENV to "test" when it's unset, and a caller's
+// NODE_ENV=production loads React's production build, which has no act().
+process.env.NODE_ENV = "test";
+
 // Monaco doesn't load in happy-dom, so tests get these mocks instead:
 // monaco-mock.ts for the package itself and monaco-esm-mock.ts for any subpath
 // (CSS, workers, language contributions).
