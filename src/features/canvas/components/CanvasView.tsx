@@ -40,11 +40,5 @@ export function CanvasView({ cwd, isLocked }: CanvasViewProps) {
     prevStateRef.current = { cwd, isLocked, paneId };
   }, [cwd, isLocked, paneId]);
 
-  // Construct a minimal pane object for the CanvasPane
-  const pane = {
-    id: paneId,
-    type: "canvas" as const,
-  };
-
-  return <CanvasPane pane={pane} paneId={paneId} onContextMenu={noop} />;
+  return <CanvasPane paneId={paneId} onContextMenu={noop} />;
 }

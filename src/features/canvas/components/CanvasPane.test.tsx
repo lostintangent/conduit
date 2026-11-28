@@ -21,11 +21,7 @@ const renderInTab = ({ quick = false } = {}) => {
     <TooltipProvider>
       <Activity mode={mode}>
         <div data-quick-pane={quick ? "" : undefined}>
-          <CanvasPane
-            pane={{ id: paneId, type: "canvas" }}
-            paneId={paneId}
-            onContextMenu={() => {}}
-          />
+          <CanvasPane paneId={paneId} onContextMenu={() => {}} />
         </div>
       </Activity>
     </TooltipProvider>

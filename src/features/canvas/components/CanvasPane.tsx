@@ -1,9 +1,22 @@
 import { useFocusWhenActive } from "@/hooks/useFocusWhenActive";
 import { useImageDrop } from "@/hooks/useImageDrop";
 import { useOnHide } from "@/hooks/useOnHide";
-import { DEFAULT_CANVAS_STATE } from "@features/canvas/client/canvasStore";
+import {
+  DEFAULT_CANVAS_STATE,
+  addElement,
+  canvasStateAtomFamily,
+  clearCanvas,
+  deleteElements,
+  restyleElements,
+  setBackgroundColor,
+  setSelectedIds,
+  setViewport,
+  toggleDotGrid,
+  updateCanvasState,
+  updateElement,
+  updateElementPosition,
+} from "@features/canvas/client/canvasStore";
 import { resolveColor, watchAppTheme } from "@/utils/theme";
-import type { CanvasPane as CanvasPaneType } from "@shared/types/panes";
 import type {
   CanvasElement,
   CanvasTool,
@@ -21,6 +34,7 @@ import {
   createTextElement,
   generateElementId,
 } from "@features/canvas/model";
+import { useSelector } from "@tanstack/react-store";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   ElementStyle,
@@ -28,8 +42,6 @@ import type {
   ShapeSize,
 } from "./history/canvasHistory";
 import { useCanvasHistory } from "./history/useCanvasHistory";
-import { useCanvasState } from "./hooks/useCanvasState";
-import { useViewport } from "./hooks/useViewport";
 import { renderDotGrid } from "./render/dotGrid";
 import {
   applyStrokeStyle,
@@ -53,13 +65,21 @@ import {
   calculateRotation,
   getCursorForHandle,
 } from "./utils/transformUtils";
+import {
+  RESET_VIEWPORT,
+  ZOOM_STEP,
+  panBy,
+  screenToCanvas,
+  zoomAtCenter,
+  zoomAtPoint,
+  zoomToFit,
+} from "./utils/viewport";
 
 // =============================================================================
 // Types
 // =============================================================================
 
 type CanvasPaneProps = {
-  pane: CanvasPaneType;
   paneId: string;
   tabId?: string;
   onContextMenu: (coords: { clientX: number; clientY: number }) => void;
@@ -208,9 +228,8 @@ function getSelectedStyleInfo(
 // =============================================================================
 
 export function CanvasPane({
-  pane: _pane,
   paneId,
-  tabId: _tabId,
+  tabId,
   onContextMenu,
   isActive = false,
 }: CanvasPaneProps) {
@@ -245,40 +264,36 @@ export function CanvasPane({
     size: { width: number; height: number };
   } | null>(null);
 
-  // Canvas state from global store
-  const {
-    elements,
-    selectedIds,
-    backgroundColor,
-    showDotGrid,
-    addElement,
-    updateElement,
-    deleteElements,
-    deleteSelectedElements,
-    selectElements,
-    clearSelection,
-    clearCanvas,
-    setBackgroundColor,
-    toggleDotGrid,
-    setElements,
-    addElementsAtIndices,
-    updateElementPosition,
-    updateElementStyle,
-  } = useCanvasState(paneId);
+  const { elements, selectedIds, backgroundColor, showDotGrid, viewport } =
+    useSelector(canvasStateAtomFamily(paneId));
 
   // Operations for undo/redo
   const historyOperations = {
-    addElement,
-    deleteElements,
-    updateElementPosition,
+    addElement: (element: CanvasElement) => addElement(paneId, element),
+    deleteElements: (ids: string[]) => deleteElements(paneId, ids),
+    updateElementPosition: (id: string, x: number, y: number) =>
+      updateElementPosition(paneId, id, x, y),
     updateElementTransform: (id: string, transform: Transform) =>
-      updateElement(id, { transform }),
-    updateElementStyle,
-    setElements,
-    addElementsAtIndices,
-    clearCanvas,
+      updateElement(paneId, id, { transform }),
+    updateElementStyle: (id: string, style: ElementStyle) =>
+      restyleElements(paneId, [id], style),
+    setElements: (newElements: CanvasElement[]) =>
+      updateCanvasState(paneId, (s) => ({ ...s, elements: newElements })),
+    addElementsAtIndices: (
+      items: Array<{ element: CanvasElement; index: number }>,
+    ) =>
+      updateCanvasState(paneId, (s) => {
+        const newElements = [...s.elements];
+        for (const { element, index } of [...items].sort(
+          (a, b) => a.index - b.index,
+        )) {
+          newElements.splice(Math.min(index, newElements.length), 0, element);
+        }
+        return { ...s, elements: newElements };
+      }),
+    clearCanvas: () => clearCanvas(paneId),
     updateLineEndpoint: (id: string, transform: Transform, size: ShapeSize) =>
-      updateElement(id, { transform, size }),
+      updateElement(paneId, id, { transform, size }),
   };
 
   // Undo/redo history
@@ -310,22 +325,10 @@ export function CanvasPane({
   // Get device pixel ratio for crisp rendering on high-DPI displays
   const dpr = window.devicePixelRatio || 1;
 
-  // Viewport state (zoom and pan)
-  const {
-    viewport,
-    screenToCanvas,
-    zoomIn,
-    zoomOut,
-    resetZoom,
-    zoomToFit,
-    panBy,
-    handleWheel,
-  } = useViewport(paneId);
-
-  // Wrap zoomToFit with bounds calculation
+  const resetZoom = () => setViewport(paneId, RESET_VIEWPORT);
   const handleZoomToFit = () => {
     const bounds = calculateElementsBoundingBox(elements);
-    zoomToFit(bounds, canvasSize.width, canvasSize.height);
+    setViewport(paneId, zoomToFit(bounds, canvasSize.width, canvasSize.height));
   };
 
   // Pan state
@@ -345,7 +348,7 @@ export function CanvasPane({
   // Wrap setTool to clear selection when switching tools
   const setTool = (newTool: CanvasTool) => {
     if (newTool !== tool) {
-      clearSelection();
+      setSelectedIds(paneId, []);
     }
     setToolInternal(newTool);
   };
@@ -364,9 +367,9 @@ export function CanvasPane({
         canvasSize.height / 2 / viewport.zoom - viewport.panY,
       );
 
-      addElement(imageElement);
+      addElement(paneId, imageElement);
       recordAdd([imageElement]);
-      selectElements([imageElement.id]);
+      setSelectedIds(paneId, [imageElement.id]);
       setToolInternal("select");
     } catch (err) {
       console.error("Failed to add image to canvas:", err);
@@ -434,9 +437,9 @@ export function CanvasPane({
   // ---------------------------------------------------------------------------
   useEffect(() => {
     if (backgroundColor === DEFAULT_CANVAS_STATE.backgroundColor) {
-      setBackgroundColor(getThemeBackgroundColor());
+      setBackgroundColor(paneId, getThemeBackgroundColor());
     }
-  }, [backgroundColor, setBackgroundColor]);
+  }, [backgroundColor, paneId]);
 
   // ---------------------------------------------------------------------------
   // Track container size
@@ -566,13 +569,13 @@ export function CanvasPane({
     return watchAppTheme(() => {
       const previousForeground = themeForeground;
       themeForeground = getThemeForegroundColor();
-      setBackgroundColor(getThemeBackgroundColor());
+      setBackgroundColor(paneId, getThemeBackgroundColor());
       // Keep the pen on the theme's foreground unless the user picked a color
       setStrokeColor((current) =>
         current === previousForeground ? themeForeground : current,
       );
     });
-  }, [setBackgroundColor]);
+  }, [paneId]);
 
   // ---------------------------------------------------------------------------
   // Reset interaction - clears a drawing/dragging operation without committing
@@ -609,7 +612,7 @@ export function CanvasPane({
         { color: strokeColor, width: strokeWidth },
         tool === "eraser",
       );
-      addElement(stroke);
+      addElement(paneId, stroke);
       recordAdd([stroke]);
     }
 
@@ -634,7 +637,7 @@ export function CanvasPane({
         },
         shapePreview.rotation ?? 0,
       );
-      addElement(shape);
+      addElement(paneId, shape);
       recordAdd([shape]);
     }
 
@@ -822,7 +825,7 @@ export function CanvasPane({
         selectedIds.includes(el.id),
       );
       recordDelete(selectedElements, elements);
-      deleteSelectedElements();
+      deleteElements(paneId, selectedIds);
     }
     // Escape to clear selection or cancel text input. Only an Escape it
     // doesn't use reaches a quick pane around it, which closes on it, and
@@ -834,7 +837,7 @@ export function CanvasPane({
         setIsAddingText(false);
       } else if (selectedIds.length > 0) {
         e.stopPropagation();
-        clearSelection();
+        setSelectedIds(paneId, []);
       } else if (
         elements.length > 0 &&
         e.currentTarget.closest("[data-quick-pane]")
@@ -891,10 +894,13 @@ export function CanvasPane({
       })) as CanvasElement[];
 
       for (const element of newElements) {
-        addElement(element);
+        addElement(paneId, element);
       }
       recordAdd(newElements);
-      selectElements(newElements.map((el) => el.id));
+      setSelectedIds(
+        paneId,
+        newElements.map((el) => el.id),
+      );
     } catch {
       // Not valid canvas element data - ignore
     }
@@ -928,7 +934,7 @@ export function CanvasPane({
     const canvas = canvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    return screenToCanvas(e.clientX, e.clientY, rect);
+    return screenToCanvas(viewport, e.clientX, e.clientY, rect);
   };
 
   // ---------------------------------------------------------------------------
@@ -1010,12 +1016,12 @@ export function CanvasPane({
           if (e.shiftKey) {
             // Add to selection
             if (!selectedIds.includes(hitElement.id)) {
-              selectElements([...selectedIds, hitElement.id]);
+              setSelectedIds(paneId, [...selectedIds, hitElement.id]);
             }
           } else {
             // Select single element (or keep if already selected for drag)
             if (!selectedIds.includes(hitElement.id)) {
-              selectElements([hitElement.id]);
+              setSelectedIds(paneId, [hitElement.id]);
             }
           }
           // Start drag
@@ -1046,7 +1052,7 @@ export function CanvasPane({
           preMarqueeSelectionRef.current = e.shiftKey ? [...selectedIds] : [];
 
           if (!e.shiftKey) {
-            clearSelection();
+            setSelectedIds(paneId, []);
           }
         }
         break;
@@ -1076,7 +1082,7 @@ export function CanvasPane({
     if (isPanning && panStartRef.current) {
       const deltaX = e.clientX - panStartRef.current.x;
       const deltaY = e.clientY - panStartRef.current.y;
-      panBy(deltaX, deltaY);
+      setViewport(paneId, panBy(viewport, deltaX, deltaY));
       panStartRef.current = { x: e.clientX, y: e.clientY };
       return;
     }
@@ -1113,7 +1119,7 @@ export function CanvasPane({
             x: element.transform.x,
             y: element.transform.y,
           });
-          updateElement(element.id, {
+          updateElement(paneId, element.id, {
             transform: {
               ...element.transform,
               rotation: newRotation,
@@ -1157,7 +1163,7 @@ export function CanvasPane({
               Math.PI;
 
             // Bake scale into size and reset scale to 1.0
-            updateElement(element.id, {
+            updateElement(paneId, element.id, {
               size: {
                 width: newLength,
                 height: element.size.height,
@@ -1181,7 +1187,7 @@ export function CanvasPane({
             resizeStartRef.current.scale,
             element.transform.rotation,
           );
-          updateElement(element.id, {
+          updateElement(paneId, element.id, {
             transform: {
               ...element.transform,
               scaleX,
@@ -1203,7 +1209,7 @@ export function CanvasPane({
         const startPos = dragElementStartPositions.current.get(id);
         if (startPos) {
           // Use updateElementPosition to preserve rotation/scale
-          updateElementPosition(id, startPos.x + dx, startPos.y + dy);
+          updateElementPosition(paneId, id, startPos.x + dx, startPos.y + dy);
         }
       }
       return;
@@ -1228,7 +1234,7 @@ export function CanvasPane({
       const newSelection = [
         ...new Set([...preMarqueeSelectionRef.current, ...intersectingIds]),
       ];
-      selectElements(newSelection);
+      setSelectedIds(paneId, newSelection);
       return;
     }
 
@@ -1313,9 +1319,19 @@ export function CanvasPane({
   // ---------------------------------------------------------------------------
   const handleWheelEvent = (e: React.WheelEvent) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    handleWheel(e, rect);
+    if (!canvas || (!e.ctrlKey && !e.metaKey)) return;
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 1 / ZOOM_STEP : ZOOM_STEP;
+    setViewport(
+      paneId,
+      zoomAtPoint(
+        viewport,
+        viewport.zoom * factor,
+        e.clientX,
+        e.clientY,
+        canvas.getBoundingClientRect(),
+      ),
+    );
   };
 
   // ---------------------------------------------------------------------------
@@ -1350,7 +1366,7 @@ export function CanvasPane({
         fontFamily: FONT_FAMILY,
         color: strokeColor,
       });
-      addElement(textElement);
+      addElement(paneId, textElement);
       recordAdd([textElement]); // Record for undo
     }
     setIsAddingText(false);
@@ -1372,7 +1388,7 @@ export function CanvasPane({
     if (elements.length > 0) {
       recordClear(elements); // Record for undo before clearing
     }
-    clearCanvas();
+    clearCanvas(paneId);
     resetZoom();
   };
 
@@ -1395,17 +1411,13 @@ export function CanvasPane({
   // ---------------------------------------------------------------------------
   // Zoom toolbar handlers
   // ---------------------------------------------------------------------------
-  const handleZoomIn = () => {
+  const zoomBy = (zoom: number) => {
     const canvas = canvasRef.current;
     if (canvas) {
-      zoomIn(canvas.getBoundingClientRect());
-    }
-  };
-
-  const handleZoomOut = () => {
-    const canvas = canvasRef.current;
-    if (canvas) {
-      zoomOut(canvas.getBoundingClientRect());
+      setViewport(
+        paneId,
+        zoomAtCenter(viewport, zoom, canvas.getBoundingClientRect()),
+      );
     }
   };
 
@@ -1479,7 +1491,7 @@ export function CanvasPane({
   const selectedStyleInfo = getSelectedStyleInfo(elements, selectedIds);
 
   // Apply a style patch to elements and record it as a single undo step
-  const restyleElements = (targets: CanvasElement[], patch: ElementStyle) => {
+  const restyle = (targets: CanvasElement[], patch: ElementStyle) => {
     const changes = new Map<
       string,
       { before: ElementStyle; after: ElementStyle }
@@ -1498,16 +1510,16 @@ export function CanvasPane({
         }),
       };
       changes.set(el.id, { before, after: { ...before, ...patch } });
-      updateElementStyle(el.id, patch);
     }
 
+    restyleElements(paneId, [...changes.keys()], patch);
     recordStyle(changes);
   };
 
   // Style changes update the selection in select mode, otherwise the tool defaults
   const handleColorChange = (color: string) => {
     if (tool === "select" && selectedStyleInfo.hasStylableSelection) {
-      restyleElements(selectedStyleInfo.stylableElements ?? [], { color });
+      restyle(selectedStyleInfo.stylableElements ?? [], { color });
     } else {
       setStrokeColor(color);
     }
@@ -1515,7 +1527,7 @@ export function CanvasPane({
 
   const handleSizeChange = (size: number) => {
     if (tool === "select" && selectedStyleInfo.hasStylableSelection) {
-      restyleElements(
+      restyle(
         (selectedStyleInfo.stylableElements ?? []).filter(
           (el) => el.type === "stroke" || el.type === "shape",
         ),
@@ -1528,7 +1540,7 @@ export function CanvasPane({
 
   const handleFillChange = (newFill: FillStyle | undefined) => {
     if (tool === "select" && selectedStyleInfo.hasFillableSelection) {
-      restyleElements(selectedStyleInfo.fillableElements ?? [], {
+      restyle(selectedStyleInfo.fillableElements ?? [], {
         fill: newFill,
       });
     } else {
@@ -1572,8 +1584,8 @@ export function CanvasPane({
         onAddImage={handleAddImage}
         showCopySuccess={showCopySuccess}
         zoom={viewport.zoom}
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
+        onZoomIn={() => zoomBy(viewport.zoom * ZOOM_STEP)}
+        onZoomOut={() => zoomBy(viewport.zoom / ZOOM_STEP)}
         onResetZoom={resetZoom}
         onZoomToFit={handleZoomToFit}
         canUndo={canUndo}
@@ -1587,10 +1599,10 @@ export function CanvasPane({
         selectedWidth={selectedStyleInfo.selectedWidth}
         selectedFill={selectedStyleInfo.selectedFill}
         isSpacePressed={isSpacePressed}
-        tabId={_tabId}
+        tabId={tabId}
         isEmpty={elements.length === 0}
         showDotGrid={showDotGrid}
-        onToggleDotGrid={toggleDotGrid}
+        onToggleDotGrid={() => toggleDotGrid(paneId)}
       />
 
       {/* Canvas container - fills remaining space */}

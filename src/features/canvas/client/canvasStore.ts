@@ -6,7 +6,7 @@
 
 import type { CanvasCommand } from "@features/canvas/components/history/canvasHistory";
 import { clearImageCache } from "@features/canvas/components/render/elements";
-import type { CanvasElement } from "@features/canvas/model";
+import type { CanvasElement, FillStyle } from "@features/canvas/model";
 import { createAtom } from "@/createAtom";
 import type { Atom } from "@tanstack/react-store";
 
@@ -176,6 +176,71 @@ export function deleteElements(paneId: string, elementIds: string[]): void {
     elements: s.elements.filter((el) => !elementIds.includes(el.id)),
     selectedIds: s.selectedIds.filter((id) => !elementIds.includes(id)),
   }));
+}
+
+/**
+ * Move an element, keeping its rotation and scale.
+ */
+export function updateElementPosition(
+  paneId: string,
+  elementId: string,
+  x: number,
+  y: number,
+): void {
+  updateCanvasState(paneId, (s) => ({
+    ...s,
+    elements: s.elements.map((el) =>
+      el.id === elementId
+        ? { ...el, transform: { ...el.transform, x, y } }
+        : el,
+    ),
+  }));
+}
+
+export type StylePatch = {
+  color?: string;
+  width?: number;
+  fill?: FillStyle;
+};
+
+/**
+ * Apply a style patch to elements. Each takes only what it has: strokes a
+ * color and width, shapes a fill too, text a color and images nothing. A
+ * `fill` key set to undefined removes the fill.
+ */
+export function restyleElements(
+  paneId: string,
+  elementIds: string[],
+  patch: StylePatch,
+): void {
+  const color = patch.color !== undefined && { color: patch.color };
+  const width = patch.width !== undefined && { width: patch.width };
+  const fill = "fill" in patch && { fill: patch.fill };
+
+  updateCanvasState(paneId, (s) => ({
+    ...s,
+    elements: s.elements.map((el): CanvasElement => {
+      if (!elementIds.includes(el.id)) return el;
+      switch (el.type) {
+        case "stroke":
+          return { ...el, style: { ...el.style, ...color, ...width } };
+        case "shape":
+          return { ...el, style: { ...el.style, ...color, ...width, ...fill } };
+        case "text":
+          return color ? { ...el, style: { ...el.style, ...color } } : el;
+        default:
+          return el;
+      }
+    }),
+  }));
+}
+
+export function setBackgroundColor(paneId: string, color: string): void {
+  updateCanvasState(paneId, (s) => ({ ...s, backgroundColor: color }));
+}
+
+export function toggleDotGrid(paneId: string): void {
+  updateCanvasState(paneId, (s) => ({ ...s, showDotGrid: !s.showDotGrid }));
 }
 
 /**

@@ -16,7 +16,6 @@ export default function CanvasLayoutPane({
       onMouseDown={onActivate}
     >
       <CanvasPane
-        pane={pane}
         paneId={pane.id}
         tabId={tab.id}
         isActive={isActive}

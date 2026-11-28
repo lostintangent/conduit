@@ -63,7 +63,6 @@ export type CanvasPane = {
   id: string;
   type: "canvas";
   title?: string;
-  lastSavedPath?: string;
 };
 
 export type Pane = TerminalPane | BrowserPane | EditorPane | CanvasPane;
