@@ -1,4 +1,7 @@
-import { useSandboxHandlers } from "@features/agents/components/useSandboxHandlers";
+import {
+  mergeAgentSession,
+  terminateAgentSession,
+} from "@features/agents/client/sessionActions";
 import { SandboxIndicator } from "./SandboxIndicator";
 
 type ComputeTargetIndicatorProps = {
@@ -18,25 +21,18 @@ export function ComputeTargetIndicator({
   agentSessionId,
   hideIndividualSandboxIndicator = false,
 }: ComputeTargetIndicatorProps) {
-  // Use sandbox handlers from the shared hook
-  const {
-    handleCompleteAgentSession: handleCompleteAgentSessionBase,
-    handleDeleteAgentSession: handleDeleteAgentSessionBase,
-  } = useSandboxHandlers({ tabId });
-
-  // Wrap the base handlers to check for required values
   const handleCompleteAgentSession = async () => {
     if (!agentSessionId) {
       return;
     }
-    await handleCompleteAgentSessionBase(agentSessionId);
+    await mergeAgentSession(tabId, agentSessionId);
   };
 
   const handleDeleteAgentSession = async () => {
     if (!agentSessionId) {
       return;
     }
-    await handleDeleteAgentSessionBase(agentSessionId);
+    await terminateAgentSession(tabId, agentSessionId);
   };
 
   if (hideIndividualSandboxIndicator) {

@@ -15,10 +15,9 @@ import {
 import type { CommandDescriptor } from "@/commands/core/types";
 import { MenuId } from "@/commands/menus/types";
 import {
-  handleManageSessions,
-  handleMergeAndClose,
-  handleTerminate,
-} from "@features/agents/client/agentHandlers";
+  mergeAgentSession,
+  terminateAgentSession,
+} from "@features/agents/client/sessionActions";
 import { enqueueNotification } from "@features/workbench/client/actions/notifications";
 import {
   closeAgentSessionPanes,
@@ -26,6 +25,14 @@ import {
 } from "@features/workbench/client/actions/pane";
 import type { Tab } from "@features/workbench/model";
 import { ApplicationCommands } from "@shared/commands";
+
+/** The active pane's agent session, which a terminal or editor pane can run in */
+function activeAgentSessionId(tab: Tab | null | undefined) {
+  const pane = tab?.activePaneId ? tab.panes[tab.activePaneId] : undefined;
+  return pane?.type === "terminal" || pane?.type === "editor"
+    ? pane.agentSessionId
+    : undefined;
+}
 
 export default [
   // Pane: Split Left with Agent Session
@@ -152,8 +159,26 @@ export default [
     title: "Manage Agent Sessions",
     description: "Remove one or all agent worktrees without merging",
     category: "Agent",
-    run: (context) => {
-      void handleManageSessions(context);
+    run: async (context) => {
+      try {
+        const sessions = await window.conduit.agents.listSessions();
+        if (sessions.length === 0) {
+          enqueueNotification({
+            kind: "info",
+            message: "No agent sessions.",
+            autoCloseMs: 2500,
+          });
+          return;
+        }
+        context.agent.showManageSessionsDialog(sessions);
+      } catch (error) {
+        enqueueNotification({
+          kind: "error",
+          message: "Unable to list agent sessions",
+          details: error instanceof Error ? error.message : String(error),
+          autoCloseMs: null,
+        });
+      }
     },
   },
 
@@ -164,8 +189,11 @@ export default [
     description: "Commit, merge, and close the isolated agent worktree",
     category: "Agent",
     when: isInAgentSession.isTrue(),
-    run: (context) => {
-      void handleMergeAndClose(context.activeTab);
+    run: async ({ activeTab }) => {
+      const sessionId = activeAgentSessionId(activeTab);
+      if (activeTab && sessionId) {
+        await mergeAgentSession(activeTab.id, sessionId);
+      }
     },
   },
 
@@ -176,8 +204,11 @@ export default [
     description: "Remove the isolated worktree without merging",
     category: "Agent",
     when: isInAgentSession.isTrue(),
-    run: (context) => {
-      void handleTerminate(context.activeTab);
+    run: async ({ activeTab }) => {
+      const sessionId = activeAgentSessionId(activeTab);
+      if (activeTab && sessionId) {
+        await terminateAgentSession(activeTab.id, sessionId);
+      }
     },
   },
 

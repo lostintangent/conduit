@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Mock window.conduit before importing modules that use it
-// @ts-ignore
-globalThis.window = globalThis.window || {};
-// @ts-ignore
-globalThis.window.conduit = {};
+// Modules like the pane actions read window.conduit as they load
+vi.hoisted(() => {
+  (window as any).conduit = {};
+});
 
 import {
   registerApplicationCommands,
@@ -20,7 +19,6 @@ import { CommandRegistry } from "@/commands/core/CommandRegistryImpl";
 import type { CommandDescriptor } from "@/commands/core/types";
 import { useKeybindingDispatch } from "@/commands/hooks/useKeybindingDispatch";
 import { KeybindingRegistry } from "@/commands/keybindings/KeybindingRegistry";
-import * as agentHandlers from "@features/agents/client/agentHandlers";
 import { registerBrowserPaneHandlers } from "@features/browser/client/paneHandlers";
 import * as focusModeActions from "@features/workbench/client/actions/focusMode";
 import * as hyperTerminalActions from "@features/workbench/client/actions/hyperTerminal";
@@ -42,7 +40,6 @@ import { commandContext } from "./fixtures";
 vi.mock("@features/workbench/client/actions/focusMode");
 vi.mock("@features/workbench/client/actions/tab");
 vi.mock("@features/workbench/client/actions/hyperTerminal");
-vi.mock("@features/agents/client/agentHandlers");
 vi.mock("@features/workspaces/client/actions");
 vi.mock("@features/workspaces/client/autosave");
 vi.mock("@features/workbench/client/actions/paneNavigation");
@@ -458,58 +455,124 @@ describe("applicationCommands", () => {
     });
 
     describe("AGENT_MANAGE_SESSIONS", () => {
-      it("should call handleManageSessions handler with context", () => {
-        const command = registeredCommands.get(
-          ApplicationCommands.AGENT_MANAGE_SESSIONS,
-        )!;
-        const mockContext = commandContext({
-          agent: {
-            showManageSessionsDialog: vi.fn(),
-          },
+      const run = (showManageSessionsDialog = vi.fn()) =>
+        registeredCommands
+          .get(ApplicationCommands.AGENT_MANAGE_SESSIONS)!
+          .run(commandContext({ agent: { showManageSessionsDialog } }));
+
+      it("shows the dialog with every session", async () => {
+        const sessions = [{ id: "session-1" }, { id: "session-2" }];
+        window.conduit.agents = {
+          listSessions: vi.fn().mockResolvedValue(sessions),
+        } as any;
+        const showManageSessionsDialog = vi.fn();
+
+        await run(showManageSessionsDialog);
+
+        expect(showManageSessionsDialog).toHaveBeenCalledWith(sessions);
+      });
+
+      it("says so instead when there are no sessions", async () => {
+        window.conduit.agents = {
+          listSessions: vi.fn().mockResolvedValue([]),
+        } as any;
+        const showManageSessionsDialog = vi.fn();
+
+        await run(showManageSessionsDialog);
+
+        expect(showManageSessionsDialog).not.toHaveBeenCalled();
+        expect(notificationsAtom.get()[0]).toMatchObject({
+          kind: "info",
+          message: "No agent sessions.",
         });
+      });
 
-        command.run(mockContext);
+      it.each([
+        [new Error("API error"), "API error"],
+        ["String error", "String error"],
+      ])("reports a failed listing %#", async (thrown, details) => {
+        window.conduit.agents = {
+          listSessions: vi.fn().mockRejectedValue(thrown),
+        } as any;
 
-        expect(agentHandlers.handleManageSessions).toHaveBeenCalledWith(
-          mockContext,
-        );
+        await run();
+
+        expect(notificationsAtom.get()[0]).toMatchObject({
+          kind: "error",
+          message: "Unable to list agent sessions",
+          details,
+        });
       });
     });
 
-    describe("AGENT_MERGE_AND_CLOSE", () => {
-      it("should call handleMergeAndClose handler with activeTab", () => {
-        const command = registeredCommands.get(
-          ApplicationCommands.AGENT_MERGE_AND_CLOSE,
-        )!;
-        const mockActiveTab = { id: "tab-123" };
-        const mockContext = commandContext({
-          activeTab: mockActiveTab,
-        });
-
-        command.run(mockContext);
-
-        expect(agentHandlers.handleMergeAndClose).toHaveBeenCalledWith(
-          mockActiveTab,
-        );
+    describe("AGENT_MERGE_AND_CLOSE and AGENT_TERMINATE", () => {
+      const agentTab = (type: "terminal" | "editor"): Tab => ({
+        id: "tab-1",
+        name: "Agent",
+        panes: {
+          a:
+            type === "terminal"
+              ? {
+                  id: "a",
+                  type,
+                  sessionId: "pty-a",
+                  cwd: "/worktrees/a",
+                  agentSessionId: "session-a",
+                  agentBranchName: "agent-a",
+                }
+              : {
+                  id: "a",
+                  type,
+                  cwd: "/worktrees/a",
+                  agentSessionId: "session-a",
+                  agentBranchName: "agent-a",
+                },
+        },
+        layout: { id: "root", type: "pane", paneId: "a" },
+        activePaneId: "a",
       });
-    });
 
-    describe("AGENT_TERMINATE", () => {
-      it("should call handleTerminate handler with activeTab", () => {
-        const command = registeredCommands.get(
-          ApplicationCommands.AGENT_TERMINATE,
-        )!;
-        const mockActiveTab = { id: "tab-123" };
-        const mockContext = commandContext({
-          activeTab: mockActiveTab,
-        });
+      // Merging and terminating used to do nothing from an editor pane,
+      // though the palette offered both there
+      it.each(["terminal", "editor"] as const)(
+        "merges the session from a %s pane",
+        async (type) => {
+          const finalizeSession = vi
+            .fn()
+            .mockResolvedValue({ status: "merged", message: "Merged" });
+          window.conduit.agents = { finalizeSession } as any;
 
-        command.run(mockContext);
+          await registeredCommands
+            .get(ApplicationCommands.AGENT_MERGE_AND_CLOSE)!
+            .run(commandContext({ activeTab: agentTab(type) }));
 
-        expect(agentHandlers.handleTerminate).toHaveBeenCalledWith(
-          mockActiveTab,
-        );
-      });
+          expect(finalizeSession).toHaveBeenCalledWith("session-a");
+          expect(notificationsAtom.get()[0]).toMatchObject({
+            kind: "success",
+            message: "Agent session merged successfully.",
+          });
+        },
+      );
+
+      it.each(["terminal", "editor"] as const)(
+        "terminates the session from a %s pane",
+        async (type) => {
+          const cleanupSession = vi
+            .fn()
+            .mockResolvedValue({ status: "removed", message: "Removed" });
+          window.conduit.agents = { cleanupSession } as any;
+
+          await registeredCommands
+            .get(ApplicationCommands.AGENT_TERMINATE)!
+            .run(commandContext({ activeTab: agentTab(type) }));
+
+          expect(cleanupSession).toHaveBeenCalledWith("session-a");
+          expect(notificationsAtom.get()[0]).toMatchObject({
+            kind: "success",
+            message: "Agent session terminated",
+          });
+        },
+      );
     });
 
     describe("AGENT_DELETE_ALL_WORKTREES", () => {

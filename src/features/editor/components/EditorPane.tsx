@@ -22,7 +22,10 @@ import { registerEditorHandlers } from "@features/editor/client/editorCommandHan
 import { SandboxIndicator } from "@features/terminal/components/shell/sandbox/SandboxIndicator";
 import { useFileSystemSubscription } from "@features/files/components/useFileSystemSubscription";
 import { useGitSubscription } from "@features/git/components/useGitSubscription";
-import { useSandboxHandlers } from "@features/agents/components/useSandboxHandlers";
+import {
+  mergeAgentSession,
+  terminateAgentSession,
+} from "@features/agents/client/sessionActions";
 import { useSettings } from "@features/settings/client/queries";
 import type { EditorPane as EditorPaneType } from "@features/workbench/model";
 import type { ChangesViewMode } from "@shared/types/panes";
@@ -212,27 +215,18 @@ export function EditorPane({
     (s) => s.trackUnseenChangesInReviewMode,
   );
 
-  // Use sandbox handlers from the shared hook
-  const {
-    handleCompleteAgentSession: handleCompleteAgentSessionBase,
-    handleDeleteAgentSession: handleDeleteAgentSessionBase,
-  } = useSandboxHandlers({
-    tabId: tabId ?? "",
-  });
-
-  // Wrap the base handlers to check for required values
   const handleCompleteAgentSession = async () => {
     if (!agentSessionId || !tabId) {
       return;
     }
-    await handleCompleteAgentSessionBase(agentSessionId);
+    await mergeAgentSession(tabId, agentSessionId);
   };
 
   const handleDeleteAgentSession = async () => {
     if (!agentSessionId || !tabId) {
       return;
     }
-    await handleDeleteAgentSessionBase(agentSessionId);
+    await terminateAgentSession(tabId, agentSessionId);
   };
 
   // Preference for showing diff vs regular editor for git-modified files

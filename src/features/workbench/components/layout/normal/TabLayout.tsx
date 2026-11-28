@@ -17,9 +17,9 @@ import type {
   LayoutResizeStartConfig,
 } from "@features/workbench/components/layout/useLayoutResizing";
 import {
-  handleCompleteAgentSessionAction,
-  handleDeleteAgentSessionAction,
-} from "@features/agents/components/useSandboxHandlers";
+  mergeAgentSession,
+  terminateAgentSession,
+} from "@features/agents/client/sessionActions";
 import { enterFocusMode } from "@features/workbench/client/actions/focusMode";
 import {
   activatePane,
@@ -746,8 +746,8 @@ export function TabLayout({
     const isActive = tab.id === activeTabId;
 
     // Check if all panes share the same sandbox context
-    const unifiedSandbox = getUnifiedSandboxForTab(tab);
-    const hasUnifiedSandbox = unifiedSandbox !== null;
+    const unifiedSessionId = getUnifiedSandboxForTab(tab);
+    const hasUnifiedSandbox = unifiedSessionId !== null;
 
     // Pre-compute values that would otherwise be calculated per-pane
     const ctx: TabRenderContext = {
@@ -804,20 +804,14 @@ export function TabLayout({
             }}
           />
         )}
-        {unifiedSandbox && (
+        {unifiedSessionId && (
           <SandboxIndicator
-            agentSessionId={unifiedSandbox.agentSessionId}
+            agentSessionId={unifiedSessionId}
             onCompleteAgentSession={() =>
-              handleCompleteAgentSessionAction(
-                tab.id,
-                unifiedSandbox.agentSessionId,
-              )
+              mergeAgentSession(tab.id, unifiedSessionId)
             }
             onDeleteAgentSession={() =>
-              handleDeleteAgentSessionAction(
-                tab.id,
-                unifiedSandbox.agentSessionId,
-              )
+              terminateAgentSession(tab.id, unifiedSessionId)
             }
           />
         )}

@@ -1031,7 +1031,7 @@ export function closeAgentSessionPanes(agentSessionId: string) {
 
 export async function completeAgentSession(
   agentSessionId: string,
-): Promise<AgentSessionFinalizeResult | null> {
+): Promise<AgentSessionFinalizeResult> {
   const result = await api.agents.finalizeSession(agentSessionId);
 
   if (result.status !== "conflict") {
@@ -1043,7 +1043,7 @@ export async function completeAgentSession(
 
 export async function deleteAgentSession(
   agentSessionId: string,
-): Promise<AgentSessionCleanupResult | null> {
+): Promise<AgentSessionCleanupResult> {
   const result = await api.agents.cleanupSession(agentSessionId);
 
   closeAgentSessionPanes(agentSessionId);
