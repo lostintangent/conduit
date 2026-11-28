@@ -5,8 +5,9 @@
  */
 
 import type { AgentSessionInfo } from "../model";
-import type { AgentConfig } from "@features/settings/model";
+import type { AgentConfig, AgentInstances } from "@features/settings/model";
 import { generateAgentLayout } from "./agentLayout";
+import { instancesOf } from "./agentInstances";
 import {
   enqueueNotification,
   updateNotification,
@@ -20,12 +21,7 @@ import {
 export interface LaunchPayload {
   prompt: string;
   agentIds: string[];
-  agentInstances?: {
-    [agentId: string]: {
-      count: number;
-      instances?: { id: string; instructions?: string }[];
-    };
-  };
+  agentInstances?: AgentInstances;
   launchTarget: "same-folder" | "worktree";
 }
 
@@ -62,10 +58,10 @@ export async function launchAgents(
   const useWorktrees = payload.launchTarget === "worktree";
 
   // Calculate total number of agent instances to launch
-  const totalInstances = payload.agentIds.reduce((sum, agentId) => {
-    const count = payload.agentInstances?.[agentId]?.count ?? 1;
-    return sum + count;
-  }, 0);
+  const totalInstances = payload.agentIds.reduce(
+    (sum, agentId) => sum + instancesOf(payload, agentId).length,
+    0,
+  );
 
   if (totalInstances === 0) {
     throw new Error("No agents selected to launch");
@@ -106,12 +102,10 @@ export async function launchAgents(
       firstCwd = firstSession.worktreePath;
     }
 
-    const firstInstances = payload.agentInstances?.[firstAgentId]
-      ?.instances ?? [{ id: "1" }];
     const firstCommand = buildAgentCommand(
       firstAgent.interactiveCommand,
       payload.prompt,
-      firstInstances[0]?.instructions,
+      instancesOf(payload, firstAgentId)[0]?.instructions,
     );
 
     const { openTabFromExistingSession } =
@@ -164,8 +158,7 @@ export async function launchAgents(
         continue;
       }
 
-      const instanceConfig = payload.agentInstances?.[agentId];
-      const instances = instanceConfig?.instances ?? [{ id: "1" }];
+      const instances = instancesOf(payload, agentId);
       const startIdx = agentId === firstAgentId ? 1 : 0;
 
       for (let i = startIdx; i < instances.length; i++) {

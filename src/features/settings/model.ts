@@ -22,19 +22,18 @@ export type AgentConfig = {
   isDefault?: boolean;
 };
 
+/** The instances to launch of each agent, by its ID. An agent with none launches once. */
+export type AgentInstances = {
+  [agentId: string]: {
+    instances?: { id: string; instructions?: string }[];
+  };
+};
+
 export type LaunchGroup = {
   id: string;
   name: string;
   agentIds: string[];
-  agentInstances?: {
-    [agentId: string]: {
-      count: number;
-      instances?: {
-        id: string;
-        instructions?: string;
-      }[];
-    };
-  };
+  agentInstances?: AgentInstances;
 };
 
 export type PlayButtonTarget = "hyper" | "newPane";

@@ -7,12 +7,11 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { settingsMutations, useSettings } from "../../../client/queries";
 import type { AgentConfig, LaunchGroup } from "../../../model";
+import { instancesOf } from "@features/agents/client/agentInstances";
+import { AgentInstancePicker } from "@features/agents/components/AgentInstancePicker";
 import {
   Check,
-  ChevronDown,
-  ChevronRight,
   Edit2,
-  Edit3,
   MessageSquare,
   Plus,
   RotateCcw,
@@ -46,9 +45,6 @@ export const AgentsTab = forwardRef<AgentsTabHandle>(
       null,
     );
     const [editedGroup, setEditedGroup] = useState<LaunchGroup | null>(null);
-    const [expandedInstructions, setExpandedInstructions] = useState<
-      Set<string>
-    >(new Set());
 
     const hasUnsavedChanges = () => {
       if (editedAgent !== null && editingIndex !== null) {
@@ -242,125 +238,6 @@ export const AgentsTab = forwardRef<AgentsTabHandle>(
           },
         },
       );
-    };
-
-    const toggleAgentInGroup = (agentId: string) => {
-      if (!editedGroup) return;
-
-      const isCurrentlySelected = editedGroup.agentIds.includes(agentId);
-
-      if (isCurrentlySelected) {
-        // Remove agent
-        const updatedAgentIds = editedGroup.agentIds.filter(
-          (id) => id !== agentId,
-        );
-        const updatedInstances = { ...(editedGroup.agentInstances || {}) };
-        delete updatedInstances[agentId];
-
-        setEditedGroup({
-          ...editedGroup,
-          agentIds: updatedAgentIds,
-          agentInstances: updatedInstances,
-        });
-      } else {
-        // Add agent with default instance
-        const updatedAgentIds = [...editedGroup.agentIds, agentId];
-        const updatedInstances = {
-          ...(editedGroup.agentInstances || {}),
-          [agentId]: {
-            count: 1,
-            instances: [{ id: `${agentId}-1`, instructions: "" }],
-          },
-        };
-
-        setEditedGroup({
-          ...editedGroup,
-          agentIds: updatedAgentIds,
-          agentInstances: updatedInstances,
-        });
-      }
-    };
-
-    const updateAgentInstanceCount = (agentId: string, delta: number) => {
-      if (!editedGroup) return;
-
-      const instances = editedGroup.agentInstances || {};
-      const current = instances[agentId] || {
-        count: 1,
-        instances: [{ id: `${agentId}-1`, instructions: "" }],
-      };
-      const newCount = Math.max(1, current.count + delta);
-
-      // Update instances array
-      const newInstances = [...(current.instances || [])];
-      if (newCount > current.count) {
-        // Add new instances
-        for (let i = current.count; i < newCount; i++) {
-          newInstances.push({ id: `${agentId}-${i + 1}`, instructions: "" });
-        }
-      } else if (newCount < current.count) {
-        // Remove instances
-        newInstances.splice(newCount);
-      }
-
-      setEditedGroup({
-        ...editedGroup,
-        agentInstances: {
-          ...instances,
-          [agentId]: {
-            count: newCount,
-            instances: newInstances,
-          },
-        },
-      });
-    };
-
-    const updateInstanceInstructions = (
-      agentId: string,
-      instanceIndex: number,
-      instructions: string,
-    ) => {
-      if (!editedGroup) return;
-
-      const instances = editedGroup.agentInstances || {};
-      const agentData = instances[agentId] || {
-        count: 1,
-        instances: [{ id: `${agentId}-1`, instructions: "" }],
-      };
-      const updatedInstances = [...(agentData.instances ?? [])];
-      updatedInstances[instanceIndex] = {
-        ...updatedInstances[instanceIndex],
-        instructions,
-      };
-
-      setEditedGroup({
-        ...editedGroup,
-        agentInstances: {
-          ...instances,
-          [agentId]: {
-            ...agentData,
-            instances: updatedInstances,
-          },
-        },
-      });
-    };
-
-    const toggleInstructionsExpanded = (instanceId: string) => {
-      setExpandedInstructions((prev) => {
-        const next = new Set(prev);
-        if (next.has(instanceId)) {
-          next.delete(instanceId);
-        } else {
-          next.add(instanceId);
-        }
-        return next;
-      });
-    };
-
-    const hasCustomInstructions = (agentId: string, instanceIndex: number) => {
-      if (!editedGroup) return false;
-      const instanceData = editedGroup.agentInstances?.[agentId];
-      return !!instanceData?.instances?.[instanceIndex]?.instructions?.trim();
     };
 
     return (
@@ -700,149 +577,16 @@ export const AgentsTab = forwardRef<AgentsTabHandle>(
                                 Team Members
                               </label>
                               <div className="space-y-2 max-h-96 overflow-y-auto">
-                                {agents.map((agent) => {
-                                  const isSelected =
-                                    editedGroup.agentIds.includes(agent.id);
-                                  const instanceData = editedGroup
-                                    .agentInstances?.[agent.id] || {
-                                    count: 1,
-                                    instances: [
-                                      { id: `${agent.id}-1`, instructions: "" },
-                                    ],
-                                  };
-
-                                  return (
-                                    <div key={agent.id} className="space-y-2">
-                                      <div className="flex items-center gap-2 px-3 py-2 bg-tinted rounded">
-                                        <input
-                                          type="checkbox"
-                                          checked={isSelected}
-                                          onChange={() =>
-                                            toggleAgentInGroup(agent.id)
-                                          }
-                                          className="w-4 h-4 bg-tinted border border-tinted-border rounded accent-accent"
-                                        />
-                                        <span className="text-sm text-tinted-foreground/80 flex-1">
-                                          {agent.name}
-                                        </span>
-
-                                        {/* Instance controls */}
-                                        {isSelected && (
-                                          <div className="flex items-center gap-2">
-                                            <button
-                                              onClick={() =>
-                                                updateAgentInstanceCount(
-                                                  agent.id,
-                                                  -1,
-                                                )
-                                              }
-                                              disabled={instanceData.count <= 1}
-                                              className="w-6 h-6 flex items-center justify-center bg-tinted-muted hover:bg-tinted-foreground/10 disabled:opacity-30 disabled:cursor-not-allowed rounded text-tinted-foreground/80 text-sm"
-                                              title="Decrease instances"
-                                            >
-                                              −
-                                            </button>
-                                            <span className="text-xs text-tinted-foreground/60 w-8 text-center">
-                                              {instanceData.count}
-                                            </span>
-                                            <button
-                                              onClick={() =>
-                                                updateAgentInstanceCount(
-                                                  agent.id,
-                                                  1,
-                                                )
-                                              }
-                                              className="w-6 h-6 flex items-center justify-center bg-tinted-muted hover:bg-tinted-foreground/10 rounded text-tinted-foreground/80 text-sm"
-                                              title="Increase instances"
-                                            >
-                                              +
-                                            </button>
-                                          </div>
-                                        )}
-                                      </div>
-
-                                      {/* Instance instructions */}
-                                      {isSelected &&
-                                        instanceData.instances &&
-                                        instanceData.instances.map(
-                                          (instance, idx) => {
-                                            const instanceId = `${agent.id}-${idx}`;
-                                            const isExpanded =
-                                              expandedInstructions.has(
-                                                instanceId,
-                                              );
-                                            const hasInstructions =
-                                              hasCustomInstructions(
-                                                agent.id,
-                                                idx,
-                                              );
-
-                                            return (
-                                              <div
-                                                key={instance.id}
-                                                className="ml-8 space-y-1"
-                                              >
-                                                <button
-                                                  onClick={() =>
-                                                    toggleInstructionsExpanded(
-                                                      instanceId,
-                                                    )
-                                                  }
-                                                  className="flex items-center gap-2 w-full px-2 py-1 hover:bg-tinted-muted/50 rounded transition-colors text-left"
-                                                  title={
-                                                    isExpanded
-                                                      ? "Collapse instructions"
-                                                      : "Expand instructions"
-                                                  }
-                                                >
-                                                  {isExpanded ? (
-                                                    <ChevronDown className="w-3 h-3 text-tinted-foreground/50" />
-                                                  ) : (
-                                                    <ChevronRight className="w-3 h-3 text-tinted-foreground/50" />
-                                                  )}
-                                                  {hasInstructions ? (
-                                                    <Edit3 className="w-3 h-3 text-accent" />
-                                                  ) : (
-                                                    <Edit2 className="w-3 h-3 text-tinted-foreground/50" />
-                                                  )}
-                                                  <span className="text-xs text-tinted-foreground/50">
-                                                    {instanceData.count > 1
-                                                      ? `Instance ${idx + 1} - `
-                                                      : ""}
-                                                    Special Instructions{" "}
-                                                    {hasInstructions
-                                                      ? "(customized)"
-                                                      : "(optional)"}
-                                                  </span>
-                                                </button>
-
-                                                {isExpanded && (
-                                                  <div className="pl-6">
-                                                    <textarea
-                                                      value={
-                                                        instance.instructions ||
-                                                        ""
-                                                      }
-                                                      onChange={(e) =>
-                                                        updateInstanceInstructions(
-                                                          agent.id,
-                                                          idx,
-                                                          e.target.value,
-                                                        )
-                                                      }
-                                                      placeholder={`Custom instructions for this ${agent.name} ${instanceData.count > 1 ? `instance...` : "instance..."}`}
-                                                      className="w-full px-2 py-1.5 bg-tinted-muted border border-tinted-border rounded text-xs text-tinted-foreground focus:outline-none focus:border-accent resize-none"
-                                                      rows={3}
-                                                    />
-                                                  </div>
-                                                )}
-                                              </div>
-                                            );
-                                          },
-                                        )}
-                                    </div>
-                                  );
-                                })}
+                                <AgentInstancePicker
+                                  agents={agents}
+                                  selection={editedGroup}
+                                  onChange={(selection) =>
+                                    setEditedGroup({
+                                      ...editedGroup,
+                                      ...selection,
+                                    })
+                                  }
+                                />
                               </div>
                               <p className="mt-2 text-xs text-tinted-foreground/50">
                                 Selected: {editedGroup.agentIds.length} agent(s)
@@ -887,9 +631,10 @@ export const AgentsTab = forwardRef<AgentsTabHandle>(
                                       const agent = agents.find(
                                         (a) => a.id === id,
                                       );
-                                      const instanceData =
-                                        group.agentInstances?.[id];
-                                      const count = instanceData?.count || 1;
+                                      const count = instancesOf(
+                                        group,
+                                        id,
+                                      ).length;
 
                                       return (
                                         <div key={id} className="text-xs">

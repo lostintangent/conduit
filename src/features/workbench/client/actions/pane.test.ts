@@ -404,7 +404,6 @@ describe("splitPaneWithAgentSession", () => {
       repoRoot: "/repo",
       worktreePath: "/worktrees/agent-1",
       branchName: "agent-1",
-      baseRef: "main",
       createdAt: 0,
     });
     createTerminal.mockReset();

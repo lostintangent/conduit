@@ -357,7 +357,6 @@ describe("AgentsEditor", () => {
               id: "team-1",
               agentInstances: {
                 "agent-1": {
-                  count: 2,
                   instances: [
                     { id: "agent-1-1", instructions: "" },
                     { id: "agent-1-2", instructions: "" },
@@ -395,7 +394,6 @@ describe("AgentsEditor", () => {
               id: "team-1",
               agentInstances: {
                 "agent-1": {
-                  count: 1,
                   instances: [
                     { id: "agent-1-1", instructions: "Focus on frontend" },
                   ],
@@ -445,7 +443,6 @@ describe("AgentsEditor", () => {
         agentIds: ["agent-1"],
         agentInstances: {
           "agent-1": {
-            count: 2,
             instances: [
               { id: "agent-1-1", instructions: "Instruction 1" },
               { id: "agent-1-2", instructions: "Instruction 2" },

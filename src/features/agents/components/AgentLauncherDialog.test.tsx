@@ -47,7 +47,6 @@ describe("AgentLauncherDialog", () => {
       agentIds: ["agent-2"],
       agentInstances: {
         "agent-2": {
-          count: 2,
           instances: [
             { id: "agent-2-1", instructions: "Focus on tests" },
             { id: "agent-2-2", instructions: "Focus on docs" },
@@ -72,7 +71,8 @@ describe("AgentLauncherDialog", () => {
     />
   );
 
-  const agentRow = (name: string) => screen.getByText(name).closest("button")!;
+  const agentRow = (name: string) =>
+    screen.getByText(name).closest("label")!.parentElement!;
   const checkbox = (name: string) =>
     agentRow(name).querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   const plusButton = (name: string) =>
@@ -132,9 +132,9 @@ describe("AgentLauncherDialog", () => {
       render(dialog());
 
       expect(checkbox("Assistant").checked).toBe(false);
-      fireEvent.click(agentRow("Assistant"));
+      fireEvent.click(checkbox("Assistant"));
       expect(checkbox("Assistant").checked).toBe(true);
-      fireEvent.click(agentRow("Assistant"));
+      fireEvent.click(checkbox("Assistant"));
       expect(checkbox("Assistant").checked).toBe(false);
     });
 
@@ -144,11 +144,11 @@ describe("AgentLauncherDialog", () => {
       const count = () => screen.getByText(/selected/).textContent;
       expect(count()).toBe("1 agent selected");
 
-      fireEvent.click(agentRow("Assistant"));
+      fireEvent.click(checkbox("Assistant"));
       fireEvent.click(plusButton("Assistant"));
       expect(count()).toBe("2 agents selected (3 instances)");
 
-      fireEvent.click(agentRow("Assistant"));
+      fireEvent.click(checkbox("Assistant"));
       expect(count()).toBe("1 agent selected");
     });
   });
@@ -181,12 +181,24 @@ describe("AgentLauncherDialog", () => {
       expect(screen.queryByText("Customize")).toBeNull();
 
       loadTeam("Dev Team");
-      fireEvent.click(agentRow("Assistant"));
+      fireEvent.click(checkbox("Assistant"));
       expect(checkbox("Assistant").checked).toBe(true);
 
       fireEvent.click(screen.getByText("Customize"));
-      fireEvent.click(agentRow("Assistant"));
+      fireEvent.click(checkbox("Assistant"));
       expect(checkbox("Assistant").checked).toBe(false);
+    });
+
+    it("should show a team's instances and instructions without letting them change", () => {
+      render(dialog({ launchGroups: mockTeams }));
+
+      loadTeam("Test Team");
+      expect(plusButton("Assistant")).toBeNull();
+      fireEvent.click(screen.getByText(/Instance 1 - Special Instructions/));
+      expect(
+        screen.getByDisplayValue<HTMLTextAreaElement>("Focus on tests")
+          .readOnly,
+      ).toBe(true);
     });
   });
 
@@ -198,7 +210,7 @@ describe("AgentLauncherDialog", () => {
       fireEvent.click(plusButton("Copilot"));
       expect(screen.getByText("2")).toBeDefined();
       expect(
-        screen.getByText(/Instance 2 - Custom Instructions/),
+        screen.getByText(/Instance 2 - Special Instructions/),
       ).toBeDefined();
     });
 
@@ -220,13 +232,13 @@ describe("AgentLauncherDialog", () => {
     });
   });
 
-  describe("Custom Instructions", () => {
+  describe("Special Instructions", () => {
     const instructionsInput = () =>
       screen.queryByPlaceholderText<HTMLTextAreaElement>(
-        /Additional instructions/,
+        /Custom instructions for this/,
       );
     const writeInstructions = (value: string) => {
-      fireEvent.click(screen.getByText(/Custom Instructions/));
+      fireEvent.click(screen.getByText(/Special Instructions/));
       fireEvent.change(instructionsInput()!, { target: { value } });
     };
 
@@ -234,7 +246,7 @@ describe("AgentLauncherDialog", () => {
       render(dialog());
 
       expect(instructionsInput()).toBeNull();
-      fireEvent.click(screen.getByText(/Custom Instructions/));
+      fireEvent.click(screen.getByText(/Special Instructions/));
       expect(instructionsInput()).not.toBeNull();
     });
 
@@ -251,7 +263,7 @@ describe("AgentLauncherDialog", () => {
 
       writeInstructions("Test instructions");
 
-      expect(screen.getByText(/\(set\)/)).toBeDefined();
+      expect(screen.getByText(/\(customized\)/)).toBeDefined();
     });
   });
 
@@ -292,7 +304,7 @@ describe("AgentLauncherDialog", () => {
       typePrompt("Write tests");
       expect(launchButton().disabled).toBe(false);
 
-      fireEvent.click(agentRow("Copilot"));
+      fireEvent.click(checkbox("Copilot"));
       expect(launchButton().disabled).toBe(true);
     });
 
@@ -308,11 +320,11 @@ describe("AgentLauncherDialog", () => {
             prompt: "Implement feature",
             agentIds: ["agent-1"],
             launchTarget: "worktree",
-            agentInstances: expect.objectContaining({
-              "agent-1": expect.objectContaining({
-                count: 1,
-              }),
-            }),
+            agentInstances: {
+              "agent-1": {
+                instances: [{ id: "agent-1-1", instructions: "" }],
+              },
+            },
           }),
         );
       });

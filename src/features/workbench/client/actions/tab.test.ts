@@ -950,7 +950,6 @@ describe("openTabFromExistingAgentSession", () => {
       repoRoot: "/repo",
       worktreePath: "/repo/.worktrees/fix",
       branchName: "fix",
-      baseRef: "main",
       createdAt: 0,
     });
 

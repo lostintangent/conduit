@@ -45,10 +45,6 @@ export async function loadExistingWorktrees(): Promise<void> {
 
         const worktreePath = path.join(repoWorktreesPath, worktreeDir.name);
 
-        // Verify the worktree still exists and is valid
-        const stillExists = await fileExists(worktreePath);
-        if (!stillExists) continue;
-
         try {
           // Find the main repo root for this worktree (not the worktree itself)
           // This is critical for operations like `git worktree list` and `git worktree remove`
@@ -62,13 +58,6 @@ export async function loadExistingWorktrees(): Promise<void> {
             "HEAD",
           ]);
           const branchName = branchResult.stdout.trim();
-
-          // Get the base ref (the commit this worktree was created from)
-          const baseRefResult = await runGit(worktreePath, [
-            "rev-parse",
-            "HEAD",
-          ]);
-          const baseRef = baseRefResult.stdout.trim();
 
           // Try to get the base branch if available
           // For worktrees, we can check the reflog or parse the branch name
@@ -102,7 +91,6 @@ export async function loadExistingWorktrees(): Promise<void> {
             repoRoot,
             worktreePath,
             branchName,
-            baseRef,
             baseBranch,
             createdAt,
           };
@@ -233,7 +221,6 @@ export async function spawnSession(
     repoRoot,
     worktreePath,
     branchName,
-    baseRef,
     baseBranch,
     createdAt: now.getTime(),
   };

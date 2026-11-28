@@ -9,7 +9,6 @@ const session: AgentSessionInfo = {
   repoRoot: "/path/to/repo",
   worktreePath: "/path/to/repo/.worktrees/agent-123",
   branchName: "agent-test-123",
-  baseRef: "abc123",
   baseBranch: "main",
   createdAt: Date.now(),
 };

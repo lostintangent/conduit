@@ -3,7 +3,6 @@ export type AgentSessionInfo = {
   repoRoot: string;
   worktreePath: string;
   branchName: string;
-  baseRef: string;
   baseBranch?: string | null;
   createdAt: number;
 };

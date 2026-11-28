@@ -1,20 +1,18 @@
 import { Dialog, DialogContent, DialogTitle } from "@/ui/dialog";
 import { Textarea } from "@/ui/textarea";
-import type { AgentConfig, LaunchGroup } from "@features/settings/model";
-import {
-  ChevronDown,
-  ChevronRight,
-  Edit3,
-  Plus,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import type {
+  AgentConfig,
+  AgentInstances,
+  LaunchGroup,
+} from "@features/settings/model";
+import { Sparkles, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-
-type AgentInstance = {
-  id: string;
-  instructions?: string;
-};
+import {
+  type AgentSelection,
+  instancesOf,
+  toggleAgent,
+} from "../client/agentInstances";
+import { AgentInstancePicker } from "./AgentInstancePicker";
 
 type AgentLauncherDialogProps = {
   isOpen: boolean;
@@ -24,12 +22,7 @@ type AgentLauncherDialogProps = {
   onLaunch: (payload: {
     prompt: string;
     agentIds: string[];
-    agentInstances?: {
-      [agentId: string]: {
-        count: number;
-        instances?: AgentInstance[];
-      };
-    };
+    agentInstances?: AgentInstances;
     launchTarget: "same-folder" | "worktree";
   }) => Promise<void> | void;
 };
@@ -54,16 +47,7 @@ export function AgentLauncherDialog({
   const [mode, setMode] = useState<"team" | "custom">("custom");
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
-  const [selectedAgents, setSelectedAgents] = useState<string[]>([]);
-  const [agentInstances, setAgentInstances] = useState<{
-    [agentId: string]: {
-      count: number;
-      instances?: AgentInstance[];
-    };
-  }>({});
-  const [expandedInstructions, setExpandedInstructions] = useState<Set<string>>(
-    new Set(),
-  );
+  const [selection, setSelection] = useState<AgentSelection>({ agentIds: [] });
   const [launchTarget, setLaunchTarget] = useState<"same-folder" | "worktree">(
     "worktree",
   );
@@ -80,109 +64,13 @@ export function AgentLauncherDialog({
     setLaunchTarget("worktree");
     setMode("custom");
     setSelectedTeamId(null);
-    setSelectedAgents(initialAgentId ? [initialAgentId] : []);
-    setAgentInstances(
+    setSelection(
       initialAgentId
-        ? {
-            [initialAgentId]: {
-              count: 1,
-              instances: [{ id: `${initialAgentId}-1`, instructions: "" }],
-            },
-          }
-        : {},
+        ? toggleAgent({ agentIds: [] }, initialAgentId)
+        : { agentIds: [] },
     );
-    setExpandedInstructions(new Set());
     setIsSubmitting(false);
   }, [isOpen, initialAgentId]);
-
-  const toggleAgent = (agentId: string) => {
-    setSelectedAgents((current) => {
-      if (current.includes(agentId)) {
-        // Remove agent
-        const next = current.filter((id) => id !== agentId);
-        setAgentInstances((prev) => {
-          const updated = { ...prev };
-          delete updated[agentId];
-          return updated;
-        });
-        return next;
-      }
-      // Add agent with default instance
-      setAgentInstances((prev) => ({
-        ...prev,
-        [agentId]: {
-          count: 1,
-          instances: [{ id: `${agentId}-1`, instructions: "" }],
-        },
-      }));
-      return [...current, agentId];
-    });
-  };
-
-  const updateAgentInstanceCount = (agentId: string, delta: number) => {
-    setAgentInstances((prev) => {
-      const current = prev[agentId] || {
-        count: 1,
-        instances: [{ id: `${agentId}-1`, instructions: "" }],
-      };
-      const newCount = Math.max(1, current.count + delta);
-
-      const newInstances = [...(current.instances || [])];
-      if (newCount > current.count) {
-        for (let i = current.count; i < newCount; i++) {
-          newInstances.push({ id: `${agentId}-${i + 1}`, instructions: "" });
-        }
-      } else if (newCount < current.count) {
-        newInstances.splice(newCount);
-      }
-
-      return {
-        ...prev,
-        [agentId]: {
-          count: newCount,
-          instances: newInstances,
-        },
-      };
-    });
-  };
-
-  const updateInstanceInstructions = (
-    agentId: string,
-    instanceIndex: number,
-    instructions: string,
-  ) => {
-    setAgentInstances((prev) => {
-      const agentData = prev[agentId] || {
-        count: 1,
-        instances: [{ id: `${agentId}-1`, instructions: "" }],
-      };
-      const updatedInstances = [...(agentData.instances ?? [])];
-      updatedInstances[instanceIndex] = {
-        ...updatedInstances[instanceIndex],
-        instructions,
-      };
-
-      return {
-        ...prev,
-        [agentId]: {
-          ...agentData,
-          instances: updatedInstances,
-        },
-      };
-    });
-  };
-
-  const toggleInstructionsExpanded = (instanceId: string) => {
-    setExpandedInstructions((prev) => {
-      const next = new Set(prev);
-      if (next.has(instanceId)) {
-        next.delete(instanceId);
-      } else {
-        next.add(instanceId);
-      }
-      return next;
-    });
-  };
 
   const loadTeam = (teamId: string) => {
     const team = launchGroups.find((g) => g.id === teamId);
@@ -190,20 +78,10 @@ export function AgentLauncherDialog({
 
     setSelectedTeamId(teamId);
     setMode("team");
-    setSelectedAgents(team.agentIds);
-    setAgentInstances(
-      team.agentInstances ||
-        team.agentIds.reduce(
-          (acc, id) => ({
-            ...acc,
-            [id]: {
-              count: 1,
-              instances: [{ id: `${id}-1`, instructions: "" }],
-            },
-          }),
-          {},
-        ),
-    );
+    setSelection({
+      agentIds: team.agentIds,
+      agentInstances: team.agentInstances,
+    });
   };
 
   const switchToCustomMode = () => {
@@ -211,9 +89,15 @@ export function AgentLauncherDialog({
     setSelectedTeamId(null);
   };
 
+  const selectedCount = selection.agentIds.length;
+  const instanceCount = selection.agentIds.reduce(
+    (sum, agentId) => sum + instancesOf(selection, agentId).length,
+    0,
+  );
+
   const canSubmit =
     prompt.trim().length > 0 &&
-    selectedAgents.length > 0 &&
+    selectedCount > 0 &&
     sortedAgents.length > 0 &&
     !isSubmitting;
 
@@ -260,8 +144,8 @@ export function AgentLauncherDialog({
     try {
       await onLaunch({
         prompt,
-        agentIds: selectedAgents,
-        agentInstances,
+        agentIds: selection.agentIds,
+        agentInstances: selection.agentInstances,
         launchTarget,
       });
       onClose();
@@ -373,149 +257,12 @@ export function AgentLauncherDialog({
                     No agents with interactive launch commands configured.
                   </div>
                 ) : (
-                  sortedAgents.map((agent) => {
-                    const isSelected = selectedAgents.includes(agent.id);
-                    const instanceData = agentInstances[agent.id] || {
-                      count: 1,
-                      instances: [{ id: `${agent.id}-1`, instructions: "" }],
-                    };
-
-                    return (
-                      <div key={agent.id} className="space-y-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            mode === "custom" && toggleAgent(agent.id)
-                          }
-                          disabled={mode === "team"}
-                          className={`flex w-full items-start gap-3 rounded-md border px-3 py-2 text-left transition ${
-                            isSelected
-                              ? "border-accent bg-accent/10"
-                              : "border-white/10 hover:border-accent/60 hover:bg-white/5"
-                          } ${mode === "team" ? "cursor-default" : ""}`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            readOnly
-                            disabled={mode === "team"}
-                            className="h-4 w-4 rounded border border-white/40 bg-transparent accent-sky-500"
-                          />
-                          <div className="flex-1 space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[11px] font-semibold text-foreground">
-                                {agent.name}
-                              </span>
-                              {agent.isDefault && (
-                                <span className="rounded bg-blue-500/20 px-1.5 py-0.5 text-[11px] font-medium text-blue-200">
-                                  default
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Instance controls */}
-                          {isSelected && mode === "custom" && (
-                            <div
-                              className="flex items-center gap-2"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  updateAgentInstanceCount(agent.id, -1);
-                                }}
-                                disabled={instanceData.count <= 1}
-                                className="w-6 h-6 flex items-center justify-center bg-gray-700 hover:bg-gray-600 disabled:opacity-30 disabled:cursor-not-allowed rounded text-gray-300 text-sm"
-                                title="Decrease instances"
-                              >
-                                −
-                              </button>
-                              <span className="text-xs text-muted-foreground w-8 text-center">
-                                {instanceData.count}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  updateAgentInstanceCount(agent.id, 1);
-                                }}
-                                className="w-6 h-6 flex items-center justify-center bg-gray-700 hover:bg-gray-600 rounded text-gray-300 text-sm"
-                                title="Increase instances"
-                              >
-                                +
-                              </button>
-                            </div>
-                          )}
-                        </button>
-
-                        {/* Instance instructions */}
-                        {isSelected &&
-                          instanceData.instances &&
-                          instanceData.instances.map((instance, idx) => {
-                            const instanceId = `${agent.id}-${idx}`;
-                            const isExpanded =
-                              expandedInstructions.has(instanceId);
-                            const hasInstructions =
-                              !!instance.instructions?.trim();
-
-                            return (
-                              <div key={instance.id} className="ml-8 space-y-1">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    toggleInstructionsExpanded(instanceId)
-                                  }
-                                  className="flex items-center gap-2 w-full px-2 py-1 hover:bg-white/5 rounded transition-colors text-left"
-                                  title={
-                                    isExpanded
-                                      ? "Collapse instructions"
-                                      : "Expand instructions"
-                                  }
-                                >
-                                  {isExpanded ? (
-                                    <ChevronDown className="w-3 h-3 text-gray-500" />
-                                  ) : (
-                                    <ChevronRight className="w-3 h-3 text-gray-500" />
-                                  )}
-                                  {hasInstructions ? (
-                                    <Edit3 className="w-3 h-3 text-blue-400" />
-                                  ) : (
-                                    <Plus className="w-3 h-3 text-gray-500" />
-                                  )}
-                                  <span className="text-xs text-muted-foreground">
-                                    {instanceData.count > 1
-                                      ? `Instance ${idx + 1} - `
-                                      : ""}
-                                    Custom Instructions{" "}
-                                    {hasInstructions ? "(set)" : "(optional)"}
-                                  </span>
-                                </button>
-
-                                {isExpanded && (
-                                  <div className="pl-6">
-                                    <textarea
-                                      value={instance.instructions || ""}
-                                      onChange={(e) =>
-                                        updateInstanceInstructions(
-                                          agent.id,
-                                          idx,
-                                          e.target.value,
-                                        )
-                                      }
-                                      placeholder={`Additional instructions for this ${agent.name} instance...`}
-                                      className="w-full px-2 py-1.5 bg-gray-800 border border-gray-700 rounded text-xs text-white focus:outline-none focus:border-blue-500 resize-none"
-                                      rows={3}
-                                    />
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                      </div>
-                    );
-                  })
+                  <AgentInstancePicker
+                    agents={sortedAgents}
+                    selection={selection}
+                    onChange={setSelection}
+                    readOnly={mode === "team"}
+                  />
                 )}
               </div>
             </div>
@@ -544,24 +291,12 @@ export function AgentLauncherDialog({
               {/* Agent count and buttons */}
               <div className="flex items-center gap-3 ml-auto">
                 <div className="text-xs text-muted-foreground">
-                  {selectedAgents.length > 0 && (
+                  {selectedCount > 0 && (
                     <span>
-                      {selectedAgents.length} agent
-                      {selectedAgents.length !== 1 ? "s" : ""} selected
-                      {Object.values(agentInstances).reduce(
-                        (sum, data) => sum + data.count,
-                        0,
-                      ) > selectedAgents.length && (
-                        <span>
-                          {" "}
-                          (
-                          {Object.values(agentInstances).reduce(
-                            (sum, data) => sum + data.count,
-                            0,
-                          )}{" "}
-                          instances)
-                        </span>
-                      )}
+                      {selectedCount} agent
+                      {selectedCount !== 1 ? "s" : ""} selected
+                      {instanceCount > selectedCount &&
+                        ` (${instanceCount} instances)`}
                     </span>
                   )}
                 </div>
