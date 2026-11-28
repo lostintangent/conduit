@@ -47,7 +47,7 @@ import {
 } from "@features/editor/client/fileTreeCommands";
 import { formatKeybindingForElectron } from "@/commands/keybindings/utils";
 import { MenuId } from "@/commands/menus/types";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 
 export interface UseFileTreeContextMenuOptions {
   /** Current working directory of the file tree */
@@ -150,6 +150,9 @@ export function useFileTreeContextMenu({
    * menu item click.
    */
   const contextSnapshotRef = useRef<Record<string, unknown> | null>(null);
+
+  /** Each tree's menu has its own id, so a pick runs only in the tree that showed it */
+  const menuTabId = `fileTree:${useId()}`;
 
   /**
    * Update focus state context keys.
@@ -267,16 +270,15 @@ export function useFileTreeContextMenu({
           });
 
         // Show native context menu
-        // We use a unique tabId to identify our menu in the callback
         window.conduit.workbench.showContextMenu({
-          tabId: "fileTree",
+          tabId: menuTabId,
           menuItems: visibleItems,
         });
       } catch (error) {
         console.error("Failed to show file tree context menu:", error);
       }
     },
-    [cwd, homeDirectory],
+    [cwd, homeDirectory, menuTabId],
   );
 
   // Listen for context menu command events
@@ -284,10 +286,8 @@ export function useFileTreeContextMenu({
     const { workbench } = window.conduit;
     const unsubscribe = workbench.on("contextMenuCommand", (payload) => {
       // Only handle commands for our menu
-      if (payload.tabId !== "fileTree") return;
+      if (payload.tabId !== menuTabId) return;
 
-      // Only the instance that showed the menu has a snapshot.
-      // Other instances skip to avoid double-execution across panes.
       if (!contextSnapshotRef.current) return;
 
       try {
@@ -324,7 +324,7 @@ export function useFileTreeContextMenu({
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [menuTabId]);
 
   return {
     showContextMenu,

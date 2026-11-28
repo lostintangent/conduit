@@ -25,7 +25,7 @@
  * ```
  */
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import {
   getCommandRegistry,
   getContextKeyService,
@@ -188,6 +188,9 @@ export function useFileTreeChangesContextMenu({
    */
   const contextSnapshotRef = useRef<Record<string, unknown> | null>(null);
 
+  /** Each tree's menu has its own id, so a pick runs only in the tree that showed it */
+  const menuTabId = `fileTreeChanges:${useId()}`;
+
   /**
    * Show the context menu for a file tree changes item.
    */
@@ -257,14 +260,14 @@ export function useFileTreeChangesContextMenu({
 
         // Show native context menu
         window.conduit.workbench.showContextMenu({
-          tabId: "fileTreeChanges",
+          tabId: menuTabId,
           menuItems: visibleItems,
         });
       } catch (error) {
         console.error("Failed to show file tree changes context menu:", error);
       }
     },
-    [cwd],
+    [cwd, menuTabId],
   );
 
   // Listen for context menu command events
@@ -272,10 +275,8 @@ export function useFileTreeChangesContextMenu({
     const { workbench } = window.conduit;
     const unsubscribe = workbench.on("contextMenuCommand", (payload) => {
       // Only handle commands for our menu
-      if (payload.tabId !== "fileTreeChanges") return;
+      if (payload.tabId !== menuTabId) return;
 
-      // Only the instance that showed the menu has a snapshot.
-      // Other instances skip to avoid double-execution across panes.
       if (!contextSnapshotRef.current) return;
 
       try {
@@ -313,7 +314,7 @@ export function useFileTreeChangesContextMenu({
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [menuTabId]);
 
   return {
     showContextMenu,
