@@ -1,8 +1,9 @@
 import { app } from "electron";
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { writeFileAtomically } from "../../../main/atomicWrite";
 import { defaultSettings, type UserSettings } from "../model";
 
 /**
@@ -124,9 +125,7 @@ export function openSettings(home: () => string, watchIntervalMs = 1000) {
       );
       const contents = serialize({ ...next, ...kept });
 
-      // A plain write rather than write-and-rename, because settings.json
-      // may be a symlink into the dotfiles repo, and a rename would replace it.
-      await writeFile(filePath(), contents, "utf-8");
+      await writeFileAtomically(filePath(), contents);
       current = next;
       lastContents = contents;
       ignored = kept;

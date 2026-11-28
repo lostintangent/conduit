@@ -1,4 +1,12 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { waitFor } from "@testing-library/react";
@@ -75,6 +83,20 @@ describe("settings", () => {
       settings.update(() => ({ showTerminalRuler: true })),
     ).rejects.toThrow("ENOENT");
     expect(settings.get().showTerminalRuler).toBe(false);
+  });
+
+  it("writes through a settings.json that links into the dotfiles repo", async () => {
+    const kept = path.join(home, "dotfiles", "settings.json");
+    await mkdir(path.dirname(kept));
+    await writeFile(kept, "{}");
+    await symlink(kept, file);
+
+    await settings.update(() => ({ showTerminalRuler: true }));
+
+    expect((await lstat(file)).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(await readFile(kept, "utf-8"))).toEqual({
+      showTerminalRuler: true,
+    });
   });
 
   it("keeps an edit made on disk when it next writes", async () => {
