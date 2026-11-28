@@ -67,6 +67,14 @@ export interface DirectoryEntry {
   isGitignored?: boolean;
 }
 
+/** A listing's order: folders first, then by name, ignoring case and accents. */
+export function compareEntries(a: DirectoryEntry, b: DirectoryEntry): number {
+  if (a.type !== b.type) {
+    return a.type === "directory" ? -1 : 1;
+  }
+  return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+}
+
 // ============================================================================
 // Event Types
 // ============================================================================

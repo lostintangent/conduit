@@ -129,7 +129,7 @@ describe("Case Sensitivity", () => {
         const result = DirectoryCache.get("/users/foo/project");
 
         expect(result).toBeDefined();
-        expect(result?.entries).toEqual([fileEntry("a.ts")]);
+        expect(result).toEqual([fileEntry("a.ts")]);
       });
 
       it("should update same cache entry regardless of case on case-insensitive FS", () => {
@@ -139,10 +139,9 @@ describe("Case Sensitivity", () => {
         // Update with different case
         DirectoryCache.set("/users/foo/project", [fileEntry("b.ts")]);
 
-        // Should be the same entry (version 2)
+        // Should be the same entry
         const result = DirectoryCache.get("/USERS/FOO/PROJECT");
-        expect(result?.version).toBe(2);
-        expect(result?.entries).toEqual([fileEntry("b.ts")]);
+        expect(result).toEqual([fileEntry("b.ts")]);
       });
     });
 
@@ -159,9 +158,9 @@ describe("Case Sensitivity", () => {
         });
 
         const result = DirectoryCache.get("/project");
-        expect(result?.entries).toHaveLength(1);
+        expect(result).toHaveLength(1);
         // Should have the new casing
-        expect(result?.entries[0].name).toBe("readme.md");
+        expect(result?.[0].name).toBe("readme.md");
       });
     });
 
@@ -177,8 +176,8 @@ describe("Case Sensitivity", () => {
         DirectoryCache.removeEntry("/project", "readme.md"); // lowercase
 
         const result = DirectoryCache.get("/project");
-        expect(result?.entries).toHaveLength(1);
-        expect(result?.entries[0].name).toBe("index.ts");
+        expect(result).toHaveLength(1);
+        expect(result?.[0].name).toBe("index.ts");
       });
     });
   });

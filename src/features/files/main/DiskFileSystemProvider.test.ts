@@ -330,11 +330,7 @@ describe("DiskFileSystemProvider", () => {
     it("should return cached entries on cache hit", async () => {
       const cachedEntries = [{ name: "cached.ts", type: "file" as const }];
 
-      mockCacheGet.mockReturnValue({
-        entries: cachedEntries,
-        version: 1,
-        timestamp: Date.now(),
-      });
+      mockCacheGet.mockReturnValue(cachedEntries);
 
       // Set up fresh entries for background verification
       mockReaddir.mockResolvedValue([createMockDirent("cached.ts", false)]);
@@ -871,11 +867,7 @@ describe("DiskFileSystemProvider", () => {
         createMockDirent("new.ts", false),
       ];
 
-      mockCacheGet.mockReturnValue({
-        entries: cachedEntries,
-        version: 1,
-        timestamp: Date.now(),
-      });
+      mockCacheGet.mockReturnValue(cachedEntries);
 
       mockReaddir.mockResolvedValue(freshEntries);
 
@@ -897,11 +889,7 @@ describe("DiskFileSystemProvider", () => {
     it("should have cooldown on cache verification", async () => {
       const cachedEntries = [{ name: "file.ts", type: "file" as const }];
 
-      mockCacheGet.mockReturnValue({
-        entries: cachedEntries,
-        version: 1,
-        timestamp: Date.now(),
-      });
+      mockCacheGet.mockReturnValue(cachedEntries);
 
       mockReaddir.mockResolvedValue([createMockDirent("file.ts", false)]);
 

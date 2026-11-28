@@ -43,7 +43,7 @@ import {
   pathsEqual,
 } from "../utils/pathUtils";
 
-import type { DirectoryEntry } from "@features/files/model";
+import { compareEntries, type DirectoryEntry } from "@features/files/model";
 import type { GitFileStatus } from "@features/git/model";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import type { FileNode } from "../../model";
@@ -100,17 +100,9 @@ function joinPath(base: string, name: string): string {
   return base + "/" + name;
 }
 
-/**
- * Sort directory entries: directories first, then alphabetically by name.
- * This must match the order used in renderDirectory for visiblePaths to be correct.
- */
+/** A sorted copy of a listing, in the order the tree shows it. */
 function sortEntries(entries: DirectoryEntry[]): DirectoryEntry[] {
-  return [...entries].sort((a, b) => {
-    if (a.type !== b.type) {
-      return a.type === "directory" ? -1 : 1;
-    }
-    return a.name.localeCompare(b.name);
-  });
+  return [...entries].sort(compareEntries);
 }
 
 /**

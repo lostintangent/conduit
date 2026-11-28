@@ -29,6 +29,7 @@ import { GitIgnoreCache } from "./GitIgnoreCache";
 import { ParcelFileWatcher } from "./ParcelFileWatcher";
 import {
   ALWAYS_HIDDEN,
+  compareEntries,
   type DeleteOptions,
   type DirectoryEntry,
   type DirectoryListingChangedEvent,
@@ -208,7 +209,7 @@ export class DiskFileSystemProvider {
     if (cached) {
       // Trigger background verification (with cooldown)
       this.scheduleVerifyCache(normalizedPath);
-      return cached.entries;
+      return cached;
     }
 
     // Cache miss - read from disk
@@ -311,7 +312,7 @@ export class DiskFileSystemProvider {
     if (entryType === "directory") {
       const oldCache = DirectoryCache.get(oldPath);
       if (oldCache) {
-        DirectoryCache.set(newPath, oldCache.entries);
+        DirectoryCache.set(newPath, oldCache);
         DirectoryCache.delete(oldPath);
       }
     }
@@ -437,14 +438,14 @@ export class DiskFileSystemProvider {
     // Process each cached directory
     for (const dirPath of cachedPaths) {
       const cached = DirectoryCache.get(dirPath);
-      if (!cached || cached.entries.length === 0) {
+      if (!cached || cached.length === 0) {
         continue;
       }
 
       // Recalculate gitignore status for all entries
       const gitIgnored = await GitIgnoreCache.getIgnoredEntries(
         dirPath,
-        cached.entries.map((e) => ({
+        cached.map((e) => ({
           name: e.name,
           isDirectory: e.type === "directory",
         })),
@@ -453,7 +454,7 @@ export class DiskFileSystemProvider {
 
       // Check if anything actually changed and build updated entries
       let hasChanges = false;
-      const updatedEntries = cached.entries.map((entry) => {
+      const updatedEntries = cached.map((entry) => {
         const newIsGitignored = gitIgnored.has(entry.name);
         if (entry.isGitignored !== newIsGitignored) {
           hasChanges = true;
@@ -608,21 +609,7 @@ export class DiskFileSystemProvider {
     }
 
     // Sort: directories first, then files, alphabetically
-    return this.sortEntries(entries);
-  }
-
-  /**
-   * Sort directory entries: directories first, then files, alphabetically.
-   */
-  private sortEntries(entries: DirectoryEntry[]): DirectoryEntry[] {
-    return entries.sort((a, b) => {
-      // Directories before files
-      if (a.type !== b.type) {
-        return a.type === "directory" ? -1 : 1;
-      }
-      // Alphabetical within same type (case-insensitive)
-      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-    });
+    return entries.sort(compareEntries);
   }
 
   // -------------------------------------------------------------------------
@@ -753,8 +740,8 @@ export class DiskFileSystemProvider {
 
       // Compare with cached (simple length + names check)
       const hasChanged =
-        cached.entries.length !== freshEntries.length ||
-        cached.entries.some(
+        cached.length !== freshEntries.length ||
+        cached.some(
           (entry, i) =>
             entry.name !== freshEntries[i].name ||
             entry.type !== freshEntries[i].type,
