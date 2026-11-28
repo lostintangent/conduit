@@ -1,7 +1,7 @@
 import { normalizeUrl } from "@features/browser/client/url";
 import { getWebview, loadPage } from "@features/browser/client/webview";
 import {
-  BROWSER_AUTOMATION_COMMANDS,
+  BROWSER_AUTOMATION_ACTIONS,
   type BrowserAutomationAction,
   type BrowserAutomationCommandArgs,
   type BrowserAutomationCommandResult,
@@ -90,15 +90,15 @@ function sendAutomationCommand<T extends BrowserAutomationAction>(
   });
 }
 
-const automationHandlers = BROWSER_AUTOMATION_COMMANDS.reduce<
+const automationHandlers = BROWSER_AUTOMATION_ACTIONS.reduce<
   Partial<HandlerMap>
->((handlers, command) => {
-  handlers[command.name] = async (args, context) => {
+>((handlers, action) => {
+  handlers[`browser-${action}`] = async (args, context) => {
     const { paneId, ...automationArgs } =
       args as BrowserAutomationCommandArgs<BrowserAutomationAction>;
     return sendAutomationCommand(
       resolveBrowserPane(context, paneId),
-      command.automation,
+      action,
       automationArgs,
     );
   };
