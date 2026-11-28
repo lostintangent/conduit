@@ -453,7 +453,7 @@ Immersive mode showing only the active pane fullscreen.
 
 - Command/Ctrl + click on pane
 - Drag pane onto another pane (focus mode drag)
-- Keyboard shortcut: ⌘⌥F (Mac) / Ctrl+Alt+F (Win/Linux)
+- Keyboard shortcut: ⇧⌘F
 
 **Focus indicator components:**
 

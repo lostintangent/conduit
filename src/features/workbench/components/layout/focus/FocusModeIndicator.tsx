@@ -1,3 +1,7 @@
+import {
+  getCommandDisplayTitle,
+  useCommand,
+} from "@/commands/hooks/useCommand";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 import { exitFocusMode } from "@features/workbench/client/actions/focusMode";
 import { activatePane } from "@features/workbench/client/actions/pane";
@@ -8,6 +12,7 @@ import {
   stripTabsAtom,
 } from "@features/workbench/client/atoms";
 import { tabLabelsAtom } from "@features/workbench/client/tabLabels";
+import { ApplicationCommands } from "@shared/commands";
 import { shallow, useSelector } from "@tanstack/react-store";
 import { ArrowLeft, ArrowRight, Shrink } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -34,6 +39,9 @@ export function FocusModeIndicator() {
   const activeTabLabel = useSelector(
     tabLabelsAtom,
     (labels) => labels.find((tab) => tab.id === activeTabId)?.name ?? "",
+  );
+  const toggleFocusModeCmd = useCommand(
+    ApplicationCommands.VIEW_TOGGLE_FOCUS_MODE,
   );
 
   const hasMultipleTabs = totalTabs > 1;
@@ -147,7 +155,12 @@ export function FocusModeIndicator() {
                 <Shrink size={16} />
               </button>
             </TooltipTrigger>
-            <TooltipContent side="top">Exit focus mode (⌘⌥F)</TooltipContent>
+            <TooltipContent side="top">
+              {getCommandDisplayTitle({
+                ...toggleFocusModeCmd,
+                title: "Exit focus mode",
+              })}
+            </TooltipContent>
           </Tooltip>
         </div>
       </div>

@@ -1,5 +1,14 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const openExternal = vi.hoisted(() => {
   const openExternal = vi.fn();
@@ -45,6 +54,9 @@ vi.mock("@features/browser/components/BrowserPane", () => ({
   BrowserPane: () => null,
 }));
 
+import { getCommandRegistry } from "@/commands";
+import type { Disposable } from "@/commands/core/types";
+import workbenchCommands from "@features/workbench/commands";
 import { TabContentPortalProvider } from "@features/workbench/components/layout/normal/TabContentPortalContext";
 import { TabLayout } from "@features/workbench/components/layout/normal/TabLayout";
 import { getLayoutPane } from "@features/workbench/components/layout/paneKinds";
@@ -65,6 +77,7 @@ import type {
 } from "@features/workbench/model";
 import { TooltipProvider } from "@/ui/tooltip";
 import { PANE_SPLIT_TYPES } from "@shared/cli/types";
+import { ApplicationCommands } from "@shared/commands";
 import type { QueryClient } from "@tanstack/react-query";
 import { enableMapSet } from "immer";
 import {
@@ -298,6 +311,16 @@ describe("TabLayout terminal links", () => {
 });
 
 describe("TabLayout pane controls", () => {
+  // The close button takes its title from the command
+  let closeCommand: Disposable;
+  beforeAll(() => {
+    closeCommand = getCommandRegistry().registerCommand(
+      workbenchCommands.find(
+        ({ id }) => id === ApplicationCommands.PANE_CLOSE,
+      )!,
+    );
+  });
+  afterAll(() => closeCommand.dispose());
   afterEach(() => setApplicationMode("normal"));
 
   it("hides the close button once the last other tab closes", () => {
@@ -306,11 +329,11 @@ describe("TabLayout pane controls", () => {
     setApplicationMode("design");
     renderTabLayout();
 
-    expect(screen.queryByTitle("Close pane (Alt+W)")).not.toBeNull();
+    expect(screen.queryByTitle("Close Pane")).not.toBeNull();
 
     act(() => tabsAtom.set([tab]));
 
-    expect(screen.queryByTitle("Close pane (Alt+W)")).toBeNull();
+    expect(screen.queryByTitle("Close Pane")).toBeNull();
   });
 });
 

@@ -1,11 +1,15 @@
 import {
+  getCommandDisplayTitle,
+  useCommand,
+} from "@/commands/hooks/useCommand";
+import {
   closePane,
   movePane,
   splitPane,
 } from "@features/workbench/client/actions/pane";
 import { movePaneToTab } from "@features/workbench/client/actions/tab";
-import type { SplitDirection } from "@features/workbench/model";
 import type { PaneDirection } from "@features/workbench/client/layout";
+import { ApplicationCommands } from "@shared/commands";
 import {
   ArrowDown,
   ArrowLeft,
@@ -64,6 +68,71 @@ function useFanMenuState() {
   };
 }
 
+const groupBaseClass =
+  "bg-elevated border border-accent border-dashed rounded-lg backdrop-blur-sm overflow-hidden pointer-events-auto";
+
+const dividerColorClass = "divide-accent";
+
+const groupClasses = {
+  center: `${groupBaseClass} flex divide-x ${dividerColorClass} divide-dashed`,
+  top: `${groupBaseClass} flex divide-x ${dividerColorClass} divide-dashed rounded-t-none border-t-0`,
+  bottom: `${groupBaseClass} flex divide-x ${dividerColorClass} rounded-b-none divide-dashed border-b-0`,
+  left: `${groupBaseClass} flex flex-col divide-y ${dividerColorClass} rounded-l-none divide-dashed border-l-0`,
+  right: `${groupBaseClass} flex flex-col divide-y ${dividerColorClass} rounded-r-none divide-dashed border-r-0`,
+} as const;
+
+const buttonClass =
+  "flex items-center justify-center w-8 h-8 rounded-none hover:bg-accent hover:text-background transition-all duration-200 hover:scale-110 hover:shadow-[0_0_20px_rgba(59,130,246,0.6)] active:scale-95";
+
+const iconClass = "w-5 h-5 pointer-events-none";
+
+const edges = [
+  {
+    position: "top",
+    placement: "top-0 left-1/2 -translate-x-1/2",
+    direction: "column",
+    insertBefore: true,
+    move: "up",
+    splitCommand: ApplicationCommands.PANE_SPLIT_TOP,
+    moveCommand: ApplicationCommands.PANE_MOVE_UP,
+    SplitIcon: SplitSquareVertical,
+    MoveIcon: ArrowUp,
+  },
+  {
+    position: "bottom",
+    placement: "bottom-0 left-1/2 -translate-x-1/2",
+    direction: "column",
+    insertBefore: false,
+    move: "down",
+    splitCommand: ApplicationCommands.PANE_SPLIT_BOTTOM,
+    moveCommand: ApplicationCommands.PANE_MOVE_DOWN,
+    SplitIcon: SplitSquareVertical,
+    MoveIcon: ArrowDown,
+  },
+  {
+    position: "left",
+    placement: "left-0 top-1/2 -translate-y-1/2",
+    direction: "row",
+    insertBefore: true,
+    move: "left",
+    splitCommand: ApplicationCommands.PANE_SPLIT_LEFT,
+    moveCommand: ApplicationCommands.PANE_MOVE_LEFT,
+    SplitIcon: SplitSquareHorizontal,
+    MoveIcon: ArrowLeft,
+  },
+  {
+    position: "right",
+    placement: "right-0 top-1/2 -translate-y-1/2",
+    direction: "row",
+    insertBefore: false,
+    move: "right",
+    splitCommand: ApplicationCommands.PANE_SPLIT_RIGHT,
+    moveCommand: ApplicationCommands.PANE_MOVE_RIGHT,
+    SplitIcon: SplitSquareHorizontal,
+    MoveIcon: ArrowRight,
+  },
+] as const;
+
 interface PaneControlButtonsProps {
   tabId: string;
   paneId: string;
@@ -93,32 +162,15 @@ export function PaneControlButtons({
 }: PaneControlButtonsProps) {
   const { hoveredPosition: hoveredSplitButton, handleVisibilityChange } =
     useFanMenuState();
+  const moveToTabCmd = useCommand(ApplicationCommands.PANE_MOVE_TO_TAB);
+  const closeCmd = useCommand(ApplicationCommands.PANE_CLOSE);
 
-  const handleSplit = (direction: SplitDirection, insertBefore: boolean) => {
-    void splitPane(tabId, paneId, direction, insertBefore);
+  const canMove: Record<PaneDirection, boolean> = {
+    up: canMoveUp,
+    down: canMoveDown,
+    left: canMoveLeft,
+    right: canMoveRight,
   };
-
-  const handleMove = (direction: PaneDirection) => {
-    movePane(tabId, paneId, direction);
-  };
-
-  const groupBaseClass =
-    "bg-elevated border border-accent border-dashed rounded-lg backdrop-blur-sm overflow-hidden pointer-events-auto";
-
-  const dividerColorClass = "divide-accent";
-
-  const groupClasses = {
-    center: `${groupBaseClass} flex divide-x ${dividerColorClass} divide-dashed`,
-    top: `${groupBaseClass} flex divide-x ${dividerColorClass} divide-dashed rounded-t-none border-t-0`,
-    bottom: `${groupBaseClass} flex divide-x ${dividerColorClass} rounded-b-none divide-dashed border-b-0`,
-    left: `${groupBaseClass} flex flex-col divide-y ${dividerColorClass} rounded-l-none divide-dashed border-l-0`,
-    right: `${groupBaseClass} flex flex-col divide-y ${dividerColorClass} rounded-r-none divide-dashed border-r-0`,
-  } as const;
-
-  const buttonClass =
-    "flex items-center justify-center w-8 h-8 rounded-none hover:bg-accent hover:text-background transition-all duration-200 hover:scale-110 hover:shadow-[0_0_20px_rgba(59,130,246,0.6)] active:scale-95";
-
-  const iconClass = "w-5 h-5 pointer-events-none";
 
   // Show move to new tab button if there are multiple panes in the tab
   const showMoveToNewTab = !isOnlyPane;
@@ -144,7 +196,7 @@ export function PaneControlButtons({
               <button
                 className={buttonClass}
                 onClick={() => movePaneToTab(tabId, paneId)}
-                title="Move pane to new tab (Alt+T)"
+                title={getCommandDisplayTitle(moveToTabCmd)}
               >
                 <CornerUpRight className={iconClass} />
               </button>
@@ -163,7 +215,7 @@ export function PaneControlButtons({
               <button
                 className={buttonClass}
                 onClick={() => closePane(tabId, paneId)}
-                title="Close pane (Alt+W)"
+                title={getCommandDisplayTitle(closeCmd)}
               >
                 <X className={iconClass} />
               </button>
@@ -172,163 +224,86 @@ export function PaneControlButtons({
         </div>
       )}
 
-      {/* Top buttons */}
-      <div
-        className={`absolute top-0 left-1/2 -translate-x-1/2 z-[32] ${groupClasses.top}`}
-      >
-        <button
-          className={buttonClass}
-          onClick={() => handleSplit("column", true)}
-          onMouseEnter={() => handleVisibilityChange("top", true)}
-          onMouseLeave={() => handleVisibilityChange("top", false)}
-          title="Split above (Alt+Shift+↑)"
-        >
-          <SplitSquareVertical className={iconClass} />
-        </button>
-
-        {canMoveUp && (
-          <button
-            className={buttonClass}
-            onClick={() => handleMove("up")}
-            title="Move pane up (Alt+↑)"
-          >
-            <ArrowUp className={iconClass} />
-          </button>
-        )}
-      </div>
-
-      {/* Fan-out menu for top split */}
-      <PaneControlFanButtons
-        tabId={tabId}
-        paneId={paneId}
-        position="top"
-        direction="column"
-        insertBefore={true}
-        hasMoveButton={canMoveUp}
-        isHovered={hoveredSplitButton === "top"}
-        onVisibilityChange={(visible) => handleVisibilityChange("top", visible)}
-        onOpenPaneActions={onOpenPaneActions}
-      />
-
-      {/* Bottom buttons */}
-      <div
-        className={`absolute bottom-0 left-1/2 -translate-x-1/2 z-[32] ${groupClasses.bottom}`}
-      >
-        <button
-          className={buttonClass}
-          onClick={() => handleSplit("column", false)}
-          onMouseEnter={() => handleVisibilityChange("bottom", true)}
-          onMouseLeave={() => handleVisibilityChange("bottom", false)}
-          title="Split below (Alt+Shift+↓)"
-        >
-          <SplitSquareVertical className={iconClass} />
-        </button>
-
-        {canMoveDown && (
-          <button
-            className={buttonClass}
-            onClick={() => handleMove("down")}
-            title="Move pane down (Alt+↓)"
-          >
-            <ArrowDown className={iconClass} />
-          </button>
-        )}
-      </div>
-
-      {/* Fan-out menu for bottom split */}
-      <PaneControlFanButtons
-        tabId={tabId}
-        paneId={paneId}
-        position="bottom"
-        direction="column"
-        insertBefore={false}
-        hasMoveButton={canMoveDown}
-        isHovered={hoveredSplitButton === "bottom"}
-        onVisibilityChange={(visible) =>
-          handleVisibilityChange("bottom", visible)
-        }
-        onOpenPaneActions={onOpenPaneActions}
-      />
-
-      {/* Left buttons */}
-      <div
-        className={`absolute left-0 top-1/2 -translate-y-1/2 z-[32] ${groupClasses.left}`}
-      >
-        <button
-          className={buttonClass}
-          onClick={() => handleSplit("row", true)}
-          onMouseEnter={() => handleVisibilityChange("left", true)}
-          onMouseLeave={() => handleVisibilityChange("left", false)}
-          title="Split left (Alt+Shift+←)"
-        >
-          <SplitSquareHorizontal className={iconClass} />
-        </button>
-
-        {canMoveLeft && (
-          <button
-            className={buttonClass}
-            onClick={() => handleMove("left")}
-            title="Move pane left (Alt+←)"
-          >
-            <ArrowLeft className={iconClass} />
-          </button>
-        )}
-      </div>
-
-      {/* Fan-out menu for left split */}
-      <PaneControlFanButtons
-        tabId={tabId}
-        paneId={paneId}
-        position="left"
-        direction="row"
-        insertBefore={true}
-        hasMoveButton={canMoveLeft}
-        isHovered={hoveredSplitButton === "left"}
-        onVisibilityChange={(visible) =>
-          handleVisibilityChange("left", visible)
-        }
-        onOpenPaneActions={onOpenPaneActions}
-      />
-
-      {/* Right buttons */}
-      <div
-        className={`absolute right-0 top-1/2 -translate-y-1/2 z-[32] ${groupClasses.right}`}
-      >
-        <button
-          className={buttonClass}
-          onClick={() => handleSplit("row", false)}
-          onMouseEnter={() => handleVisibilityChange("right", true)}
-          onMouseLeave={() => handleVisibilityChange("right", false)}
-          title="Split right (Alt+Shift+→)"
-        >
-          <SplitSquareHorizontal className={iconClass} />
-        </button>
-
-        {canMoveRight && (
-          <button
-            className={buttonClass}
-            onClick={() => handleMove("right")}
-            title="Move pane right (Alt+→)"
-          >
-            <ArrowRight className={iconClass} />
-          </button>
-        )}
-      </div>
-
-      {/* Fan-out menu for right split */}
-      <PaneControlFanButtons
-        tabId={tabId}
-        paneId={paneId}
-        position="right"
-        direction="row"
-        insertBefore={false}
-        hasMoveButton={canMoveRight}
-        isHovered={hoveredSplitButton === "right"}
-        onVisibilityChange={(visible) =>
-          handleVisibilityChange("right", visible)
-        }
-        onOpenPaneActions={onOpenPaneActions}
-      />
+      {edges.map((edge) => (
+        <PaneControlEdge
+          key={edge.position}
+          edge={edge}
+          tabId={tabId}
+          paneId={paneId}
+          canMove={canMove[edge.move]}
+          isHovered={hoveredSplitButton === edge.position}
+          onVisibilityChange={(visible) =>
+            handleVisibilityChange(edge.position, visible)
+          }
+          onOpenPaneActions={onOpenPaneActions}
+        />
+      ))}
     </div>
+  );
+}
+
+interface PaneControlEdgeProps {
+  edge: (typeof edges)[number];
+  tabId: string;
+  paneId: string;
+  canMove: boolean;
+  isHovered: boolean;
+  onVisibilityChange: (visible: boolean) => void;
+  onOpenPaneActions?: () => void;
+}
+
+/** One edge's split and move buttons, and the fan-out menu its split opens */
+function PaneControlEdge({
+  edge,
+  tabId,
+  paneId,
+  canMove,
+  isHovered,
+  onVisibilityChange,
+  onOpenPaneActions,
+}: PaneControlEdgeProps) {
+  const splitCmd = useCommand(edge.splitCommand);
+  const moveCmd = useCommand(edge.moveCommand);
+
+  return (
+    <>
+      <div
+        className={`absolute ${edge.placement} z-[32] ${groupClasses[edge.position]}`}
+      >
+        <button
+          className={buttonClass}
+          onClick={() =>
+            void splitPane(tabId, paneId, edge.direction, edge.insertBefore)
+          }
+          onMouseEnter={() => onVisibilityChange(true)}
+          onMouseLeave={() => onVisibilityChange(false)}
+          title={getCommandDisplayTitle(splitCmd)}
+        >
+          <edge.SplitIcon className={iconClass} />
+        </button>
+
+        {canMove && (
+          <button
+            className={buttonClass}
+            onClick={() => movePane(tabId, paneId, edge.move)}
+            title={getCommandDisplayTitle(moveCmd)}
+          >
+            <edge.MoveIcon className={iconClass} />
+          </button>
+        )}
+      </div>
+
+      <PaneControlFanButtons
+        tabId={tabId}
+        paneId={paneId}
+        position={edge.position}
+        direction={edge.direction}
+        insertBefore={edge.insertBefore}
+        hasMoveButton={canMove}
+        isHovered={isHovered}
+        onVisibilityChange={onVisibilityChange}
+        onOpenPaneActions={onOpenPaneActions}
+      />
+    </>
   );
 }
