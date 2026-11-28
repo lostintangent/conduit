@@ -41,9 +41,20 @@ import {
   filterFiles,
   type FileMatch,
 } from "@features/workbench/components/palette/quickOpenFiltering";
+import { filesQueries } from "@features/files/client/queries";
+import { useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { FileText, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+const NO_FILES: string[] = [];
 
 export interface CommandPaletteProps {
   /** Whether the dialog is open */
@@ -93,8 +104,6 @@ export function CommandPalette({
   const [fileResults, setFileResults] = useState<FileMatch[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [fileList, setFileList] = useState<string[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [hasMouseMoved, setHasMouseMoved] = useState(false);
   const [hoverDelayPassed, setHoverDelayPassed] = useState(false);
 
@@ -113,44 +122,33 @@ export function CommandPalette({
   const recentFiles = useQuickOpenRecentFiles();
 
   // ---------------------------------------------------------------------------
-  // Load file cache when dialog opens or cwd changes
+  // Files, from the last scan while a fresh one runs
   // ---------------------------------------------------------------------------
 
-  useEffect(() => {
-    if (!open) return;
-
-    // Don't scan unsafe/broad directories
-    const isSafeDirectory =
-      cwd &&
-      !cwd.match(/^(\/|\/Users\/[^/]+|\/home\/[^/]+|C:\\Users\\[^\\]+)$/);
-
-    if (!isSafeDirectory) {
-      setIsLoading(false);
-      setFileList([]);
-      return;
-    }
-
-    setIsLoading(true);
-    window.conduit.files
-      .quickOpenFiles(cwd)
-      .catch((error) => {
-        console.error("[CommandPalette] Failed to load files:", error);
-        return [];
-      })
-      .then(setFileList)
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, [open, cwd]);
+  const { data: fileList = NO_FILES, isLoading } = useQuery({
+    ...filesQueries.quickOpen(cwd),
+    enabled: open && cwd !== "",
+  });
 
   // ---------------------------------------------------------------------------
   // Filter files when query or file list changes (file mode only)
   // ---------------------------------------------------------------------------
 
+  // The query the file results are for, and the file highlighted in them, so
+  // a fresh list for the same query doesn't move the highlight
+  const filteredQueryRef = useRef<string | null>(null);
+  const highlightedFileRef = useRef<string | undefined>(undefined);
   useEffect(() => {
+    if (!isCommandMode) {
+      highlightedFileRef.current = fileResults[activeIndex]?.absolutePath;
+    }
+  }, [isCommandMode, fileResults, activeIndex]);
+
+  useLayoutEffect(() => {
     if (!open || isCommandMode) return;
 
-    const timeoutId = setTimeout(() => {
+    const sameQuery = effectiveQuery === filteredQueryRef.current;
+    const filter = () => {
       // If no files yet, show only recent files
       const filesToFilter =
         fileList.length > 0 ? fileList : recentFiles.recentFiles;
@@ -161,10 +159,22 @@ export function CommandPalette({
         maxResults: 1000,
       });
 
+      const highlighted = sameQuery
+        ? filtered.findIndex(
+            (file) => file.absolutePath === highlightedFileRef.current,
+          )
+        : -1;
+      filteredQueryRef.current = effectiveQuery;
       setFileResults(filtered);
-      setActiveIndex(0);
-    }, 50); // 50ms debounce
+      setActiveIndex(Math.max(highlighted, 0));
+    };
 
+    // A new list shows before it's painted, and typing waits for a 50ms pause
+    if (sameQuery || filteredQueryRef.current === null) {
+      filter();
+      return;
+    }
+    const timeoutId = setTimeout(filter, 50);
     return () => clearTimeout(timeoutId);
   }, [
     effectiveQuery,

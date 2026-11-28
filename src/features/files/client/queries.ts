@@ -22,6 +22,7 @@ export const filesKeys = {
   all: ["files"] as const,
   listing: (dir: string) =>
     [...filesKeys.all, "listing", normalizePathForKey(dir)] as const,
+  quickOpen: (root: string) => [...filesKeys.all, "quickOpen", root] as const,
 };
 
 export const filesQueries = {
@@ -35,6 +36,18 @@ export const filesQueries = {
       queryKey: filesKeys.listing(dir),
       queryFn: () => window.conduit.files.readDirectory(cwd, dir),
       staleTime: LISTING_STALE_MS,
+    }),
+
+  /**
+   * Every file under `root`, for quick open. Main scans it fresh each time
+   * it's read, and the last scan is kept, so reopening shows it at once while
+   * the next one runs.
+   */
+  quickOpen: (root: string) =>
+    queryOptions({
+      queryKey: filesKeys.quickOpen(root),
+      queryFn: () => window.conduit.files.quickOpenFiles(root),
+      gcTime: Infinity,
     }),
 };
 

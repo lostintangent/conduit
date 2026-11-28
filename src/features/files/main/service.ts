@@ -23,9 +23,9 @@ import {
   diskReads,
 } from "./DiskFileSystemProvider";
 import { emit } from "./events";
-import { getPreWarmedCache, warmFileCache } from "./fileCacheWarmer";
 import { FileSystemProviderService } from "./FileSystemProviderService";
 import { pathEquals } from "./pathUtils";
+import { scanDirectoryWithRipgrep } from "./ripgrepScanner";
 
 const providers = () => FileSystemProviderService.getInstance();
 
@@ -136,14 +136,18 @@ const service = {
   },
 
   /**
-   * Every file under `root` for quick open, from a cache that its watcher
-   * keeps current. Scans first when there's no cache yet.
+   * Every file under `root` for quick open, scanned fresh each time. None
+   * for `/` or a home folder, which are too broad to scan.
    */
   async quickOpenFiles(root: string) {
-    if (!getPreWarmedCache(root)?.files.length) {
-      await warmFileCache(root);
+    if (/^\/(Users\/[^/]+)?$/.test(root)) {
+      return [];
     }
-    return getPreWarmedCache(root)?.files ?? [];
+    const { files, errors } = await scanDirectoryWithRipgrep(root);
+    if (errors.length > 0) {
+      console.warn("[quickOpenFiles] Errors during scan:", errors);
+    }
+    return files;
   },
 };
 
