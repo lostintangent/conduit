@@ -24,8 +24,6 @@ import {
 import { cn } from "@/utils";
 import type { Workspace } from "../model";
 
-const api = window.conduit;
-
 export const WorkspaceMenu = () => {
   const { data: workspaces = [] } = useQuery({
     ...workspacesQuery,
@@ -33,6 +31,7 @@ export const WorkspaceMenu = () => {
   });
   const { mutate: importWorkspace } = useMutation(workspaceMutations.import());
   const { mutate: deleteWorkspace } = useMutation(workspaceMutations.delete());
+  const { mutate: exportWorkspace } = useMutation(workspaceMutations.export());
   const workspaceName = useCurrentWorkspace();
 
   const saveWorkspaceCmd = useCommand(ApplicationCommands.WORKSPACE_SAVE);
@@ -55,12 +54,12 @@ export const WorkspaceMenu = () => {
     void openWorkspace(workspace.name);
   };
 
-  const handleExportWorkspace = async (
+  const handleExportWorkspace = (
     workspace: Workspace,
     e: MouseEvent<HTMLButtonElement>,
   ) => {
     e.stopPropagation();
-    await api.workspaces.exportToFile(workspace);
+    exportWorkspace(workspace.name);
   };
 
   const handleDeleteWorkspace = (

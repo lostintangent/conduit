@@ -8,7 +8,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { OpenDialogOptions, OpenDialogReturnValue } from "electron";
+import type {
+  OpenDialogOptions,
+  OpenDialogReturnValue,
+  SaveDialogOptions,
+  SaveDialogReturnValue,
+} from "electron";
 import {
   afterAll,
   beforeAll,
@@ -25,10 +30,16 @@ const showOpenDialog =
     (options: OpenDialogOptions) => Promise<Partial<OpenDialogReturnValue>>
   >();
 
+const showSaveDialog =
+  vi.fn<
+    (options: SaveDialogOptions) => Promise<Partial<SaveDialogReturnValue>>
+  >();
+
 vi.mock("electron", () => ({
   app: { getPath: () => home },
   dialog: {
     showOpenDialog: (options: OpenDialogOptions) => showOpenDialog(options),
+    showSaveDialog: (options: SaveDialogOptions) => showSaveDialog(options),
   },
   webContents: { fromId: () => undefined },
 }));
@@ -184,6 +195,36 @@ describe("workspaces.renameWorkspace", () => {
         ]),
       }),
     );
+  });
+});
+
+describe("workspaces.exportToFile", () => {
+  it("writes the workspace main has under that name where the dialog says", async () => {
+    await service.saveWorkspaceAs("Exported", [], undefined);
+    const file = path.join(home, "exported.yaml");
+    showSaveDialog.mockResolvedValueOnce({ filePath: file });
+
+    await service.exportToFile("Exported");
+
+    expect(showSaveDialog.mock.lastCall?.[0].defaultPath).toBe("Exported.yaml");
+    expect(readFileSync(file, "utf-8")).toContain("name: Exported");
+  });
+
+  it("writes nothing when the dialog is cancelled", async () => {
+    const files = readdirSync(home);
+    showSaveDialog.mockResolvedValueOnce({ canceled: true, filePath: "" });
+
+    await expect(service.exportToFile("Exported")).resolves.toBeUndefined();
+    expect(readdirSync(home)).toEqual(files);
+  });
+
+  it("rejects a workspace it doesn't have, without asking where", async () => {
+    showSaveDialog.mockClear();
+
+    await expect(service.exportToFile("Missing")).rejects.toThrow(
+      'Workspace "Missing" not found',
+    );
+    expect(showSaveDialog).not.toHaveBeenCalled();
   });
 });
 

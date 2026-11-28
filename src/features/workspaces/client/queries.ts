@@ -126,6 +126,15 @@ export const workspaceMutations = {
         client.invalidateQueries({ queryKey: workspaceKeys.all }),
     }),
 
+  /** Asks where to save a workspace's file, and writes it there. */
+  export: () =>
+    mutationOptions({
+      mutationKey: [...workspaceKeys.all, "export"],
+      meta: { errorMessage: "Couldn't export the workspace" },
+      mutationFn: (name: string) =>
+        window.conduit.workspaces.exportToFile(name),
+    }),
+
   /** Asks for a workspace file and adds it, under a new name if it's taken. */
   import: () =>
     mutationOptions({

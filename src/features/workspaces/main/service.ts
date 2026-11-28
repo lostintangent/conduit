@@ -385,23 +385,19 @@ async function importWorkspace(): Promise<Workspace | null> {
   }
 }
 
-async function exportWorkspaceToFile(workspace: Workspace): Promise<void> {
-  try {
-    const template = convertWorkspaceToTemplate(workspace);
-    const yamlContent = yaml.stringify(template);
+/** Asks where to save a workspace as a template, unless it's cancelled. */
+async function exportWorkspaceToFile(name: string): Promise<void> {
+  const workspace = findWorkspace(workspaceState, name);
+  if (!workspace) {
+    throw new Error(`Workspace "${name}" not found`);
+  }
+  const yamlContent = yaml.stringify(convertWorkspaceToTemplate(workspace));
 
-    const { filePath } = await dialog.showSaveDialog({
-      defaultPath: `${workspace.name}.yaml`,
-      filters: [WORKSPACE_FILE_FILTER],
-    });
-
-    if (!filePath) {
-      return;
-    }
-
+  const { filePath } = await dialog.showSaveDialog({
+    defaultPath: `${workspace.name}.yaml`,
+    filters: [WORKSPACE_FILE_FILTER],
+  });
+  if (filePath) {
     await fs.writeFile(filePath, yamlContent, "utf-8");
-  } catch (error) {
-    console.error("Failed to export workspace:", error);
-    throw error;
   }
 }
