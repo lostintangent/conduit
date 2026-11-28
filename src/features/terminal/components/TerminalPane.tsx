@@ -14,28 +14,21 @@ import type { ApplicationMode } from "@features/workbench/client/atoms";
 import { applicationModeAtom } from "@features/workbench/client/atoms";
 import { getSettings, useSettings } from "@features/settings/client/queries";
 import type { TerminalPane as TerminalPaneType } from "@features/workbench/model";
-import { constructPrompt } from "@features/terminal/client/prompt";
 import { useSelector } from "@tanstack/react-store";
 import { Keyboard } from "lucide-react";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
-import { AgentPanel } from "./shell/AgentPanel";
+import { AgentPanel, type AgentPanelHandle } from "./shell/AgentPanel";
 import { RepoScriptsMenu } from "./shell/RepoScriptsMenu";
 import { SearchWidget, type SearchWidgetHandle } from "./shell/SearchWidget";
 import { TerminalGitStats } from "./shell/TerminalGitStats";
 import { createFitController } from "../client/fitController";
 import type { LinkHandler } from "../client/links";
-import {
-  attach,
-  getOrCreate,
-  serializeSession,
-  showRuler,
-} from "../client/xtermCache";
+import { attach, getOrCreate, showRuler } from "../client/xtermCache";
 import { pasteImage } from "./pasteImage";
 import { useRuntimeTimer } from "./useRuntimeTimer";
 
 import "@xterm/xterm/css/xterm.css";
 
-const api = window.conduit;
 type TerminalInstance = ReturnType<typeof getOrCreate>;
 
 const registerTerminalKeyHandler = ({
@@ -179,21 +172,8 @@ export const TerminalPane = ({
     height: number;
   } | null>(null);
 
-  const [promptMode, setPromptMode] = useState<{
-    isOpen: boolean;
-    isProcessing: boolean;
-    content: string;
-    error?: string;
-    conversationHistory: Array<{ role: "user" | "assistant"; content: string }>;
-  }>({
-    isOpen: false,
-    isProcessing: false,
-    content: "",
-    conversationHistory: [],
-  });
-
   const searchWidgetRef = useRef<SearchWidgetHandle | null>(null);
-  const streamCleanupRef = useRef<(() => void) | null>(null);
+  const agentPanelRef = useRef<AgentPanelHandle | null>(null);
 
   // Use pre-resolved sessionId from parent (handles clone lookup), fall back to pane's own sessionId
   const sessionId = resolvedSessionId ?? terminalId;
@@ -225,181 +205,6 @@ export const TerminalPane = ({
   const followLink = useEffectEvent((url: string, newPane: boolean) =>
     onLinkClick?.(url, newPane),
   );
-
-  const handleTogglePromptMode = () => {
-    setPromptMode((prev) => ({
-      ...prev,
-      isOpen: !prev.isOpen,
-      // Don't reset content or conversationHistory - keep the chat history
-      error: undefined,
-    }));
-  };
-
-  const handlePromptSubmit = async (
-    prompt: string,
-    requestedAgentId?: string,
-  ) => {
-    const settings = getSettings();
-    const agents = settings.agents;
-
-    // Find the requested agent or default agent
-    let selectedAgent = agents.find((a) => a.isDefault);
-
-    if (requestedAgentId) {
-      const requestedAgent = agents.find((a) => a.id === requestedAgentId);
-      if (requestedAgent) {
-        selectedAgent = requestedAgent;
-      } else {
-        // Agent not found - show error in panel
-        setPromptMode((prev) => ({
-          ...prev,
-          error: `Agent '${requestedAgentId}' not found. Available agents: ${agents.map((a) => a.id).join(", ")}`,
-        }));
-        return;
-      }
-    }
-
-    const agentCommand = selectedAgent?.command;
-
-    if (!agentCommand) {
-      // Show error in panel
-      setPromptMode((prev) => ({
-        ...prev,
-        error: "No agent configured. Please configure agents in settings.",
-      }));
-      return;
-    }
-
-    // Clean up any existing stream listener
-    if (streamCleanupRef.current) {
-      streamCleanupRef.current();
-      streamCleanupRef.current = null;
-    }
-
-    const agentName = selectedAgent?.name || "Agent";
-
-    // Append user message to display
-    setPromptMode((prev) => ({
-      ...prev,
-      isProcessing: true,
-      content: prev.content + `\n❯ [You] ${prompt}\n\n[${agentName}] `,
-      error: undefined,
-    }));
-
-    // Get terminal buffer
-    const buffer = serializeSession(sessionId, {
-      scrollback: settings.terminalPromptBufferLines,
-    });
-
-    // Construct full prompt with conversation history
-    const fullPrompt = constructPrompt(
-      prompt,
-      buffer || "",
-      cwd || null,
-      promptMode.conversationHistory,
-    );
-
-    // Track the assistant's response
-    let assistantResponse = "";
-
-    // Set up stream listener
-    const removeListener = api.terminal.on("promptStream", (payload) => {
-      if (payload.sessionId !== sessionId) return;
-      const { chunk } = payload;
-      if (chunk.type === "data" && chunk.data) {
-        assistantResponse += chunk.data;
-        // Stream data to panel
-        setPromptMode((prev) => ({
-          ...prev,
-          content: prev.content + chunk.data,
-        }));
-      } else if (chunk.type === "error" && chunk.error) {
-        // Show error in panel
-        setPromptMode((prev) => ({
-          ...prev,
-          error: chunk.error,
-          isProcessing: false,
-        }));
-        if (streamCleanupRef.current) {
-          streamCleanupRef.current();
-          streamCleanupRef.current = null;
-        }
-      } else if (chunk.type === "end") {
-        // Stream ended - add to conversation history
-        setPromptMode((prev) => ({
-          ...prev,
-          isProcessing: false,
-          conversationHistory: [
-            ...prev.conversationHistory,
-            { role: "user", content: prompt },
-            { role: "assistant", content: assistantResponse },
-          ],
-        }));
-        if (streamCleanupRef.current) {
-          streamCleanupRef.current();
-          streamCleanupRef.current = null;
-        }
-      }
-    });
-
-    // The listener removes itself when the stream ends or fails, and not on
-    // unmount, so a response keeps arriving while the tab is hidden.
-    streamCleanupRef.current = removeListener;
-
-    try {
-      // Call IPC handler
-      const response = await api.terminal.prompt({
-        sessionId,
-        prompt: fullPrompt,
-        agentCommand,
-      });
-
-      // Handle any errors from the initial call
-      if (!response.success && response.error) {
-        setPromptMode((prev) => ({
-          ...prev,
-          error: response.error,
-          isProcessing: false,
-        }));
-        if (streamCleanupRef.current) {
-          streamCleanupRef.current();
-          streamCleanupRef.current = null;
-        }
-      }
-    } catch (error) {
-      // Handle IPC call errors
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown error";
-      setPromptMode((prev) => ({
-        ...prev,
-        error: errorMessage,
-        isProcessing: false,
-      }));
-      if (streamCleanupRef.current) {
-        streamCleanupRef.current();
-        streamCleanupRef.current = null;
-      }
-    }
-  };
-
-  const handleClosePromptMode = () => {
-    setPromptMode((prev) => ({
-      ...prev,
-      isOpen: false,
-      // Keep content and conversationHistory - don't reset
-      error: undefined,
-    }));
-    focusTerminal();
-  };
-
-  const handleClearPromptHistory = () => {
-    setPromptMode((prev) => ({
-      ...prev,
-      content: "",
-      conversationHistory: [],
-      error: undefined,
-    }));
-  };
 
   const handleRunScript = async (scriptName: string) => {
     if (!tabId) return;
@@ -442,7 +247,7 @@ export const TerminalPane = ({
     detachKeyHandler = registerTerminalKeyHandler({
       entry: terminal,
       showSearchWidget,
-      togglePromptMode: handleTogglePromptMode,
+      togglePromptMode: () => agentPanelRef.current?.toggle(),
     });
 
     terminalRef.current?.setLinkHandler(
@@ -455,7 +260,7 @@ export const TerminalPane = ({
       terminalRef.current = null;
       searchWidgetRef.current = null;
     };
-  }, [handleTogglePromptMode, showSearchWidget, sessionId, fontSize]);
+  }, [showSearchWidget, sessionId, fontSize]);
 
   useFocusWhenActive(isActive, paneRef, () =>
     terminalRef.current?.terminal.focus(),
@@ -562,13 +367,10 @@ export const TerminalPane = ({
 
       {/* Agent Panel - floats above terminal */}
       <AgentPanel
-        isOpen={promptMode.isOpen}
-        onClose={handleClosePromptMode}
-        onSubmit={handlePromptSubmit}
-        onClearHistory={handleClearPromptHistory}
-        isProcessing={promptMode.isProcessing}
-        content={promptMode.content}
-        error={promptMode.error}
+        ref={agentPanelRef}
+        sessionId={sessionId}
+        cwd={cwd}
+        onClosed={focusTerminal}
       />
     </div>
   );

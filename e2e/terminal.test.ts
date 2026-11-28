@@ -176,6 +176,28 @@ describe("terminal and CLI", () => {
     expect(hidden!.at - frames[typed].at).toBeLessThan(650);
   });
 
+  it("gives the shell its keys back when the agent panel closes", async () => {
+    await terminal.type("");
+    await app.page.keyboard.press("Meta+/");
+    const prompt = app.page.getByPlaceholder(/^Ask a question/);
+    await until(
+      () => prompt.evaluate((element) => element === document.activeElement),
+      "the agent prompt to have the keys",
+    );
+    await app.page.keyboard.type("E2E-DRAFT");
+    expect(await prompt.inputValue()).toBe("E2E-DRAFT");
+
+    await app.page.keyboard.press("Escape");
+    await prompt.waitFor({ state: "detached" });
+    await until(() => terminal.focused(), "the terminal to have the keys");
+    // Not terminal.type, which focuses the terminal first.
+    await app.page.keyboard.type("echo E2E-AGENT-$((6*7))");
+    await app.page.keyboard.press("Enter");
+    expect(await terminal.waitForText(/^E2E-AGENT-42$/m)).not.toContain(
+      "E2E-DRAFT",
+    );
+  });
+
   it("pauses a shell while the page falls behind its output", async () => {
     const flooded = path.join(app.home, "flooded");
     await terminal.type(

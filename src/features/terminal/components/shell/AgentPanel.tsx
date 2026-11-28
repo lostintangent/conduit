@@ -1,5 +1,6 @@
 import { clearPressedKeys } from "@/commands/keybindings/parser";
 import { useOnHide } from "@/hooks/useOnHide";
+import { getSettings } from "@features/settings/client/queries";
 import {
   ChevronDown,
   ChevronUp,
@@ -7,29 +8,35 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { constructPrompt } from "../../client/prompt";
+import { serializeSession } from "../../client/xtermCache";
 
-interface AgentPanelProps {
-  isOpen: boolean;
-  isProcessing: boolean;
-  onClose: () => void;
-  onSubmit: (prompt: string, agentId?: string) => void;
-  onClearHistory?: () => void;
-  content: string;
-  error?: string;
-}
+const api = window.conduit;
+
+export type AgentPanelHandle = {
+  toggle: () => void;
+};
+
+type AgentPanelProps = {
+  sessionId: string;
+  cwd: string | null;
+  onClosed?: () => void;
+  ref?: React.Ref<AgentPanelHandle>;
+};
 
 type PanelPosition = "top" | "bottom";
 
-export const AgentPanel: React.FC<AgentPanelProps> = ({
-  isOpen,
-  isProcessing,
-  onClose,
-  onSubmit,
-  onClearHistory,
-  content,
-  error,
-}) => {
+type Message = { role: "user" | "assistant"; content: string };
+
+export function AgentPanel({ sessionId, cwd, onClosed, ref }: AgentPanelProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [content, setContent] = useState("");
+  const [error, setError] = useState<string>();
+  const [history, setHistory] = useState<Message[]>([]);
+  const stopStreamRef = useRef<(() => void) | null>(null);
+
   const [isMaximized, setIsMaximized] = useState(false);
   const [promptValue, setPromptValue] = useState("");
   const [position, setPosition] = useState<PanelPosition>("bottom");
@@ -57,6 +64,98 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
     }
   }, [content]);
 
+  const toggle = () => {
+    setIsOpen((open) => !open);
+    setError(undefined);
+  };
+
+  const close = () => {
+    setIsOpen(false);
+    setError(undefined);
+    onClosed?.();
+  };
+
+  const clearHistory = () => {
+    setContent("");
+    setHistory([]);
+    setError(undefined);
+  };
+
+  const stopStream = () => {
+    stopStreamRef.current?.();
+    stopStreamRef.current = null;
+  };
+
+  const fail = (message: string) => {
+    setError(message);
+    setIsProcessing(false);
+    stopStream();
+  };
+
+  const askAgent = async (prompt: string, requestedAgentId?: string) => {
+    const settings = getSettings();
+    const { agents } = settings;
+    const agent = requestedAgentId
+      ? agents.find((a) => a.id === requestedAgentId)
+      : agents.find((a) => a.isDefault);
+
+    if (requestedAgentId && !agent) {
+      setError(
+        `Agent '${requestedAgentId}' not found. Available agents: ${agents.map((a) => a.id).join(", ")}`,
+      );
+      return;
+    }
+    if (!agent?.command) {
+      setError("No agent configured. Please configure agents in settings.");
+      return;
+    }
+
+    stopStream();
+    setIsProcessing(true);
+    setContent(
+      (prev) => prev + `\n❯ [You] ${prompt}\n\n[${agent.name || "Agent"}] `,
+    );
+    setError(undefined);
+
+    const buffer = serializeSession(sessionId, {
+      scrollback: settings.terminalPromptBufferLines,
+    });
+    const fullPrompt = constructPrompt(prompt, buffer || "", cwd, history);
+
+    let response = "";
+    // The listener stops when the stream ends or fails, and not on unmount,
+    // so a response keeps arriving while the tab is hidden.
+    stopStreamRef.current = api.terminal.on("promptStream", (payload) => {
+      if (payload.sessionId !== sessionId) return;
+      const { chunk } = payload;
+      if (chunk.type === "data" && chunk.data) {
+        response += chunk.data;
+        setContent((prev) => prev + chunk.data);
+      } else if (chunk.type === "error" && chunk.error) {
+        fail(chunk.error);
+      } else if (chunk.type === "end") {
+        setIsProcessing(false);
+        setHistory((prev) => [
+          ...prev,
+          { role: "user", content: prompt },
+          { role: "assistant", content: response },
+        ]);
+        stopStream();
+      }
+    });
+
+    try {
+      const result = await api.terminal.prompt({
+        sessionId,
+        prompt: fullPrompt,
+        agentCommand: agent.command,
+      });
+      if (!result.success && result.error) fail(result.error);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : "Unknown error");
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (promptValue.trim() && !isProcessing) {
@@ -67,10 +166,10 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
 
       if (slashCommandMatch) {
         const [, agentId, actualPrompt] = slashCommandMatch;
-        onSubmit(actualPrompt, agentId);
+        void askAgent(actualPrompt, agentId);
       } else {
         // No slash command, use default agent
-        onSubmit(trimmed);
+        void askAgent(trimmed);
       }
 
       setPromptValue("");
@@ -80,7 +179,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape" && !isProcessing) {
       clearPressedKeys();
-      onClose();
+      close();
     }
   };
 
@@ -119,6 +218,8 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
   }, [isDragging, position]);
 
   useOnHide(() => setIsDragging(false));
+
+  useImperativeHandle(ref, () => ({ toggle }), [toggle]);
 
   if (!isOpen) return null;
 
@@ -171,9 +272,9 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
           )}
         </div>
         <div className="flex items-center gap-1">
-          {onClearHistory && content && (
+          {content && (
             <button
-              onClick={onClearHistory}
+              onClick={clearHistory}
               disabled={isProcessing}
               className="p-1 rounded hover:bg-accent/20 text-foreground/50 hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed"
               title="Clear conversation history"
@@ -189,7 +290,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
             {isMaximized ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </button>
           <button
-            onClick={onClose}
+            onClick={close}
             disabled={isProcessing}
             className="p-1 rounded hover:bg-accent/20 text-foreground/50 hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed"
             title="Close (Esc)"
@@ -238,4 +339,4 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
       </form>
     </div>
   );
-};
+}
