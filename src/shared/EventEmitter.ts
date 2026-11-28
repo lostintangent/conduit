@@ -141,24 +141,6 @@ export class EventEmitter<T> {
   }
 
   /**
-   * Check if there are any registered listeners.
-   *
-   * Useful for optimization - skip work if no one is listening.
-   */
-  hasListeners(): boolean {
-    return this.listeners.size > 0;
-  }
-
-  /**
-   * Get the number of registered listeners.
-   *
-   * Useful for debugging and testing.
-   */
-  get listenerCount(): number {
-    return this.listeners.size;
-  }
-
-  /**
    * Dispose the emitter, clearing all listeners.
    *
    * After disposal:

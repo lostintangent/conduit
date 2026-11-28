@@ -3,11 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { CLI_COMMAND_NAME, type CliResponse } from "../../shared/cli/types";
 import { ensureLauncherScripts } from "./launchers";
-import {
-  createCliServer,
-  type CliServer,
-  type SendToRendererFn,
-} from "./server";
+import { createCliServer, type CliServer } from "./server";
 
 type CliState = {
   binDir: string;
@@ -31,9 +27,7 @@ function resolveSocketPath(baseDir: string) {
   return path.join(baseDir, socketFileName);
 }
 
-async function prepareCliEnvironment(
-  sendToRenderer: SendToRendererFn,
-): Promise<CliState> {
+async function prepareCliEnvironment(): Promise<CliState> {
   const baseDir = path.join(app.getPath("userData"), "cli");
   const binDir = path.join(baseDir, "bin");
   await fs.mkdir(binDir, { recursive: true });
@@ -44,7 +38,7 @@ async function prepareCliEnvironment(
   await ensureLauncherScripts(binDir, electronBinary, cliPath);
 
   const socketPath = resolveSocketPath(baseDir);
-  const server = await createCliServer(socketPath, sendToRenderer);
+  const server = await createCliServer(socketPath);
 
   return {
     binDir,
@@ -53,9 +47,9 @@ async function prepareCliEnvironment(
   };
 }
 
-export async function initializeCliHandlers(sendToRenderer: SendToRendererFn) {
+export async function initializeCliHandlers() {
   try {
-    cliState = await prepareCliEnvironment(sendToRenderer);
+    cliState = await prepareCliEnvironment();
   } catch (error) {
     console.warn("Failed to initialize Conduit CLI support.", error);
     return;

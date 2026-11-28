@@ -2,8 +2,7 @@ import fs from "node:fs";
 import net from "node:net";
 import { processCliMessage } from "../../shared/cli/protocol";
 import type { CliRequest, CliResponse } from "../../shared/cli/types";
-
-export type SendToRendererFn = (channel: string, payload: unknown) => void;
+import { getAppWindow } from "../events";
 
 export type CliServer = {
   socketPath: string;
@@ -35,10 +34,7 @@ function forwardResponseToCli<T>(response: CliResponse<T>) {
   pendingRequests.delete(requestId);
 }
 
-export async function createCliServer(
-  socketPath: string,
-  sendToRenderer: SendToRendererFn,
-): Promise<CliServer> {
+export async function createCliServer(socketPath: string): Promise<CliServer> {
   const server = net.createServer(async (socket) => {
     try {
       // Process the incoming CLI request message and
@@ -75,7 +71,7 @@ export async function createCliServer(
     pendingRequests.set(request.requestId, socket);
     socket.once("close", () => pendingRequests.delete(request.requestId));
 
-    sendToRenderer("cli:request", request);
+    getAppWindow()?.webContents.send("cli:request", request);
   }
 
   async function shutdown() {

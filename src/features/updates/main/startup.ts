@@ -41,11 +41,10 @@ function wireAutoUpdaterEvents() {
     }),
   );
 
-  autoUpdater.on("update-downloaded", (_, releaseNotes, releaseName) =>
+  autoUpdater.on("update-downloaded", (_, _releaseNotes, releaseName) =>
     updateState({
       status: "downloaded",
       releaseName,
-      releaseNotes,
     }),
   );
 

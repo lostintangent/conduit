@@ -18,18 +18,12 @@ async function ensureConduitDirectory() {
 let stopFeatures: (() => Promise<void>) | undefined;
 
 async function initializeIpcHandlers(window: BrowserWindow) {
-  const sendToRenderer = (channel: string, payload: unknown) => {
-    if (window && !window.isDestroyed()) {
-      window.webContents.send(channel, payload);
-    }
-  };
-
   await ensureConduitDirectory();
   await refreshApplicationMenu();
 
   stopFeatures = await startFeatures();
 
-  await initializeCliHandlers(sendToRenderer);
+  await initializeCliHandlers();
 
   const releaseSubscriptions = () => {
     releaseFileSubscriptions();

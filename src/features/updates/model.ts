@@ -1,7 +1,6 @@
 export type UpdateStatus =
   | "idle"
   | "checking"
-  | "unavailable"
   | "downloading"
   | "downloaded"
   | "installing"
@@ -10,7 +9,6 @@ export type UpdateStatus =
 export type UpdateState = {
   status: UpdateStatus;
   releaseName?: string;
-  releaseNotes?: string;
 };
 
 declare module "@shared/rpc" {

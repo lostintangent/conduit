@@ -9,33 +9,14 @@ describe("EventEmitter", () => {
   });
 
   describe("event subscription", () => {
-    it("should allow subscribing to events", () => {
-      const listener = vi.fn();
-
-      emitter.event(listener);
-
-      expect(emitter.listenerCount).toBe(1);
-    });
-
-    it("should allow multiple subscribers", () => {
-      const listener1 = vi.fn();
-      const listener2 = vi.fn();
-      const listener3 = vi.fn();
-
-      emitter.event(listener1);
-      emitter.event(listener2);
-      emitter.event(listener3);
-
-      expect(emitter.listenerCount).toBe(3);
-    });
-
     it("should not add duplicate listeners", () => {
       const listener = vi.fn();
 
       emitter.event(listener);
       emitter.event(listener);
+      emitter.fire("test");
 
-      expect(emitter.listenerCount).toBe(1);
+      expect(listener).toHaveBeenCalledTimes(1);
     });
 
     it("should return a disposable for unsubscribing", () => {
@@ -181,61 +162,7 @@ describe("EventEmitter", () => {
     });
   });
 
-  describe("hasListeners()", () => {
-    it("should return false when no listeners", () => {
-      expect(emitter.hasListeners()).toBe(false);
-    });
-
-    it("should return true when listeners exist", () => {
-      emitter.event(() => {});
-
-      expect(emitter.hasListeners()).toBe(true);
-    });
-
-    it("should return false after all listeners removed", () => {
-      const subscription = emitter.event(() => {});
-
-      expect(emitter.hasListeners()).toBe(true);
-
-      subscription.dispose();
-
-      expect(emitter.hasListeners()).toBe(false);
-    });
-  });
-
-  describe("listenerCount", () => {
-    it("should return 0 when no listeners", () => {
-      expect(emitter.listenerCount).toBe(0);
-    });
-
-    it("should track listener count correctly", () => {
-      const sub1 = emitter.event(() => {});
-      expect(emitter.listenerCount).toBe(1);
-
-      const sub2 = emitter.event(() => {});
-      expect(emitter.listenerCount).toBe(2);
-
-      sub1.dispose();
-      expect(emitter.listenerCount).toBe(1);
-
-      sub2.dispose();
-      expect(emitter.listenerCount).toBe(0);
-    });
-  });
-
   describe("dispose()", () => {
-    it("should clear all listeners", () => {
-      emitter.event(() => {});
-      emitter.event(() => {});
-      emitter.event(() => {});
-
-      expect(emitter.listenerCount).toBe(3);
-
-      emitter.dispose();
-
-      expect(emitter.listenerCount).toBe(0);
-    });
-
     it("should prevent new subscriptions after dispose", () => {
       emitter.dispose();
 
