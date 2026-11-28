@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, type Mock, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Mock window.conduit before importing modules that use it
 // @ts-ignore
@@ -16,16 +16,12 @@ import {
 } from "@features/workbench/client/atoms";
 import type { Tab } from "@features/workbench/model";
 import { ApplicationCommands } from "@shared/commands";
-import type { ApplicationMode } from "@features/workbench/client/atoms";
 
 describe("useCommandSystem", () => {
-  let setApplicationModeMock: Mock<(mode: ApplicationMode) => void>;
-
   beforeEach(() => {
     keybindingsAtom.set(new Map());
     tabsAtom.set([]);
     activeTabIdAtom.set(null);
-    setApplicationModeMock = vi.fn();
   });
 
   function terminalTab(id: string): Tab {
@@ -49,7 +45,7 @@ describe("useCommandSystem", () => {
   ): UseCommandSystemOptions {
     return {
       applicationMode: "normal",
-      setApplicationMode: setApplicationModeMock,
+      setApplicationMode: vi.fn(),
       setShowGeneralSettings: vi.fn(),
       setShowKeybindingsEditor: vi.fn(),
       setShowPaneActionsEditor: vi.fn(),
@@ -199,29 +195,6 @@ describe("useCommandSystem", () => {
   });
 
   describe("context builder", () => {
-    it("should set context builder with view service", async () => {
-      const { result } = renderCommandSystem();
-
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      const { commandRegistry } = result.current!;
-
-      // Execute a command to test context builder
-      const toggleCommand = commandRegistry.getCommand(
-        ApplicationCommands.VIEW_TOGGLE_DESIGN_MODE,
-      );
-      expect(toggleCommand).toBeDefined();
-
-      // Execute the command - should call setApplicationMode
-      await commandRegistry.executeCommand(
-        ApplicationCommands.VIEW_TOGGLE_DESIGN_MODE,
-      );
-
-      expect(setApplicationModeMock).toHaveBeenCalledWith("design");
-    });
-
     it("should provide activeTab in context", async () => {
       const mockTab = terminalTab("tab-1");
       tabsAtom.set([mockTab]);
@@ -251,29 +224,6 @@ describe("useCommandSystem", () => {
       expect(capturedContext.activeTab).toEqual(mockTab);
       expect(capturedContext.activePaneId).toBe("tab-1-pane");
       expect(capturedContext.allTabs).toEqual([mockTab]);
-    });
-
-    it("should update context when applicationMode changes", async () => {
-      const { result, rerender } = renderHook(
-        ({ mode }) => useCommandSystem(options({ applicationMode: mode })),
-        {
-          initialProps: { mode: "normal" as ApplicationMode },
-        },
-      );
-
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      // Change mode and rerender
-      rerender({ mode: "design" as ApplicationMode });
-
-      // Execute toggle command - should toggle back to normal
-      await result.current!.commandRegistry.executeCommand(
-        ApplicationCommands.VIEW_TOGGLE_DESIGN_MODE,
-      );
-
-      expect(setApplicationModeMock).toHaveBeenCalledWith("normal");
     });
 
     it("should give commands the active tab as it is when they run", async () => {

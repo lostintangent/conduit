@@ -1,5 +1,6 @@
 import type {
   LayoutNode,
+  LayoutPaneNode,
   LayoutSplitNode,
   SplitDirection,
 } from "@features/workbench/model";
@@ -62,6 +63,37 @@ export const walkLayout = (
 /** Whether any node in a layout tree has a size from a resize */
 export const layoutHasCustomSizes = (root: LayoutNode): boolean =>
   !walkLayout(root, ({ node }) => node.size === undefined);
+
+/** The layout without its resized sizes, or the same node when it has none */
+export const stripLayoutSizes = (node: LayoutNode): LayoutNode => {
+  if (node.type === "split") {
+    const cleanedChildren = node.children.map(stripLayoutSizes);
+    const hasChanged =
+      node.size !== undefined ||
+      cleanedChildren.some((child, index) => child !== node.children[index]);
+
+    if (!hasChanged) {
+      return node;
+    }
+
+    return {
+      id: node.id,
+      type: "split",
+      direction: node.direction,
+      children: cleanedChildren,
+    } as LayoutSplitNode;
+  }
+
+  if (node.size === undefined) {
+    return node;
+  }
+
+  return {
+    id: node.id,
+    type: "pane",
+    paneId: node.paneId,
+  } as LayoutPaneNode;
+};
 
 /**
  * Count the number of panes in a layout tree

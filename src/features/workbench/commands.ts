@@ -40,11 +40,12 @@ import {
   updateTabProperty,
 } from "@features/workbench/client/actions/tab";
 import {
-  handleResetLayout,
-  handleToggleDesignMode,
-  handleToggleSidebar,
-  handleViewFileExplorer,
-} from "@features/workbench/client/viewHandlers";
+  applicationModeAtom,
+  setApplicationMode,
+} from "@features/workbench/client/atoms";
+import { stripLayoutSizes } from "@features/workbench/client/layout";
+import { sidebarStateAtom } from "@features/workbench/client/sidebarStore";
+import type { Tab } from "@features/workbench/model";
 import type { PaneType } from "@shared/types/panes";
 import { ApplicationCommands } from "@shared/commands";
 import { ArrowUpRight, X } from "lucide-react";
@@ -109,10 +110,9 @@ export default [
     description: "Show or hide pane control buttons for layout manipulation",
     category: "View",
     keybinding: { key: "Cmd+D" },
-    run: (context) => {
-      handleToggleDesignMode(
-        context.applicationMode,
-        context.setApplicationMode,
+    run: () => {
+      setApplicationMode(
+        applicationModeAtom.get() === "design" ? "normal" : "design",
       );
     },
   },
@@ -139,7 +139,8 @@ export default [
     category: "View",
     keybinding: { key: "Cmd+E" },
     run: () => {
-      handleToggleSidebar();
+      const sidebar = sidebarStateAtom.get();
+      sidebarStateAtom.set({ ...sidebar, isOpen: !sidebar.isOpen });
     },
   },
 
@@ -151,8 +152,9 @@ export default [
     category: "View",
     when: hasCustomLayout.isTrue(),
     run: (context) => {
-      if (context.activeTab) {
-        handleResetLayout(context.activeTab.id);
+      const tab: Tab | null = context.activeTab;
+      if (tab) {
+        updateTabProperty(tab.id, { layout: stripLayoutSizes(tab.layout) });
       }
     },
   },
@@ -437,7 +439,11 @@ export default [
         // Get the CWD from the active terminal pane
         const pane = context.activeTab?.panes?.[targetPaneId];
         const cwd = pane?.type === "terminal" ? pane.cwd : undefined;
-        handleViewFileExplorer(cwd);
+        sidebarStateAtom.set({
+          isOpen: true,
+          view: "editor",
+          navigation: { cwd, editorTreeMode: "all" },
+        });
       }
     },
   },

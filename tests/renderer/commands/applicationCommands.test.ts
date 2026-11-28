@@ -26,8 +26,11 @@ import * as focusModeActions from "@features/workbench/client/actions/focusMode"
 import * as hyperTerminalActions from "@features/workbench/client/actions/hyperTerminal";
 import { navigatePane } from "@features/workbench/client/actions/paneNavigation";
 import * as tabActions from "@features/workbench/client/actions/tab";
-import { notificationsAtom } from "@features/workbench/client/atoms";
-import * as viewHandlers from "@features/workbench/client/viewHandlers";
+import {
+  applicationModeAtom,
+  notificationsAtom,
+  setApplicationMode,
+} from "@features/workbench/client/atoms";
 import type { Tab, TerminalPane } from "@features/workbench/model";
 import { closeWorkspace } from "@features/workspaces/client/actions";
 import { flush } from "@features/workspaces/client/autosave";
@@ -40,7 +43,6 @@ vi.mock("@features/workbench/client/actions/focusMode");
 vi.mock("@features/workbench/client/actions/tab");
 vi.mock("@features/workbench/client/actions/hyperTerminal");
 vi.mock("@features/agents/client/agentHandlers");
-vi.mock("@features/workbench/client/viewHandlers");
 vi.mock("@features/workspaces/client/actions");
 vi.mock("@features/workspaces/client/autosave");
 vi.mock("@features/workbench/client/actions/paneNavigation");
@@ -549,21 +551,18 @@ describe("applicationCommands", () => {
     });
 
     describe("VIEW_TOGGLE_DESIGN_MODE", () => {
-      it("should call handleToggleDesignMode handler", () => {
+      afterEach(() => setApplicationMode("normal"));
+
+      it("turns design mode on, and back off", () => {
         const command = registeredCommands.get(
           ApplicationCommands.VIEW_TOGGLE_DESIGN_MODE,
         )!;
-        const mockContext = commandContext({
-          applicationMode: "normal",
-          setApplicationMode: vi.fn(),
-        });
 
-        command.run(mockContext);
+        command.run(commandContext());
+        expect(applicationModeAtom.get()).toBe("design");
 
-        expect(viewHandlers.handleToggleDesignMode).toHaveBeenCalledWith(
-          "normal",
-          mockContext.setApplicationMode,
-        );
+        command.run(commandContext());
+        expect(applicationModeAtom.get()).toBe("normal");
       });
     });
 
@@ -600,17 +599,34 @@ describe("applicationCommands", () => {
     });
 
     describe("VIEW_RESET_LAYOUT", () => {
-      it("should call handleResetLayout handler with tab ID", () => {
+      it("drops the sizes from the active tab's layout", () => {
         const command = registeredCommands.get(
           ApplicationCommands.VIEW_RESET_LAYOUT,
         )!;
-        const mockContext = commandContext({
-          activeTab: { id: "tab-123" },
+        const layout = {
+          id: "root",
+          type: "split",
+          direction: "row",
+          size: 60,
+          children: [
+            { id: "left", type: "pane", paneId: "a", size: 30 },
+            { id: "right", type: "pane", paneId: "b" },
+          ],
+        };
+
+        command.run(commandContext({ activeTab: { id: "tab-123", layout } }));
+
+        expect(tabActions.updateTabProperty).toHaveBeenCalledWith("tab-123", {
+          layout: {
+            id: "root",
+            type: "split",
+            direction: "row",
+            children: [
+              { id: "left", type: "pane", paneId: "a" },
+              { id: "right", type: "pane", paneId: "b" },
+            ],
+          },
         });
-
-        command.run(mockContext);
-
-        expect(viewHandlers.handleResetLayout).toHaveBeenCalledWith("tab-123");
       });
     });
 
