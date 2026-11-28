@@ -2,7 +2,7 @@ import { Cable } from "lucide-react";
 
 import { Separator } from "@/ui/separator";
 import { SettingsMenu } from "./SettingsMenu";
-import { useCurrentWorkspace } from "@features/workspaces/components/useWorkspaces";
+import { useCurrentWorkspace } from "@features/workspaces/client/queries";
 import { WorkspaceMenu } from "@features/workspaces/components/WorkspaceMenu";
 
 export const TitleBar = () => {

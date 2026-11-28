@@ -23,7 +23,7 @@ export default [
     run: (context) => {
       if (!context.activeTab) return;
       if (context.workspaceName) void flush();
-      else context.setShowCreateWorkspaceDialog?.(true);
+      else context.setShowSaveWorkspaceDialog?.("Save workspace");
     },
   },
 
@@ -51,7 +51,7 @@ export default [
     when: hasWorkspace.isTrue(),
     run: (context) => {
       if (context.workspaceName) {
-        context.setShowDuplicateWorkspaceDialog?.(true);
+        context.setShowSaveWorkspaceDialog?.("Duplicate workspace");
       }
     },
   },

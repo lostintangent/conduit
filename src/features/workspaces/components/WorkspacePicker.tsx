@@ -1,13 +1,13 @@
 import { clearPressedKeys } from "@/commands/keybindings/parser";
 import { openWorkspace } from "@features/workspaces/client/actions";
 import {
+  useCurrentWorkspace,
   workspaceMutations,
   workspacesQuery,
 } from "@features/workspaces/client/queries";
 import { cn } from "@/utils";
 import { formatRelativeTime } from "@/utils/time";
 import type { Workspace } from "../model";
-import { useCurrentWorkspace } from "./useWorkspaces";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -55,10 +55,10 @@ export function WorkspacePicker({ isOpen, onClose }: WorkspacePickerDialog) {
 
     if (key === "enter") {
       event.preventDefault();
-      const session = workspaces[selectedIndex];
-      if (session) {
+      const workspace = workspaces[selectedIndex];
+      if (workspace) {
         void (async () => {
-          await openWorkspace(session.name);
+          await openWorkspace(workspace.name);
           clearPressedKeys();
           onClose();
         })();
@@ -91,19 +91,19 @@ export function WorkspacePicker({ isOpen, onClose }: WorkspacePickerDialog) {
     }
   };
 
-  const handleOpenWorkspace = (session: Workspace) => {
+  const handleOpenWorkspace = (workspace: Workspace) => {
     void (async () => {
-      await openWorkspace(session.name);
+      await openWorkspace(workspace.name);
       onClose();
     })();
   };
 
   const handleDeleteWorkspace = (
-    session: Workspace,
+    workspace: Workspace,
     event: React.MouseEvent,
   ) => {
     event.stopPropagation();
-    deleteWorkspace(session.name);
+    deleteWorkspace(workspace.name);
   };
 
   return (
@@ -164,7 +164,7 @@ export function WorkspacePicker({ isOpen, onClose }: WorkspacePickerDialog) {
                         variant="ghost"
                         size="sm"
                         onClick={(e) => handleDeleteWorkspace(workspace, e)}
-                        aria-label="Delete session"
+                        aria-label="Delete workspace"
                         className="mr-2 hover:bg-transparent! hover:text-destructive"
                       >
                         <Trash2 size={12} />

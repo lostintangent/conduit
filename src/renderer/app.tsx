@@ -127,16 +127,15 @@ export function App() {
     workspaceName,
     showWorkspacePicker,
     setShowWorkspacePicker,
-    showCreateWorkspaceDialog,
-    setShowCreateWorkspaceDialog,
+    saveDialog,
+    setShowSaveWorkspaceDialog,
+    closeSaveWorkspaceDialog,
     showRenameWorkspaceDialog,
     setShowRenameWorkspaceDialog,
     saveWorkspace,
     renameWorkspace,
   } = useWorkspaces();
 
-  const [showDuplicateWorkspaceDialog, setShowDuplicateWorkspaceDialog] =
-    useState(false);
   const [duplicateTabWithCwdDialogState, setDuplicateTabWithCwdDialogState] =
     useState<{
       tabId: string;
@@ -187,8 +186,7 @@ export function App() {
     setShowRenameWorkspaceDialog,
     setShowWorkspacePicker,
     setCleanupDialogSessions,
-    setShowCreateWorkspaceDialog,
-    setShowDuplicateWorkspaceDialog,
+    setShowSaveWorkspaceDialog,
     setShowDuplicateTabWithCwdDialog: (tabId: string) => {
       const tabs = tabsAtom.get();
       const tab = tabs.find((t) => t.id === tabId);
@@ -388,15 +386,6 @@ export function App() {
     }
 
     setCleanupDialogSessions(null);
-  };
-
-  const handleDuplicateWorkspace = (name: string) => {
-    if (!workspaceName || !activeTabAtom.get()) {
-      return;
-    }
-
-    // Save the current tabs as a new workspace with the provided name
-    saveWorkspace(name, () => setShowDuplicateWorkspaceDialog(false));
   };
 
   const handleDuplicateTabWithCwd = async (cwd: string, title?: string) => {
@@ -635,11 +624,11 @@ export function App() {
         ))}
 
       <InputDialog
-        isOpen={showCreateWorkspaceDialog}
+        isOpen={saveDialog.isOpen}
         initialValue=""
-        onClose={() => setShowCreateWorkspaceDialog(false)}
-        onSave={(name) => saveWorkspace(name)}
-        title="Save workspace"
+        onClose={closeSaveWorkspaceDialog}
+        onSave={saveWorkspace}
+        title={saveDialog.title}
         placeholder="e.g., Frontend Dev, API Testing..."
       />
 
@@ -650,15 +639,6 @@ export function App() {
         onSave={renameWorkspace}
         title="Rename workspace"
         placeholder="Enter new worspace name..."
-      />
-
-      <InputDialog
-        isOpen={showDuplicateWorkspaceDialog}
-        initialValue=""
-        onClose={() => setShowDuplicateWorkspaceDialog(false)}
-        onSave={handleDuplicateWorkspace}
-        title="Duplicate workspace"
-        placeholder="Enter name for the duplicated workspace..."
       />
 
       <DuplicateTabDialog

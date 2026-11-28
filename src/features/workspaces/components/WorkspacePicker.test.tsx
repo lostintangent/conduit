@@ -35,7 +35,7 @@ describe("WorkspacePicker", () => {
     render(<WorkspacePicker isOpen onClose={() => {}} />, { queryClient });
 
     await screen.findByText("Alpha");
-    fireEvent.click(screen.getAllByLabelText("Delete session")[0]);
+    fireEvent.click(screen.getAllByLabelText("Delete workspace")[0]);
 
     await waitFor(() =>
       expect(workspaceApi.deleteWorkspace).toHaveBeenCalledWith("Alpha"),
@@ -56,7 +56,7 @@ describe("WorkspacePicker", () => {
 
     // Alpha is selected, and only Beta has a delete button
     fireEvent.keyDown(await screen.findByRole("listbox"), { key: "Backspace" });
-    expect(screen.getAllByLabelText("Delete session")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Delete workspace")).toHaveLength(1);
     expect(workspaceApi.deleteWorkspace).not.toHaveBeenCalled();
   });
 });

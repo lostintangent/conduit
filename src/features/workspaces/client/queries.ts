@@ -2,6 +2,7 @@ import {
   type MutationFunctionContext,
   mutationOptions,
   queryOptions,
+  useQuery,
 } from "@tanstack/react-query";
 import { sidebarPage } from "@features/browser/client/sidebar";
 import {
@@ -21,6 +22,15 @@ export const workspacesQuery = queryOptions({
   queryFn: () => window.conduit.workspaces.getState(),
   staleTime: Infinity,
 });
+
+/** The name of the open workspace, or null while it's the anonymous one. */
+export function useCurrentWorkspace(): string | null {
+  const { data = null } = useQuery({
+    ...workspacesQuery,
+    select: (state) => state.current ?? null,
+  });
+  return data;
+}
 
 /**
  * Main makes each change in the order it was asked for, and replies with

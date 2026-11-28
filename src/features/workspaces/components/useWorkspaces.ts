@@ -3,29 +3,20 @@ import {
   saveWorkspaceAs,
 } from "@features/workspaces/client/actions";
 import {
+  useCurrentWorkspace,
   workspaceMutations,
-  workspacesQuery,
 } from "@features/workspaces/client/queries";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { timestampedName } from "../model";
 import { useCallback, useEffect, useState } from "react";
-
-/** The name of the open workspace, or null while it's the anonymous one. */
-export function useCurrentWorkspace(): string | null {
-  const { data = null } = useQuery({
-    ...workspacesQuery,
-    select: (state) => state.current ?? null,
-  });
-  return data;
-}
 
 export function useWorkspaces() {
   const workspaceName = useCurrentWorkspace();
   const { mutate: rename } = useMutation(workspaceMutations.rename());
 
   const [showWorkspacePicker, setShowWorkspacePicker] = useState(false);
-  const [showCreateWorkspaceDialog, setShowCreateWorkspaceDialog] =
-    useState(false);
+  // Save and Duplicate share a dialog, and its title stays while it closes
+  const [saveDialog, setSaveDialog] = useState({ isOpen: false, title: "" });
   const [showRenameWorkspaceDialog, setShowRenameWorkspaceDialog] =
     useState(false);
 
@@ -37,23 +28,30 @@ export function useWorkspaces() {
     [],
   );
 
+  const setShowSaveWorkspaceDialog = useCallback(
+    (title: string) => setSaveDialog({ isOpen: true, title }),
+    [],
+  );
+  const closeSaveWorkspaceDialog = useCallback(
+    () => setSaveDialog((dialog) => ({ ...dialog, isOpen: false })),
+    [],
+  );
+
   /** Saves the window's tabs as a new workspace and opens it. */
   const saveWorkspace = useCallback(
-    (customName: string, onSaved?: () => void) => {
+    (customName: string) => {
       let name = customName.trim();
       if (name.length === 0) name = timestampedName("Layout");
 
       // A failed save has already said so, and leaves the dialog open
       void saveWorkspaceAs(name).then(
         (saved) => {
-          if (!saved) return;
-          setShowCreateWorkspaceDialog(false);
-          onSaved?.();
+          if (saved) closeSaveWorkspaceDialog();
         },
         () => {},
       );
     },
-    [],
+    [closeSaveWorkspaceDialog],
   );
 
   const renameWorkspace = useCallback(
@@ -81,8 +79,9 @@ export function useWorkspaces() {
 
     showWorkspacePicker,
     setShowWorkspacePicker,
-    showCreateWorkspaceDialog,
-    setShowCreateWorkspaceDialog,
+    saveDialog,
+    setShowSaveWorkspaceDialog,
+    closeSaveWorkspaceDialog,
     showRenameWorkspaceDialog,
     setShowRenameWorkspaceDialog,
 

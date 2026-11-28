@@ -17,10 +17,10 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 import { openWorkspace } from "@features/workspaces/client/actions";
 import {
+  useCurrentWorkspace,
   workspaceMutations,
   workspacesQuery,
 } from "@features/workspaces/client/queries";
-import { useCurrentWorkspace } from "./useWorkspaces";
 import { cn } from "@/utils";
 import type { Workspace } from "../model";
 

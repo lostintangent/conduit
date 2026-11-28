@@ -48,8 +48,7 @@ export interface UseCommandSystemOptions {
   setShowRenameWorkspaceDialog: (show: boolean) => void;
   setShowWorkspacePicker: (show: boolean) => void;
   setCleanupDialogSessions: (sessions: any[] | null) => void;
-  setShowCreateWorkspaceDialog: (show: boolean) => void;
-  setShowDuplicateWorkspaceDialog: (show: boolean) => void;
+  setShowSaveWorkspaceDialog: (title: string) => void;
   setShowDuplicateTabWithCwdDialog: (tabId: string) => void;
   setTitleModal: (tabId: string, value: string) => void;
   setIsQuickOpenOpen: (open: boolean) => void;
@@ -84,8 +83,7 @@ export function useCommandSystem(
     setShowRenameWorkspaceDialog,
     setShowWorkspacePicker,
     setCleanupDialogSessions,
-    setShowCreateWorkspaceDialog,
-    setShowDuplicateWorkspaceDialog,
+    setShowSaveWorkspaceDialog,
     setShowDuplicateTabWithCwdDialog,
     setTitleModal,
     setIsQuickOpenOpen,
@@ -155,8 +153,7 @@ export function useCommandSystem(
         setShowRenameWorkspaceDialog: () => {},
         setShowWorkspacePicker: () => {},
         setCleanupDialogSessions: () => {},
-        setShowCreateWorkspaceDialog: () => {},
-        setShowDuplicateWorkspaceDialog: () => {},
+        setShowSaveWorkspaceDialog: () => {},
         setShowDuplicateTabWithCwdDialog: () => {},
         setTitleModal: () => {},
         setIsQuickOpenOpen: () => {},
@@ -246,8 +243,7 @@ export function useCommandSystem(
       setShowRenameWorkspaceDialog,
       setShowWorkspacePicker,
       setCleanupDialogSessions,
-      setShowCreateWorkspaceDialog,
-      setShowDuplicateWorkspaceDialog,
+      setShowSaveWorkspaceDialog,
       setShowDuplicateTabWithCwdDialog,
       setTitleModal,
       setIsQuickOpenOpen,
@@ -266,8 +262,7 @@ export function useCommandSystem(
     setShowRenameWorkspaceDialog,
     setShowWorkspacePicker,
     setCleanupDialogSessions,
-    setShowCreateWorkspaceDialog,
-    setShowDuplicateWorkspaceDialog,
+    setShowSaveWorkspaceDialog,
     setShowDuplicateTabWithCwdDialog,
     setTitleModal,
     setIsQuickOpenOpen,

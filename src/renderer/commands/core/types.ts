@@ -34,9 +34,8 @@ export interface CommandContext {
   readonly setShowGeneralSettings?: (show: boolean) => void;
   readonly setShowKeybindingsEditor?: (show: boolean) => void;
   readonly setShowAgentLauncher?: (show: boolean) => void;
-  readonly setShowCreateWorkspaceDialog?: (show: boolean) => void;
+  readonly setShowSaveWorkspaceDialog?: (title: string) => void;
   readonly setShowRenameWorkspaceDialog?: (show: boolean) => void;
-  readonly setShowDuplicateWorkspaceDialog?: (show: boolean) => void;
   readonly setShowWorkspacePicker?: (show: boolean) => void;
   readonly setCleanupDialogSessions?: (sessions: any[] | null) => void;
   readonly setShowDuplicateTabWithCwdDialog?: (tabId: string) => void;

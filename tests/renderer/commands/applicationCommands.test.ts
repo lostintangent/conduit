@@ -604,13 +604,13 @@ describe("applicationCommands", () => {
         const mockContext = commandContext({
           activeTab: { id: "tab-123" },
           workspaceName: "my-workspace",
-          setShowCreateWorkspaceDialog: vi.fn(),
+          setShowSaveWorkspaceDialog: vi.fn(),
         });
 
         command.run(mockContext);
 
         expect(flush).toHaveBeenCalled();
-        expect(mockContext.setShowCreateWorkspaceDialog).not.toHaveBeenCalled();
+        expect(mockContext.setShowSaveWorkspaceDialog).not.toHaveBeenCalled();
       });
 
       it("asks for a name for the anonymous workspace", () => {
@@ -619,14 +619,14 @@ describe("applicationCommands", () => {
         )!;
         const mockContext = commandContext({
           activeTab: { id: "tab-123" },
-          setShowCreateWorkspaceDialog: vi.fn(),
+          setShowSaveWorkspaceDialog: vi.fn(),
         });
 
         command.run(mockContext);
 
         expect(flush).not.toHaveBeenCalled();
-        expect(mockContext.setShowCreateWorkspaceDialog).toHaveBeenCalledWith(
-          true,
+        expect(mockContext.setShowSaveWorkspaceDialog).toHaveBeenCalledWith(
+          "Save workspace",
         );
       });
     });
@@ -660,6 +660,24 @@ describe("applicationCommands", () => {
         command.run(mockContext);
 
         expect(mockContext.setShowRenameWorkspaceDialog).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("WORKSPACE_DUPLICATE", () => {
+      it("opens the save dialog, titled for a duplicate", () => {
+        const command = registeredCommands.get(
+          ApplicationCommands.WORKSPACE_DUPLICATE,
+        )!;
+        const mockContext = commandContext({
+          workspaceName: "my-workspace",
+          setShowSaveWorkspaceDialog: vi.fn(),
+        });
+
+        command.run(mockContext);
+
+        expect(mockContext.setShowSaveWorkspaceDialog).toHaveBeenCalledWith(
+          "Duplicate workspace",
+        );
       });
     });
 
