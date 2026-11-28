@@ -3,7 +3,7 @@
  */
 
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   DISABLED_UNSEEN_TRACKING,
@@ -398,6 +398,193 @@ describe("useUnseenTracking", () => {
       });
 
       expect(result.current.unseenCount).toBe(0);
+    });
+  });
+
+  describe("tracking state", () => {
+    let mockGit: ReturnType<typeof createMockGit>;
+
+    beforeEach(() => {
+      mockGit = createMockGit();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function renderTracking() {
+      return renderHook(() =>
+        useUnseenTracking({
+          git: mockGit as any,
+          cwd: "/test",
+          enabled: true,
+          currentlyOpenFile: null,
+          gitChangedFiles: new Set(),
+        }),
+      );
+    }
+
+    function add(...paths: string[]) {
+      act(() => {
+        mockGit._triggerStatusChange({
+          status: null,
+          added: paths,
+          modified: [],
+        });
+      });
+    }
+
+    it("should time a file's latest change and know nothing of others", () => {
+      vi.useFakeTimers();
+      const { result } = renderTracking();
+
+      expect(result.current.getTimestamp("file.ts")).toBeNull();
+      expect(result.current.isUnseen("file.ts")).toBe(false);
+
+      add("file.ts");
+      const first = result.current.getTimestamp("file.ts");
+      expect(first).toBeTypeOf("number");
+
+      act(() => {
+        result.current.markSeen("file.ts");
+      });
+      vi.advanceTimersByTime(100);
+      add("file.ts");
+
+      expect(result.current.isUnseen("file.ts")).toBe(true);
+      expect(result.current.getTimestamp("file.ts")).toBe(first! + 100);
+    });
+
+    it("should mark only the given file as seen", () => {
+      const { result } = renderTracking();
+      add("file1.ts", "file2.ts");
+
+      act(() => {
+        result.current.markSeen("file1.ts");
+      });
+
+      expect(result.current.isUnseen("file1.ts")).toBe(false);
+      expect(result.current.isUnseen("file2.ts")).toBe(true);
+      expect(result.current.unseenCount).toBe(1);
+    });
+
+    it("should count unseen files among the given paths or all of them", () => {
+      const { result } = renderTracking();
+      add("file1.ts", "file2.ts", "file3.ts");
+
+      expect(result.current.getUnseenCount(["file1.ts", "file2.ts"])).toBe(2);
+      expect(result.current.getUnseenCount(["other.ts"])).toBe(0);
+      expect(result.current.getUnseenCount()).toBe(3);
+    });
+
+    describe("sortByTimestamp", () => {
+      it("should sort the most recent change first", () => {
+        vi.useFakeTimers();
+        const { result } = renderTracking();
+        add("older.ts");
+        vi.advanceTimersByTime(100);
+        add("newer.ts");
+
+        const sorted = result.current.sortByTimestamp<[string, unknown]>([
+          ["older.ts", {}],
+          ["newer.ts", {}],
+        ]);
+
+        expect(sorted.map(([path]) => path)).toEqual(["newer.ts", "older.ts"]);
+      });
+
+      it("should sort same-time changes alphabetically and untracked files last", () => {
+        const { result } = renderTracking();
+        add("b.ts", "a.ts");
+
+        const sorted = result.current.sortByTimestamp<[string, unknown]>([
+          ["untracked.ts", {}],
+          ["b.ts", {}],
+          ["a.ts", {}],
+        ]);
+
+        expect(sorted.map(([path]) => path)).toEqual([
+          "a.ts",
+          "b.ts",
+          "untracked.ts",
+        ]);
+      });
+    });
+
+    describe("handlePathRename", () => {
+      it("should carry a renamed file's state to its new path", () => {
+        const { result } = renderTracking();
+        add("old-file.ts");
+        act(() => {
+          result.current.markSeen("old-file.ts");
+        });
+
+        act(() => {
+          result.current.handlePathRename("old-file.ts", "new-file.ts");
+        });
+
+        expect(result.current.getTimestamp("old-file.ts")).toBeNull();
+        expect(result.current.getTimestamp("new-file.ts")).not.toBeNull();
+        expect(result.current.isUnseen("new-file.ts")).toBe(false);
+      });
+
+      it("should carry every nested file of a renamed folder", () => {
+        const { result } = renderTracking();
+        add(
+          "src/old-folder/file1.ts",
+          "src/old-folder/sub/file2.ts",
+          "src/other/file3.ts",
+        );
+        act(() => {
+          result.current.markSeen("src/old-folder/file1.ts");
+        });
+
+        act(() => {
+          result.current.handlePathRename("src/old-folder", "src/new-folder");
+        });
+
+        expect(
+          result.current.getTimestamp("src/old-folder/file1.ts"),
+        ).toBeNull();
+        expect(result.current.isUnseen("src/new-folder/file1.ts")).toBe(false);
+        expect(result.current.isUnseen("src/new-folder/sub/file2.ts")).toBe(
+          true,
+        );
+        expect(result.current.isUnseen("src/other/file3.ts")).toBe(true);
+      });
+
+      it("should ignore changes under the new path until the grace period ends", () => {
+        vi.useFakeTimers();
+        const { result } = renderTracking();
+
+        act(() => {
+          result.current.handlePathRename("old-folder", "new-folder");
+        });
+        add("new-folder/file.ts");
+        expect(result.current.getTimestamp("new-folder/file.ts")).toBeNull();
+
+        act(() => {
+          vi.advanceTimersByTime(600);
+        });
+        add("new-folder/file.ts");
+        expect(result.current.isUnseen("new-folder/file.ts")).toBe(true);
+      });
+
+      it("should prefer the carried state over a change that raced the rename", () => {
+        const { result } = renderTracking();
+        add("old-folder/file.ts");
+        act(() => {
+          result.current.markSeen("old-folder/file.ts");
+        });
+        add("new-folder/file.ts");
+        expect(result.current.isUnseen("new-folder/file.ts")).toBe(true);
+
+        act(() => {
+          result.current.handlePathRename("old-folder", "new-folder");
+        });
+
+        expect(result.current.isUnseen("new-folder/file.ts")).toBe(false);
+      });
     });
   });
 });

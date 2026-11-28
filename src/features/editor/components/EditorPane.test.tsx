@@ -27,7 +27,6 @@ import type { BranchSelectorProps } from "./FileTreePanel/BranchSelector";
 import type { FileTreePanelProps } from "./FileTreePanel/FileTreePanel";
 import type { EditorPanelProps } from "./EditorPanel/EditorPanel";
 import type { PanelResizerProps } from "./PanelResizer";
-import { DISABLED_TRACKING } from "./hooks/useFileChangeTracking";
 import type { UnseenTrackingResult } from "./hooks/useUnseenTracking";
 import { TooltipProvider } from "@/ui/tooltip";
 import { EditorPaneRegistry } from "../client/EditorPaneRegistry";
@@ -76,7 +75,6 @@ vi.mock("./hooks/useUnseenTracking", () => ({
     unseenCount: 0,
     sortByTimestamp: (files) => files,
     handlePathRename: () => {},
-    tracking: DISABLED_TRACKING,
   }),
 }));
 
