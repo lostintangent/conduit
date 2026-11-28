@@ -9,6 +9,7 @@ import {
 import { When } from "@/commands";
 import type { CommandDescriptor } from "@/commands/core/types";
 import { closeWorkspace } from "@features/workspaces/client/actions";
+import { workspaceDialogAtom } from "@features/workspaces/client/atoms";
 import { flush } from "@features/workspaces/client/autosave";
 import { ApplicationCommands } from "@shared/commands";
 
@@ -23,7 +24,7 @@ export default [
     run: (context) => {
       if (!context.activeTab) return;
       if (context.workspaceName) void flush();
-      else context.setShowSaveWorkspaceDialog?.("Save workspace");
+      else workspaceDialogAtom.set("save");
     },
   },
 
@@ -37,7 +38,7 @@ export default [
     when: hasWorkspace.isTrue(),
     run: (context) => {
       if (context.workspaceName) {
-        context.setShowRenameWorkspaceDialog?.(true);
+        workspaceDialogAtom.set("rename");
       }
     },
   },
@@ -51,7 +52,7 @@ export default [
     when: hasWorkspace.isTrue(),
     run: (context) => {
       if (context.workspaceName) {
-        context.setShowSaveWorkspaceDialog?.("Duplicate workspace");
+        workspaceDialogAtom.set("duplicate");
       }
     },
   },
@@ -80,8 +81,6 @@ export default [
     category: "Workspace",
     keybinding: { key: "Cmd+K Cmd+O" },
     when: quickPaneOpen.isFalse(),
-    run: (context) => {
-      context.setShowWorkspacePicker?.(true);
-    },
+    run: () => workspaceDialogAtom.set("open"),
   },
 ] satisfies CommandDescriptor[];

@@ -15,7 +15,6 @@ import {
 import {
   activeTabAtom,
   activeTabIdAtom,
-  type ApplicationMode,
   keybindingsAtom,
   quickTabsAtom,
   stripTabsAtom,
@@ -33,25 +32,9 @@ export interface CommandSystemState {
 }
 
 export interface UseCommandSystemOptions {
-  applicationMode: ApplicationMode;
-  setApplicationMode: (mode: ApplicationMode) => void;
   homeDirectory?: string | null;
   dotfilesRepo?: string;
   workspaceName?: string | null;
-  // UI state setters
-  setShowGeneralSettings: (show: boolean) => void;
-  setShowKeybindingsEditor: (show: boolean) => void;
-  setShowPaneActionsEditor: (show: boolean) => void;
-  setShowAgentsEditor: (show: boolean) => void;
-  setShowAgentLauncher: (show: boolean) => void;
-  setShowRenameWorkspaceDialog: (show: boolean) => void;
-  setShowWorkspacePicker: (show: boolean) => void;
-  setCleanupDialogSessions: (sessions: any[] | null) => void;
-  setShowSaveWorkspaceDialog: (title: string) => void;
-  setShowDuplicateTabWithCwdDialog: (tabId: string) => void;
-  setTitleModal: (tabId: string, value: string) => void;
-  setIsQuickOpenOpen: (open: boolean) => void;
-  setQuickOpenInitialValue: (value: string) => void;
 }
 
 /**
@@ -68,26 +51,7 @@ export interface UseCommandSystemOptions {
 export function useCommandSystem(
   options: UseCommandSystemOptions,
 ): CommandSystemState | null {
-  const {
-    applicationMode,
-    setApplicationMode,
-    homeDirectory,
-    dotfilesRepo,
-    workspaceName,
-    setShowGeneralSettings,
-    setShowKeybindingsEditor,
-    setShowPaneActionsEditor,
-    setShowAgentsEditor,
-    setShowAgentLauncher,
-    setShowRenameWorkspaceDialog,
-    setShowWorkspacePicker,
-    setCleanupDialogSessions,
-    setShowSaveWorkspaceDialog,
-    setShowDuplicateTabWithCwdDialog,
-    setTitleModal,
-    setIsQuickOpenOpen,
-    setQuickOpenInitialValue,
-  } = options;
+  const { homeDirectory, dotfilesRepo, workspaceName } = options;
   const setKeybindings = keybindingsAtom.set;
 
   const [commandSystem, setCommandSystem] = useState<{
@@ -117,46 +81,6 @@ export function useCommandSystem(
         setKeybindings(keybindingRegistry.getAllKeybindings());
       }
 
-      // Set up initial context builder immediately so keybinding listener can attach.
-      // The context builder will be updated with fresh state in a subsequent effect,
-      // but commands can execute with this initial context right away.
-      commandRegistry.setContextBuilder(() => ({
-        // Services (placeholder)
-        commands: null as any,
-        dialogs: null as any,
-        notifications: null as any,
-        settings: null as any,
-        contextKeys: null as any,
-        workspaces: null as any,
-        tabs: null as any,
-        panes: null as any,
-        terminals: null as any,
-        workspace: null as any,
-        view: null as any,
-        agent: null as any,
-        // State - will be updated by subsequent effect
-        activeTab: null,
-        activePaneId: null,
-        workspaceName: null,
-        allTabs: [],
-        applicationMode: "normal" as ApplicationMode,
-        setApplicationMode: () => {},
-        // UI state setters - no-ops until real context is set
-        setShowGeneralSettings: () => {},
-        setShowKeybindingsEditor: () => {},
-        setShowPaneActionsEditor: () => {},
-        setShowAgentsEditor: () => {},
-        setShowAgentLauncher: () => {},
-        setShowRenameWorkspaceDialog: () => {},
-        setShowWorkspacePicker: () => {},
-        setCleanupDialogSessions: () => {},
-        setShowSaveWorkspaceDialog: () => {},
-        setShowDuplicateTabWithCwdDialog: () => {},
-        setTitleModal: () => {},
-        setIsQuickOpenOpen: () => {},
-        setQuickOpenInitialValue: () => {},
-      }));
-
       setCommandSystem({
         commandRegistry,
         keybindingRegistry,
@@ -167,104 +91,16 @@ export function useCommandSystem(
     initialize();
   }, [setKeybindings, homeDirectory]);
 
-  // Update context builder whenever state changes
+  // Commands read the tabs when they run, so only the workspace name
+  // reinstalls the builder
   useEffect(() => {
-    if (!commandSystem?.commandRegistry) {
-      return;
-    }
-
-    // Set up context builder to provide current app state to commands
-    commandSystem.commandRegistry.setContextBuilder(() => ({
-      // Services (placeholder)
-      commands: null as any,
-      dialogs: null as any,
-      notifications: null as any,
-      settings: null as any,
-      contextKeys: null as any,
-      workspaces: null as any,
-      tabs: null as any,
-      panes: null as any,
-      terminals: null as any,
-      workspace: null as any,
-
-      // View service
-      view: {
-        openPaneActions: () => {
-          setShowPaneActionsEditor(true);
-        },
-        openAgents: () => {
-          setShowAgentsEditor(true);
-        },
-        openKeyboardShortcuts: () => {
-          setShowKeybindingsEditor(true);
-        },
-        openSettings: (
-          tab?: "general" | "keybindings" | "paneActions" | "agents",
-        ) => {
-          if (tab === "general") {
-            setShowGeneralSettings(true);
-          } else if (tab === "keybindings") {
-            setShowKeybindingsEditor(true);
-          } else if (tab === "paneActions") {
-            setShowPaneActionsEditor(true);
-          } else if (tab === "agents") {
-            setShowAgentsEditor(true);
-          } else {
-            setShowGeneralSettings(true);
-          }
-        },
-      },
-
-      // Agent service
-      agent: {
-        showManageSessionsDialog: setCleanupDialogSessions,
-      },
-
-      // Read when a command runs, so the builder needn't change with every
-      // tab update
+    commandSystem?.commandRegistry.setContextBuilder(() => ({
       activeTab: activeTabAtom.get(),
       activePaneId: activeTabAtom.get()?.activePaneId ?? null,
-      workspaceName: workspaceName ?? null,
       allTabs: tabsAtom.get(),
-
-      // Application mode
-      applicationMode,
-      setApplicationMode,
-
-      // UI state setters
-      setShowGeneralSettings,
-      setShowKeybindingsEditor,
-      setShowPaneActionsEditor,
-      setShowAgentsEditor,
-      setShowAgentLauncher,
-      setShowRenameWorkspaceDialog,
-      setShowWorkspacePicker,
-      setCleanupDialogSessions,
-      setShowSaveWorkspaceDialog,
-      setShowDuplicateTabWithCwdDialog,
-      setTitleModal,
-      setIsQuickOpenOpen,
-      setQuickOpenInitialValue,
+      workspaceName: workspaceName ?? null,
     }));
-  }, [
-    commandSystem,
-    applicationMode,
-    setApplicationMode,
-    workspaceName,
-    setShowGeneralSettings,
-    setShowKeybindingsEditor,
-    setShowPaneActionsEditor,
-    setShowAgentsEditor,
-    setShowAgentLauncher,
-    setShowRenameWorkspaceDialog,
-    setShowWorkspacePicker,
-    setCleanupDialogSessions,
-    setShowSaveWorkspaceDialog,
-    setShowDuplicateTabWithCwdDialog,
-    setTitleModal,
-    setIsQuickOpenOpen,
-    setQuickOpenInitialValue,
-  ]);
+  }, [commandSystem, workspaceName]);
 
   // Update context keys whenever app state changes
   useEffect(() => {

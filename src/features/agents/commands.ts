@@ -15,6 +15,10 @@ import {
 import type { CommandDescriptor } from "@/commands/core/types";
 import { MenuId } from "@/commands/menus/types";
 import {
+  agentCleanupSessionsAtom,
+  agentLauncherOpenAtom,
+} from "@features/agents/client/atoms";
+import {
   mergeAgentSession,
   terminateAgentSession,
 } from "@features/agents/client/sessionActions";
@@ -146,11 +150,7 @@ export default [
     category: "Agent",
     keybinding: { key: "Cmd+I" },
     when: When.and(hasActivePane.isTrue(), activePaneType.equals("terminal")),
-    run: (context) => {
-      if (context.setShowAgentLauncher) {
-        context.setShowAgentLauncher(true);
-      }
-    },
+    run: () => agentLauncherOpenAtom.set(true),
   },
 
   // Agent: Manage Sessions
@@ -159,7 +159,7 @@ export default [
     title: "Manage Agent Sessions",
     description: "Remove one or all agent worktrees without merging",
     category: "Agent",
-    run: async (context) => {
+    run: async () => {
       try {
         const sessions = await window.conduit.agents.listSessions();
         if (sessions.length === 0) {
@@ -170,7 +170,7 @@ export default [
           });
           return;
         }
-        context.agent.showManageSessionsDialog(sessions);
+        agentCleanupSessionsAtom.set(sessions);
       } catch (error) {
         enqueueNotification({
           kind: "error",

@@ -11,13 +11,17 @@ import { renderHook, waitFor } from "@testing-library/react";
 import {
   isChordPending,
   useKeybindingDispatch,
-  type KeybindingDispatchOptions,
 } from "@/commands/hooks/useKeybindingDispatch";
 import { CommandRegistry } from "@/commands/core/CommandRegistryImpl";
 import { ContextKey } from "@/commands/contextKeys/ContextKey";
 import { ContextKeyService } from "@/commands/contextKeys/ContextKeyServiceImpl";
 import { KeybindingRegistry } from "@/commands/keybindings/KeybindingRegistry";
-import { tabsAtom } from "@features/workbench/client/atoms";
+import {
+  applicationModeAtom,
+  commandPaletteAtom,
+  setApplicationMode,
+  tabsAtom,
+} from "@features/workbench/client/atoms";
 import type { Tab } from "@features/workbench/model";
 import { commandContext } from "../fixtures";
 
@@ -36,9 +40,7 @@ describe("useKeybindingDispatch", () => {
     );
 
     // Set up a simple context builder
-    commandRegistry.setContextBuilder(() =>
-      commandContext({ contextKeys: contextKeyService }),
-    );
+    commandRegistry.setContextBuilder(() => commandContext());
 
     mockCommandRun = vi.fn();
   });
@@ -46,6 +48,8 @@ describe("useKeybindingDispatch", () => {
   afterEach(() => {
     vi.clearAllMocks();
     tabsAtom.set([]);
+    setApplicationMode("normal");
+    commandPaletteAtom.set(null);
   });
 
   describe("basic keyboard dispatch", () => {
@@ -678,15 +682,10 @@ describe("useKeybindingDispatch", () => {
   describe("pre-command handlers", () => {
     describe("Escape to exit modes", () => {
       it("should exit focus mode on Escape", () => {
-        const setApplicationMode = vi.fn();
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "focus",
-          setApplicationMode,
-          isQuickOpenOpen: false,
-        };
+        setApplicationMode("focus");
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         const event = new KeyboardEvent("keydown", {
@@ -696,19 +695,14 @@ describe("useKeybindingDispatch", () => {
         });
         window.dispatchEvent(event);
 
-        expect(setApplicationMode).toHaveBeenCalledWith("normal");
+        expect(applicationModeAtom.get()).toBe("normal");
       });
 
       it("should exit design mode on Escape", () => {
-        const setApplicationMode = vi.fn();
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "design",
-          setApplicationMode,
-          isQuickOpenOpen: false,
-        };
+        setApplicationMode("design");
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         const event = new KeyboardEvent("keydown", {
@@ -718,19 +712,14 @@ describe("useKeybindingDispatch", () => {
         });
         window.dispatchEvent(event);
 
-        expect(setApplicationMode).toHaveBeenCalledWith("normal");
+        expect(applicationModeAtom.get()).toBe("normal");
       });
 
       it("should exit overview mode on Escape", () => {
-        const setApplicationMode = vi.fn();
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "overview",
-          setApplicationMode,
-          isQuickOpenOpen: false,
-        };
+        setApplicationMode("overview");
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         const event = new KeyboardEvent("keydown", {
@@ -740,19 +729,14 @@ describe("useKeybindingDispatch", () => {
         });
         window.dispatchEvent(event);
 
-        expect(setApplicationMode).toHaveBeenCalledWith("normal");
+        expect(applicationModeAtom.get()).toBe("normal");
       });
 
       it("should not change mode on Escape in normal mode", () => {
-        const setApplicationMode = vi.fn();
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "normal",
-          setApplicationMode,
-          isQuickOpenOpen: false,
-        };
+        setApplicationMode("normal");
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         const event = new KeyboardEvent("keydown", {
@@ -762,19 +746,15 @@ describe("useKeybindingDispatch", () => {
         });
         window.dispatchEvent(event);
 
-        expect(setApplicationMode).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+        expect(applicationModeAtom.get()).toBe("normal");
       });
 
       it("should work in input fields (Escape is special)", () => {
-        const setApplicationMode = vi.fn();
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "focus",
-          setApplicationMode,
-          isQuickOpenOpen: false,
-        };
+        setApplicationMode("focus");
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         const textarea = document.createElement("textarea");
@@ -793,7 +773,7 @@ describe("useKeybindingDispatch", () => {
         window.dispatchEvent(event);
 
         // Should still exit mode even in input field
-        expect(setApplicationMode).toHaveBeenCalledWith("normal");
+        expect(applicationModeAtom.get()).toBe("normal");
 
         document.body.removeChild(textarea);
       });
@@ -818,14 +798,9 @@ describe("useKeybindingDispatch", () => {
           .mockImplementation(() => {});
 
         tabsAtom.set(createMockTabs(3));
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "normal",
-          setApplicationMode: vi.fn(),
-          isQuickOpenOpen: false,
-        };
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         const event = new KeyboardEvent("keydown", {
@@ -849,14 +824,9 @@ describe("useKeybindingDispatch", () => {
           .mockImplementation(() => {});
 
         tabsAtom.set(createMockTabs(5));
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "normal",
-          setApplicationMode: vi.fn(),
-          isQuickOpenOpen: false,
-        };
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         const event = new KeyboardEvent("keydown", {
@@ -880,14 +850,9 @@ describe("useKeybindingDispatch", () => {
           .mockImplementation(() => {});
 
         tabsAtom.set(createMockTabs(3));
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "normal",
-          setApplicationMode: vi.fn(),
-          isQuickOpenOpen: false,
-        };
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         // Press Cmd+9 with only 3 tabs
@@ -913,14 +878,10 @@ describe("useKeybindingDispatch", () => {
           .mockImplementation(() => {});
 
         tabsAtom.set(createMockTabs(3));
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "normal",
-          setApplicationMode: vi.fn(),
-          isQuickOpenOpen: true, // Palette is open
-        };
+        commandPaletteAtom.set("");
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         const event = new KeyboardEvent("keydown", {
@@ -944,14 +905,9 @@ describe("useKeybindingDispatch", () => {
           .mockImplementation(() => {});
 
         tabsAtom.set(createMockTabs(3));
-        const options: KeybindingDispatchOptions = {
-          applicationMode: "normal",
-          setApplicationMode: vi.fn(),
-          isQuickOpenOpen: false,
-        };
 
         renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry, options),
+          useKeybindingDispatch(commandRegistry, keybindingRegistry),
         );
 
         const event = new KeyboardEvent("keydown", {

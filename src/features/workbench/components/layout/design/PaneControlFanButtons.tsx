@@ -15,6 +15,7 @@ import {
   splitPane,
 } from "@features/workbench/client/actions/pane";
 import { tabsAtom } from "@features/workbench/client/atoms";
+import { settingsTabAtom } from "@features/settings/client/atoms";
 import { getSettings, useSettings } from "@features/settings/client/queries";
 import type { SplitDirection } from "@features/workbench/model";
 import { Settings } from "lucide-react";
@@ -30,7 +31,6 @@ interface PaneControlFanButtonsProps {
   hasMoveButton: boolean;
   isHovered: boolean;
   onVisibilityChange: (visible: boolean) => void;
-  onOpenPaneActions?: () => void;
 }
 
 export function PaneControlFanButtons({
@@ -42,7 +42,6 @@ export function PaneControlFanButtons({
   hasMoveButton,
   isHovered,
   onVisibilityChange,
-  onOpenPaneActions,
 }: PaneControlFanButtonsProps) {
   const paneActions = useSettings((settings) =>
     settings.paneActions
@@ -162,11 +161,7 @@ export function PaneControlFanButtons({
     }
   };
 
-  const handlePlaceholderClick = () => {
-    if (onOpenPaneActions) {
-      onOpenPaneActions();
-    }
-  };
+  const handlePlaceholderClick = () => settingsTabAtom.set("paneActions");
 
   // Shared constants
   const BUTTON_RADIUS = 48;

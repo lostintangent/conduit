@@ -152,8 +152,9 @@ export default [
     category: "Browser",
     when: activePaneType.equals("browser"),
     run: ({ activeTab, activePaneId }) => {
-      if (!activePaneId) return;
+      if (!activeTab || !activePaneId) return;
       const pane = activeTab.panes[activePaneId];
+      if (pane?.type !== "browser") return;
       updatePaneProperty(activeTab.id, activePaneId, {
         chromeless: !pane.chromeless,
       });

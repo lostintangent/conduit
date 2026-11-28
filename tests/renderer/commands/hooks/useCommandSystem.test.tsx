@@ -40,33 +40,10 @@ describe("useCommandSystem", () => {
     };
   }
 
-  function options(
-    overrides: Partial<UseCommandSystemOptions> = {},
-  ): UseCommandSystemOptions {
-    return {
-      applicationMode: "normal",
-      setApplicationMode: vi.fn(),
-      setShowGeneralSettings: vi.fn(),
-      setShowKeybindingsEditor: vi.fn(),
-      setShowPaneActionsEditor: vi.fn(),
-      setShowAgentsEditor: vi.fn(),
-      setShowAgentLauncher: vi.fn(),
-      setShowRenameWorkspaceDialog: vi.fn(),
-      setShowWorkspacePicker: vi.fn(),
-      setCleanupDialogSessions: vi.fn(),
-      setShowSaveWorkspaceDialog: vi.fn(),
-      setShowDuplicateTabWithCwdDialog: vi.fn(),
-      setTitleModal: vi.fn(),
-      setIsQuickOpenOpen: vi.fn(),
-      setQuickOpenInitialValue: vi.fn(),
-      ...overrides,
-    };
-  }
-
   function renderCommandSystem(
     overrides: Partial<UseCommandSystemOptions> = {},
   ) {
-    return renderHook(() => useCommandSystem(options(overrides)));
+    return renderHook(() => useCommandSystem(overrides));
   }
 
   describe("initialization", () => {

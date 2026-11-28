@@ -1,47 +1,17 @@
 import type { WhenClause } from "../whenClauses/WhenClause";
 import type { KeybindingDescriptor } from "../keybindings/types";
 import type { MenuContribution } from "../menus/types";
-import type { ApplicationMode } from "@features/workbench/client/atoms";
+import type { Tab } from "@features/workbench/model";
 
 /**
- * Base context available to all commands
+ * What a command reads about the app when it runs. Commands change the app
+ * through its atoms and actions, so this only describes it.
  */
 export interface CommandContext {
-  // Services will be defined in detail later
-  // For now, use placeholder types
-  readonly tabs: any;
-  readonly panes: any;
-  readonly terminals: any;
-  readonly workspaces: any;
-  readonly commands: any;
-  readonly dialogs: any;
-  readonly notifications: any;
-  readonly settings: any;
-  readonly contextKeys: any;
-  readonly view: any;
-  readonly workspace: any;
-  readonly agent: any;
-
-  // State accessors
-  readonly activeTab: any | null;
+  readonly activeTab: Tab | null;
   readonly activePaneId: string | null;
+  readonly allTabs: Tab[];
   readonly workspaceName: string | null;
-  readonly allTabs: any[];
-  readonly applicationMode?: ApplicationMode;
-
-  // UI state setters
-  readonly setApplicationMode?: (mode: ApplicationMode) => void;
-  readonly setShowGeneralSettings?: (show: boolean) => void;
-  readonly setShowKeybindingsEditor?: (show: boolean) => void;
-  readonly setShowAgentLauncher?: (show: boolean) => void;
-  readonly setShowSaveWorkspaceDialog?: (title: string) => void;
-  readonly setShowRenameWorkspaceDialog?: (show: boolean) => void;
-  readonly setShowWorkspacePicker?: (show: boolean) => void;
-  readonly setCleanupDialogSessions?: (sessions: any[] | null) => void;
-  readonly setShowDuplicateTabWithCwdDialog?: (tabId: string) => void;
-  readonly setTitleModal?: (tabId: string, value: string) => void;
-  readonly setIsQuickOpenOpen?: (open: boolean) => void;
-  readonly setQuickOpenInitialValue?: (value: string) => void;
 }
 
 /**

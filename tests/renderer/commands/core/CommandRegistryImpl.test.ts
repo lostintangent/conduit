@@ -146,11 +146,13 @@ describe("CommandRegistry", () => {
       registry.registerCommand(command);
       await registry.executeCommand("test.command");
 
-      expect(runFn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          contextKeys: contextKeyService,
-        }),
-      );
+      // Before the app sets a builder, commands see no tabs
+      expect(runFn).toHaveBeenCalledWith({
+        activeTab: null,
+        activePaneId: null,
+        allTabs: [],
+        workspaceName: null,
+      });
     });
 
     it("should return undefined for non-existent command", async () => {

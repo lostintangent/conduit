@@ -3,6 +3,7 @@
  */
 
 import type { CommandDescriptor } from "@/commands/core/types";
+import { settingsTabAtom } from "@features/settings/client/atoms";
 import { ApplicationCommands } from "@shared/commands";
 
 export default [
@@ -13,9 +14,7 @@ export default [
     description: "Open application settings",
     category: "View",
     keybinding: { key: "Cmd+," },
-    run: (context) => {
-      context.setShowGeneralSettings?.(true);
-    },
+    run: () => settingsTabAtom.set("general"),
   },
 
   // View: Open Keyboard Shortcuts
@@ -25,9 +24,7 @@ export default [
     description: "View and customize keyboard shortcuts",
     category: "View",
     keybinding: { key: "Cmd+K Cmd+S" },
-    run: (context) => {
-      context.setShowKeybindingsEditor?.(true);
-    },
+    run: () => settingsTabAtom.set("keybindings"),
   },
 
   // View: Manage Pane Actions
@@ -36,9 +33,7 @@ export default [
     title: "Pane Actions",
     description: "Customize the action available in design mode",
     category: "View",
-    run: (context) => {
-      context.view.openPaneActions();
-    },
+    run: () => settingsTabAtom.set("paneActions"),
   },
 
   // View: Manage Agents
@@ -47,8 +42,6 @@ export default [
     title: "Agent Teams",
     description: "Configure AI agents for terminal prompt mode (Cmd+/)",
     category: "View",
-    run: (context) => {
-      context.view.openAgents();
-    },
+    run: () => settingsTabAtom.set("agents"),
   },
 ] satisfies CommandDescriptor[];

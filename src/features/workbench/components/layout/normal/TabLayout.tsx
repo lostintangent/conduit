@@ -317,14 +317,12 @@ interface TabLayoutProps {
     payload: LayoutResizeStartConfig,
   ) => void;
   resizingNode: string | null;
-  onOpenPaneActions?: () => void;
 }
 
 export function TabLayout({
   handleContextMenu,
   handleResizeStart,
   resizingNode,
-  onOpenPaneActions,
 }: TabLayoutProps) {
   const tabIds = useSelector(tabsAtom, (tabs) => tabs.map((tab) => tab.id), {
     compare: shallow,
@@ -568,7 +566,6 @@ export function TabLayout({
             canMoveDown={hasNeighborPane(tab.layout, pane.id, "down")}
             isOnlyPane={ctx.paneCount === 1}
             isOnlyTab={ctx.isOnlyTab}
-            onOpenPaneActions={onOpenPaneActions}
             {...dragHandlers}
           />
         )}

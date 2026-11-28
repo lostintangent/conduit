@@ -1,8 +1,10 @@
 import { focusTab } from "@features/workbench/client/actions/tab";
 import {
+  applicationModeAtom,
+  commandPaletteAtom,
   quickTabsAtom,
+  setApplicationMode,
   stripTabsAtom,
-  type ApplicationMode,
 } from "@features/workbench/client/atoms";
 import { useEffect, useRef } from "react";
 import type { CommandRegistry } from "../core/CommandRegistryImpl";
@@ -21,15 +23,6 @@ let pendingChord: KeyboardEvent | null = null;
 /** Whether the dispatcher is waiting for the second part of a chord */
 export const isChordPending = () => pendingChord !== null;
 
-export interface KeybindingDispatchOptions {
-  /** Current application mode (normal, focus, design, overview) */
-  applicationMode: ApplicationMode;
-  /** Setter for application mode - used for Escape to exit modes */
-  setApplicationMode: (mode: ApplicationMode) => void;
-  /** Whether the quick open dialog is open - prevents Cmd+1-9 when open */
-  isQuickOpenOpen: boolean;
-}
-
 /**
  * Hook for dispatching keyboard events to commands
  *
@@ -44,14 +37,9 @@ export interface KeybindingDispatchOptions {
 export function useKeybindingDispatch(
   commandRegistry: CommandRegistry | null | undefined,
   keybindingRegistry: KeybindingRegistry | null | undefined,
-  options?: KeybindingDispatchOptions,
 ) {
   // Use a ref to avoid re-creating the listener on every chord state change
   const chordTimeoutRef = useRef<number | null>(null);
-
-  // Use ref for options to avoid stale closures while keeping stable event listeners
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
 
   useEffect(() => {
     // Early return if registries aren't ready yet
@@ -73,25 +61,24 @@ export function useKeybindingDispatch(
       trackKeyDown(event);
 
       // --- Pre-command handlers (run before command system) ---
-      // Use optionsRef.current to get fresh values without re-registering listeners
-      const opts = optionsRef.current;
-
       // Escape: Exit focus/design/overview modes
       // This runs before input element check because Escape should work even in input fields
       if (
-        opts &&
         event.key === "Escape" &&
-        ["focus", "overview", "design"].includes(opts.applicationMode)
+        ["focus", "overview", "design"].includes(applicationModeAtom.get())
       ) {
         event.preventDefault();
         clearPressedKeys();
-        opts.setApplicationMode("normal");
+        setApplicationMode("normal");
         return;
       }
 
       // Cmd+1-9: Focus tab by index
       // Only when quick open and quick panes are closed, and no shift key
-      if (opts && !opts.isQuickOpenOpen && quickTabsAtom.get().length === 0) {
+      if (
+        commandPaletteAtom.get() === null &&
+        quickTabsAtom.get().length === 0
+      ) {
         if (event.metaKey && !event.shiftKey && !event.altKey) {
           const key = event.key.toLowerCase();
           const tabNumber = Number.parseInt(key, 10);

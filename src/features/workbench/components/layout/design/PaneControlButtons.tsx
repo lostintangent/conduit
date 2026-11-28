@@ -144,7 +144,6 @@ interface PaneControlButtonsProps {
   isOnlyTab: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onDragEnd: () => void;
-  onOpenPaneActions?: () => void;
 }
 
 export function PaneControlButtons({
@@ -158,7 +157,6 @@ export function PaneControlButtons({
   isOnlyTab,
   onDragStart,
   onDragEnd,
-  onOpenPaneActions,
 }: PaneControlButtonsProps) {
   const { hoveredPosition: hoveredSplitButton, handleVisibilityChange } =
     useFanMenuState();
@@ -235,7 +233,6 @@ export function PaneControlButtons({
           onVisibilityChange={(visible) =>
             handleVisibilityChange(edge.position, visible)
           }
-          onOpenPaneActions={onOpenPaneActions}
         />
       ))}
     </div>
@@ -249,7 +246,6 @@ interface PaneControlEdgeProps {
   canMove: boolean;
   isHovered: boolean;
   onVisibilityChange: (visible: boolean) => void;
-  onOpenPaneActions?: () => void;
 }
 
 /** One edge's split and move buttons, and the fan-out menu its split opens */
@@ -260,7 +256,6 @@ function PaneControlEdge({
   canMove,
   isHovered,
   onVisibilityChange,
-  onOpenPaneActions,
 }: PaneControlEdgeProps) {
   const splitCmd = useCommand(edge.splitCommand);
   const moveCmd = useCommand(edge.moveCommand);
@@ -302,7 +297,6 @@ function PaneControlEdge({
         hasMoveButton={canMove}
         isHovered={isHovered}
         onVisibilityChange={onVisibilityChange}
-        onOpenPaneActions={onOpenPaneActions}
       />
     </>
   );

@@ -495,10 +495,11 @@ src/features/workspaces/
 │       └── utils.ts      # Shared conversion helpers
 ├── client/
 │   ├── actions.ts        # Open, close and restore workspaces
+│   ├── atoms.ts          # Which workspace dialog is open
 │   ├── autosave.ts       # Saves the open workspace as its tabs change
 │   └── queries.ts        # The workspaces query, and the mutations that change it
 ├── commands.ts           # Save, Rename, Duplicate and Close Workspace, with their keybindings
-└── components/           # WorkspaceMenu, WorkspacePicker, useWorkspaces
+└── components/           # WorkspaceMenu, WorkspacePicker, WorkspaceDialogs
 
 src/features/browser/
 ├── main/serialize.ts     # serializeBrowserPane, a page's back/forward history

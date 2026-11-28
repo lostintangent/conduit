@@ -56,6 +56,15 @@ export function setApplicationMode(mode: ApplicationMode) {
   chosenModeAtom.set(mode);
 }
 
+/** The command palette's initial text, or null when it's closed */
+export const commandPaletteAtom = createAtom<string | null>(null);
+
+/** The tab dialog that's open, and the tab it acts on */
+export const tabDialogAtom = createAtom<{
+  kind: "rename" | "duplicate";
+  tabId: string;
+} | null>(null);
+
 /**
  * Keybindings atom - stores all resolved keybindings grouped by command ID
  * Updated when keybindings are loaded or reloaded from user configuration

@@ -41,7 +41,9 @@ import {
 } from "@features/workbench/client/actions/tab";
 import {
   applicationModeAtom,
+  commandPaletteAtom,
   setApplicationMode,
+  tabDialogAtom,
 } from "@features/workbench/client/atoms";
 import { stripLayoutSizes } from "@features/workbench/client/layout";
 import { sidebarStateAtom } from "@features/workbench/client/sidebarStore";
@@ -124,11 +126,8 @@ export default [
     description: "Show all available commands",
     category: "View",
     keybinding: { key: "Cmd+Shift+P" },
-    run: (context) => {
-      // Open QuickOpen in command mode (with ">" prefix)
-      context.setQuickOpenInitialValue?.(">");
-      context.setIsQuickOpenOpen?.(true);
-    },
+    // The ">" prefix opens it in command mode
+    run: () => commandPaletteAtom.set(">"),
   },
 
   // View: Toggle Sidebar
@@ -260,8 +259,8 @@ export default [
     },
     run: (context, tabId?: string) => {
       const targetTabId = tabId ?? context.activeTab?.id;
-      if (targetTabId && context.setShowDuplicateTabWithCwdDialog) {
-        context.setShowDuplicateTabWithCwdDialog(targetTabId);
+      if (targetTabId) {
+        tabDialogAtom.set({ kind: "duplicate", tabId: targetTabId });
       }
     },
   },
@@ -325,9 +324,8 @@ export default [
     ],
     run: (context, tabId?: string) => {
       const targetTabId = tabId ?? context.activeTab?.id;
-      if (targetTabId && context.setTitleModal) {
-        const tab = context.allTabs.find((t) => t.id === targetTabId);
-        context.setTitleModal(targetTabId, tab?.name ?? "");
+      if (targetTabId) {
+        tabDialogAtom.set({ kind: "rename", tabId: targetTabId });
       }
     },
   },
@@ -391,6 +389,7 @@ export default [
       const targetTab =
         context.allTabs.find((tab) => tab.id === targetTabId) ??
         context.activeTab;
+      if (!targetTabId || !targetTab) return;
 
       updateTabProperty(targetTabId, {
         synchronized: !targetTab.synchronized,
@@ -454,9 +453,9 @@ export default [
       when: When.and(paneIsCollapsed.isFalse()),
     },
     run: (context, tabId?: string, paneId?: string) => {
-      const targetTabId = tabId ?? context.activeTab.id;
+      const targetTabId = tabId ?? context.activeTab?.id;
       const targetPaneId = paneId ?? context.activePaneId;
-      if (!targetPaneId) return;
+      if (!targetTabId || !targetPaneId) return;
       setPaneCollapsed(targetTabId, targetPaneId, true);
     },
   },
@@ -474,9 +473,9 @@ export default [
       when: paneIsCollapsed.isTrue(),
     },
     run: (context, tabId?: string, paneId?: string) => {
-      const targetTabId = tabId ?? context.activeTab.id;
+      const targetTabId = tabId ?? context.activeTab?.id;
       const targetPaneId = paneId ?? context.activePaneId;
-      if (!targetPaneId) return;
+      if (!targetTabId || !targetPaneId) return;
       setPaneCollapsed(targetTabId, targetPaneId, false);
     },
   },
@@ -494,9 +493,9 @@ export default [
       order: 1,
     },
     run: (context, tabId?: string, paneId?: string) => {
-      const targetTabId = tabId ?? context.activeTab.id;
+      const targetTabId = tabId ?? context.activeTab?.id;
       const targetPaneId = paneId ?? context.activePaneId;
-      if (!targetPaneId) return;
+      if (!targetTabId || !targetPaneId) return;
       closePane(targetTabId, targetPaneId);
     },
   },
@@ -797,9 +796,9 @@ export default [
       order: 5,
     },
     run: (context, tabId?: string, paneId?: string) => {
-      const targetTabId = tabId ?? context.activeTab.id;
+      const targetTabId = tabId ?? context.activeTab?.id;
       const targetPaneId = paneId ?? context.activePaneId;
-      if (!targetPaneId) return;
+      if (!targetTabId || !targetPaneId) return;
       cloneTerminalPane(targetTabId, targetPaneId);
     },
   },

@@ -11,29 +11,24 @@
 import { Dialog, DialogContent, DialogHeader } from "@/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { DialogTitle } from "@radix-ui/react-dialog";
+import { useSelector } from "@tanstack/react-store";
 import { X } from "lucide-react";
-import { useState } from "react";
-import type { CommandRegistry } from "@/commands/core/CommandRegistryImpl";
-import type { KeybindingRegistry } from "@/commands/keybindings/KeybindingRegistry";
+import { getCommandRegistry, getKeybindingRegistry } from "@/commands";
+import {
+  type SettingsTab,
+  settingsTabAtom,
+} from "@features/settings/client/atoms";
 import { AgentsTab } from "./tabs/agents/AgentsTab";
 import { GeneralTab } from "./tabs/general/GeneralTab";
 import { KeybindingsTab } from "./tabs/keybindings/KeybindingsTab";
 import { PaneActionsTab } from "./tabs/paneActions/PaneActionsTab";
 
-interface SettingsDialogProps {
-  onClose: () => void;
-  commandRegistry: CommandRegistry;
-  keybindingRegistry: KeybindingRegistry;
-  initialTab?: "general" | "keybindings" | "paneActions" | "agents";
-}
+/** The settings dialog, open on `settingsTabAtom`'s tab */
+export function SettingsDialog() {
+  const activeTab = useSelector(settingsTabAtom);
+  if (!activeTab) return null;
 
-export function SettingsDialog({
-  onClose,
-  commandRegistry,
-  keybindingRegistry,
-  initialTab = "general",
-}: SettingsDialogProps) {
-  const [activeTab, setActiveTab] = useState<string>(initialTab);
+  const onClose = () => settingsTabAtom.set(null);
 
   return (
     <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
@@ -48,7 +43,7 @@ export function SettingsDialog({
         {/* Tabs - Flex container */}
         <Tabs
           value={activeTab}
-          onValueChange={setActiveTab}
+          onValueChange={(tab) => settingsTabAtom.set(tab as SettingsTab)}
           className="flex-1 flex flex-col min-h-0"
         >
           <div className="flex items-center justify-between px-4 py-2 border-b border-tinted-border">
@@ -78,8 +73,8 @@ export function SettingsDialog({
             className="flex flex-col min-h-0 flex-1"
           >
             <KeybindingsTab
-              commandRegistry={commandRegistry}
-              keybindingRegistry={keybindingRegistry}
+              commandRegistry={getCommandRegistry()}
+              keybindingRegistry={getKeybindingRegistry()}
             />
           </TabsContent>
 

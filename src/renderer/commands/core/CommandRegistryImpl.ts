@@ -141,24 +141,12 @@ export class CommandRegistry {
       return this.contextBuilder();
     }
 
-    // Fallback to minimal context if no builder set
+    // Before the app sets one, no tab is open yet
     return {
-      tabs: null as any,
-      panes: null as any,
-      terminals: null as any,
-      workspaces: null as any,
-      commands: null as any,
-      dialogs: null as any,
-      notifications: null as any,
-      settings: null as any,
-      contextKeys: this.contextKeyService,
-      view: null as any,
-      workspace: null as any,
-      agent: null as any,
       activeTab: null,
       activePaneId: null,
-      workspaceName: null,
       allTabs: [],
+      workspaceName: null,
     };
   }
 }

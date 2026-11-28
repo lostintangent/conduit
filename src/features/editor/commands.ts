@@ -11,6 +11,7 @@ import { MenuId } from "@/commands/menus/types";
 import { invokeEditorCommand } from "@features/editor/client/editorCommandHandlers";
 import { fileTreeCommands } from "@features/editor/client/fileTreeCommands";
 import { openEditorPane } from "@features/workbench/client/actions/pane";
+import { commandPaletteAtom } from "@features/workbench/client/atoms";
 import { ApplicationCommands } from "@shared/commands";
 
 export default [
@@ -172,9 +173,8 @@ export default [
     category: "Editor",
     keybinding: { key: "Cmd+P" },
     // No 'when' clause - works from any pane type
-    run: (context) => {
-      context.setIsQuickOpenOpen?.(true);
-    },
+    // An open palette keeps its text
+    run: () => commandPaletteAtom.set((value) => value ?? ""),
   },
 
   ...fileTreeCommands,

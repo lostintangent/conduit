@@ -24,17 +24,24 @@ import * as focusModeActions from "@features/workbench/client/actions/focusMode"
 import * as hyperTerminalActions from "@features/workbench/client/actions/hyperTerminal";
 import { navigatePane } from "@features/workbench/client/actions/paneNavigation";
 import * as tabActions from "@features/workbench/client/actions/tab";
+import { agentCleanupSessionsAtom } from "@features/agents/client/atoms";
+import { settingsTabAtom } from "@features/settings/client/atoms";
 import {
   applicationModeAtom,
+  commandPaletteAtom,
   notificationsAtom,
   setApplicationMode,
 } from "@features/workbench/client/atoms";
 import type { Tab, TerminalPane } from "@features/workbench/model";
 import { closeWorkspace } from "@features/workspaces/client/actions";
+import { workspaceDialogAtom } from "@features/workspaces/client/atoms";
 import { flush } from "@features/workspaces/client/autosave";
 import { ApplicationCommands } from "@shared/commands";
 import { renderHook } from "@testing-library/react";
 import { commandContext } from "./fixtures";
+
+/** A tab with only the fields a test reads */
+const tab = (fields: object) => fields as Tab;
 
 // Mock store actions
 vi.mock("@features/workbench/client/actions/focusMode");
@@ -68,6 +75,10 @@ describe("applicationCommands", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    settingsTabAtom.set(null);
+    commandPaletteAtom.set(null);
+    workspaceDialogAtom.set(null);
+    agentCleanupSessionsAtom.set(null);
   });
 
   describe("registerApplicationCommands", () => {
@@ -303,7 +314,7 @@ describe("applicationCommands", () => {
           ApplicationCommands.VIEW_TOGGLE_FOCUS_MODE,
         )!;
         const mockContext = commandContext({
-          activeTab: { id: "tab-123", activePaneId: "pane-456" },
+          activeTab: tab({ id: "tab-123", activePaneId: "pane-456" }),
           activePaneId: "pane-456",
         });
 
@@ -333,11 +344,11 @@ describe("applicationCommands", () => {
       it("opens a tab with the same kind of pane as the active one", () => {
         newTab().run(
           commandContext({
-            activeTab: {
+            activeTab: tab({
               id: "tab-1",
               activePaneId: "page",
               panes: { page: { id: "page", type: "browser" } },
-            },
+            }),
           }),
         );
 
@@ -355,7 +366,7 @@ describe("applicationCommands", () => {
       it("should call closeTab action with activeTab id", () => {
         const command = registeredCommands.get(ApplicationCommands.TAB_CLOSE)!;
         const mockContext = commandContext({
-          activeTab: { id: "tab-123" },
+          activeTab: tab({ id: "tab-123" }),
         });
 
         command.run(mockContext);
@@ -423,7 +434,7 @@ describe("applicationCommands", () => {
           .get(ApplicationCommands.TERMINAL_OPEN_IN_VSCODE)!
           .run(
             commandContext({
-              activeTab: { panes: { a: pane }, activePaneId: "a" },
+              activeTab: tab({ panes: { a: pane }, activePaneId: "a" }),
             }),
           );
 
@@ -455,32 +466,30 @@ describe("applicationCommands", () => {
     });
 
     describe("AGENT_MANAGE_SESSIONS", () => {
-      const run = (showManageSessionsDialog = vi.fn()) =>
+      const run = () =>
         registeredCommands
           .get(ApplicationCommands.AGENT_MANAGE_SESSIONS)!
-          .run(commandContext({ agent: { showManageSessionsDialog } }));
+          .run(commandContext());
 
       it("shows the dialog with every session", async () => {
         const sessions = [{ id: "session-1" }, { id: "session-2" }];
         window.conduit.agents = {
           listSessions: vi.fn().mockResolvedValue(sessions),
         } as any;
-        const showManageSessionsDialog = vi.fn();
 
-        await run(showManageSessionsDialog);
+        await run();
 
-        expect(showManageSessionsDialog).toHaveBeenCalledWith(sessions);
+        expect(agentCleanupSessionsAtom.get()).toEqual(sessions);
       });
 
       it("says so instead when there are no sessions", async () => {
         window.conduit.agents = {
           listSessions: vi.fn().mockResolvedValue([]),
         } as any;
-        const showManageSessionsDialog = vi.fn();
 
-        await run(showManageSessionsDialog);
+        await run();
 
-        expect(showManageSessionsDialog).not.toHaveBeenCalled();
+        expect(agentCleanupSessionsAtom.get()).toBeNull();
         expect(notificationsAtom.get()[0]).toMatchObject({
           kind: "info",
           message: "No agent sessions.",
@@ -634,13 +643,9 @@ describe("applicationCommands", () => {
         const command = registeredCommands.get(
           ApplicationCommands.VIEW_OPEN_KEYBINDINGS,
         )!;
-        const mockContext = commandContext({
-          setShowKeybindingsEditor: vi.fn(),
-        });
+        command.run(commandContext());
 
-        command.run(mockContext);
-
-        expect(mockContext.setShowKeybindingsEditor).toHaveBeenCalledWith(true);
+        expect(settingsTabAtom.get()).toBe("keybindings");
       });
     });
 
@@ -649,15 +654,9 @@ describe("applicationCommands", () => {
         const command = registeredCommands.get(
           ApplicationCommands.VIEW_SHOW_COMMAND_PALETTE,
         )!;
-        const mockContext = commandContext({
-          setQuickOpenInitialValue: vi.fn(),
-          setIsQuickOpenOpen: vi.fn(),
-        });
+        command.run(commandContext());
 
-        command.run(mockContext);
-
-        expect(mockContext.setQuickOpenInitialValue).toHaveBeenCalledWith(">");
-        expect(mockContext.setIsQuickOpenOpen).toHaveBeenCalledWith(true);
+        expect(commandPaletteAtom.get()).toBe(">");
       });
     });
 
@@ -677,7 +676,9 @@ describe("applicationCommands", () => {
           ],
         };
 
-        command.run(commandContext({ activeTab: { id: "tab-123", layout } }));
+        command.run(
+          commandContext({ activeTab: tab({ id: "tab-123", layout }) }),
+        );
 
         expect(tabActions.updateTabProperty).toHaveBeenCalledWith("tab-123", {
           layout: {
@@ -698,33 +699,25 @@ describe("applicationCommands", () => {
         const command = registeredCommands.get(
           ApplicationCommands.WORKSPACE_SAVE,
         )!;
-        const mockContext = commandContext({
-          activeTab: { id: "tab-123" },
-          workspaceName: "my-workspace",
-          setShowSaveWorkspaceDialog: vi.fn(),
-        });
-
-        command.run(mockContext);
+        command.run(
+          commandContext({
+            activeTab: tab({ id: "tab-123" }),
+            workspaceName: "my-workspace",
+          }),
+        );
 
         expect(flush).toHaveBeenCalled();
-        expect(mockContext.setShowSaveWorkspaceDialog).not.toHaveBeenCalled();
+        expect(workspaceDialogAtom.get()).toBeNull();
       });
 
       it("asks for a name for the anonymous workspace", () => {
         const command = registeredCommands.get(
           ApplicationCommands.WORKSPACE_SAVE,
         )!;
-        const mockContext = commandContext({
-          activeTab: { id: "tab-123" },
-          setShowSaveWorkspaceDialog: vi.fn(),
-        });
-
-        command.run(mockContext);
+        command.run(commandContext({ activeTab: tab({ id: "tab-123" }) }));
 
         expect(flush).not.toHaveBeenCalled();
-        expect(mockContext.setShowSaveWorkspaceDialog).toHaveBeenCalledWith(
-          "Save workspace",
-        );
+        expect(workspaceDialogAtom.get()).toBe("save");
       });
     });
 
@@ -733,30 +726,18 @@ describe("applicationCommands", () => {
         const command = registeredCommands.get(
           ApplicationCommands.WORKSPACE_RENAME,
         )!;
-        const mockContext = commandContext({
-          workspaceName: "my-workspace",
-          setShowRenameWorkspaceDialog: vi.fn(),
-        });
+        command.run(commandContext({ workspaceName: "my-workspace" }));
 
-        command.run(mockContext);
-
-        expect(mockContext.setShowRenameWorkspaceDialog).toHaveBeenCalledWith(
-          true,
-        );
+        expect(workspaceDialogAtom.get()).toBe("rename");
       });
 
       it("should not open the dialog when workspace name is undefined", () => {
         const command = registeredCommands.get(
           ApplicationCommands.WORKSPACE_RENAME,
         )!;
-        const mockContext = commandContext({
-          workspaceName: null,
-          setShowRenameWorkspaceDialog: vi.fn(),
-        });
+        command.run(commandContext({ workspaceName: null }));
 
-        command.run(mockContext);
-
-        expect(mockContext.setShowRenameWorkspaceDialog).not.toHaveBeenCalled();
+        expect(workspaceDialogAtom.get()).toBeNull();
       });
     });
 
@@ -765,16 +746,9 @@ describe("applicationCommands", () => {
         const command = registeredCommands.get(
           ApplicationCommands.WORKSPACE_DUPLICATE,
         )!;
-        const mockContext = commandContext({
-          workspaceName: "my-workspace",
-          setShowSaveWorkspaceDialog: vi.fn(),
-        });
+        command.run(commandContext({ workspaceName: "my-workspace" }));
 
-        command.run(mockContext);
-
-        expect(mockContext.setShowSaveWorkspaceDialog).toHaveBeenCalledWith(
-          "Duplicate workspace",
-        );
+        expect(workspaceDialogAtom.get()).toBe("duplicate");
       });
     });
 
@@ -798,13 +772,9 @@ describe("applicationCommands", () => {
         const command = registeredCommands.get(
           ApplicationCommands.WORKSPACE_OPEN,
         )!;
-        const mockContext = commandContext({
-          setShowWorkspacePicker: vi.fn(),
-        });
+        command.run(commandContext());
 
-        command.run(mockContext);
-
-        expect(mockContext.setShowWorkspacePicker).toHaveBeenCalledWith(true);
+        expect(workspaceDialogAtom.get()).toBe("open");
       });
     });
 
@@ -879,8 +849,7 @@ describe("applicationCommands", () => {
       const registry = new CommandRegistry(contextKeys, keybindings);
       registry.setContextBuilder(() =>
         commandContext({
-          contextKeys,
-          activeTab: { id: "tab-1" } as Tab,
+          activeTab: tab({ id: "tab-1" }),
           activePaneId: "pane-1",
         }),
       );
@@ -914,17 +883,12 @@ describe("applicationCommands", () => {
         contextKeys,
         new KeybindingRegistry(),
       );
-      const setShowWorkspacePicker = vi.fn();
       registry.setContextBuilder(() =>
-        commandContext({
-          contextKeys,
-          workspaceName: "my-workspace",
-          setShowWorkspacePicker,
-        }),
+        commandContext({ workspaceName: "my-workspace" }),
       );
       registerApplicationCommands(registry);
       const ran = () =>
-        setShowWorkspacePicker.mock.calls.length +
+        (workspaceDialogAtom.get() === null ? 0 : 1) +
         vi.mocked(closeWorkspace).mock.calls.length;
       vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -949,7 +913,7 @@ describe("applicationCommands", () => {
     const keybindings = new KeybindingRegistry();
     const registry = new CommandRegistry(contextKeys, keybindings);
     registry.setContextBuilder(() =>
-      commandContext({ contextKeys, activeTab: { id: "tab-1" } as Tab }),
+      commandContext({ activeTab: tab({ id: "tab-1" }) }),
     );
     registerApplicationCommands(registry);
     renderHook(() => useKeybindingDispatch(registry, keybindings));

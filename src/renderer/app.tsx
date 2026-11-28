@@ -1,4 +1,3 @@
-import { launchAgents } from "@features/agents/client/worktreeLauncher";
 import { useCliClient } from "@/cli/useCliClient";
 import { useCommandSystem } from "@/commands/hooks/useCommandSystem";
 import { useKeybindingDispatch } from "@/commands/hooks/useKeybindingDispatch";
@@ -11,23 +10,20 @@ import { GlobalEditorContainer } from "@features/editor/components/GlobalEditorC
 import { useDownloadToasts } from "@features/browser/components/useDownloadToasts";
 import { updateTerminalThemes } from "@features/terminal/client/xtermCache";
 import { NotificationCenter } from "@features/workbench/components/NotificationCenter";
-import { AgentCleanupDialog } from "@features/agents/components/AgentCleanupDialog";
-import { AgentLauncherDialog } from "@features/agents/components/AgentLauncherDialog";
-import { CommandPalette } from "@features/workbench/components/palette/CommandPalette";
-import { WorkspacePicker } from "@features/workspaces/components/WorkspacePicker";
+import { AgentDialogs } from "@features/agents/components/AgentDialogs";
+import { QuickOpen } from "@features/workbench/components/palette/QuickOpen";
+import { WorkspaceDialogs } from "@features/workspaces/components/WorkspaceDialogs";
 import { SettingsDialog } from "@features/settings/components/SettingsDialog";
 import { Sidebar } from "@features/workbench/components/sidebar/Sidebar";
-import { DuplicateTabDialog } from "@features/workbench/components/tabs/DuplicateTabDialog";
+import { TabDialogs } from "@features/workbench/components/tabs/TabDialogs";
 import { TabStrip } from "@features/workbench/components/tabs/TabStrip";
 import { TitleBar } from "@features/workbench/components/title/TitleBar";
 import { Drawer, DrawerContent } from "@/ui/drawer";
-import { InputDialog } from "@/ui/input-dialog";
 import { useAutoUpdater } from "@features/updates/components/useAutoUpdater";
-import { useCommands } from "@/commands/hooks/useCommands";
 import { useContextMenu } from "@/commands/hooks/useContextMenu";
 import { useLayoutResizing } from "@features/workbench/components/layout/useLayoutResizing";
 import { useSettings } from "@features/settings/client/queries";
-import { useWorkspaces } from "@features/workspaces/components/useWorkspaces";
+import { useCurrentWorkspace } from "@features/workspaces/client/queries";
 import { restoreAtLaunch } from "@features/workspaces/client/actions";
 import { flush, startAutosave } from "@features/workspaces/client/autosave";
 import {
@@ -37,33 +33,14 @@ import {
   moveHyperTerminalToTab,
   updateHyperTerminalPosition,
 } from "@features/workbench/client/actions/hyperTerminal";
-import {
-  enqueueNotification,
-  updateNotification,
-} from "@features/workbench/client/actions/notifications";
-import {
-  closeAgentSessionPanes,
-  updatePaneProperty,
-} from "@features/workbench/client/actions/pane";
-import {
-  duplicateTab,
-  generateIncrementedTabTitle,
-  getActiveTabCwd,
-  openTabFromExistingAgentSession,
-  registerTabEventHandlers,
-  updateTabProperty,
-} from "@features/workbench/client/actions/tab";
+import { registerTabEventHandlers } from "@features/workbench/client/actions/tab";
 import {
   activeTabAtom,
   applicationModeAtom,
   hyperTerminalsAtom,
-  setApplicationMode,
   stripTabsAtom,
-  tabsAtom,
 } from "@features/workbench/client/atoms";
-import { sidebarStateAtom } from "@features/workbench/client/sidebarStore";
 import { applyTheme, watchSystemTheme } from "@/utils/theme";
-import type { AgentSessionInfo } from "@features/agents/model";
 import { useSelector } from "@tanstack/react-store";
 import { useEffect, useRef, useState } from "react";
 
@@ -79,8 +56,6 @@ export function App() {
     homeDirectory,
     theme,
     themeOverrides,
-    agents,
-    launchGroups,
     dotfilesRepo,
   } = useSettings((s) => ({
     tabPosition: s.tabPosition,
@@ -88,8 +63,6 @@ export function App() {
     homeDirectory: s.homeDirectory,
     theme: s.theme,
     themeOverrides: s.themeOverrides,
-    agents: s.agents,
-    launchGroups: s.launchGroups,
     dotfilesRepo: s.dotfilesRepo,
   }));
 
@@ -106,41 +79,8 @@ export function App() {
 
   const { resizingNode, handleResizeStart } = useLayoutResizing();
 
-  const [titleModalState, setTitleModalState] = useState<{
-    tabId: string;
-    initialValue: string;
-  } | null>(null);
-  const [isQuickOpenOpen, setIsQuickOpenOpen] = useState(false);
-  const [quickOpenInitialValue, setQuickOpenInitialValue] = useState("");
-
-  const [cleanupDialogSessions, setCleanupDialogSessions] = useState<
-    AgentSessionInfo[] | null
-  >(null);
   const [isTabDrawerOpen, setIsTabDrawerOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<
-    "general" | "keybindings" | "paneActions" | "agents" | null
-  >(null);
-  const [showAgentLauncher, setShowAgentLauncher] = useState(false);
-
-  const {
-    workspaceName,
-    showWorkspacePicker,
-    setShowWorkspacePicker,
-    saveDialog,
-    setShowSaveWorkspaceDialog,
-    closeSaveWorkspaceDialog,
-    showRenameWorkspaceDialog,
-    setShowRenameWorkspaceDialog,
-    saveWorkspace,
-    renameWorkspace,
-  } = useWorkspaces();
-
-  const [duplicateTabWithCwdDialogState, setDuplicateTabWithCwdDialogState] =
-    useState<{
-      tabId: string;
-      initialCwd: string;
-      initialTitle: string;
-    } | null>(null);
+  const workspaceName = useCurrentWorkspace();
 
   // Active CWD - tracks the active pane's CWD with "sticky" behavior.
   // When the active pane is a terminal or editor, use its CWD and remember it.
@@ -167,48 +107,14 @@ export function App() {
 
   // Initialize command system and wire up keyboard dispatch
   const commandSystem = useCommandSystem({
-    applicationMode,
-    setApplicationMode,
     homeDirectory,
     dotfilesRepo,
     workspaceName,
-    // UI state setters
-    setShowGeneralSettings: (show: boolean) =>
-      setSettingsTab(show ? "general" : null),
-    setShowKeybindingsEditor: (show: boolean) =>
-      setSettingsTab(show ? "keybindings" : null),
-    setShowPaneActionsEditor: (show: boolean) =>
-      setSettingsTab(show ? "paneActions" : null),
-    setShowAgentsEditor: (show: boolean) =>
-      setSettingsTab(show ? "agents" : null),
-    setShowAgentLauncher,
-    setShowRenameWorkspaceDialog,
-    setShowWorkspacePicker,
-    setCleanupDialogSessions,
-    setShowSaveWorkspaceDialog,
-    setShowDuplicateTabWithCwdDialog: (tabId: string) => {
-      const tabs = tabsAtom.get();
-      const tab = tabs.find((t) => t.id === tabId);
-      setDuplicateTabWithCwdDialogState({
-        tabId,
-        initialCwd: getActiveTabCwd(tab, homeDirectory),
-        initialTitle: generateIncrementedTabTitle(tab?.name, tabs) ?? "",
-      });
-    },
-    setTitleModal: (tabId: string, value: string) =>
-      setTitleModalState({ tabId, initialValue: value }),
-    setIsQuickOpenOpen,
-    setQuickOpenInitialValue,
   });
 
   useKeybindingDispatch(
     commandSystem?.commandRegistry,
     commandSystem?.keybindingRegistry,
-    {
-      applicationMode,
-      setApplicationMode,
-      isQuickOpenOpen,
-    },
   );
 
   useEffect(() => {
@@ -276,18 +182,6 @@ export function App() {
     };
   }, []);
 
-  const handleTitleModalSave = (title: string) => {
-    if (!titleModalState) {
-      return;
-    }
-
-    updateTabProperty(titleModalState.tabId, {
-      name: title.length > 0 ? title : undefined,
-    });
-
-    setTitleModalState(null);
-  };
-
   const handleContextMenu = useContextMenu({
     canChangeTitle: (_tabId: string) => {
       const tabCount = stripTabsAtom.get().length;
@@ -302,118 +196,6 @@ export function App() {
       return false;
     },
   });
-
-  const handleAgentSessionOpen = async (session: AgentSessionInfo) => {
-    await openTabFromExistingAgentSession(session);
-  };
-
-  const handleAgentSessionCleanup = async (sessionIds: string[]) => {
-    if (!cleanupDialogSessions || sessionIds.length === 0) {
-      setCleanupDialogSessions(null);
-      return;
-    }
-
-    const lookup = new Map(
-      cleanupDialogSessions.map((session) => [session.id, session]),
-    );
-    const targets = sessionIds
-      .map((id) => lookup.get(id))
-      .filter((session): session is AgentSessionInfo => Boolean(session));
-
-    if (targets.length === 0) {
-      setCleanupDialogSessions(null);
-      return;
-    }
-
-    const plural = targets.length > 1;
-    const notificationId = enqueueNotification({
-      kind: "info",
-      message: plural
-        ? "Removing selected agent sessions..."
-        : `Removing ${targets[0].branchName}...`,
-      persistent: true,
-    });
-
-    let successCount = 0;
-    const failures: string[] = [];
-
-    for (const session of targets) {
-      try {
-        await api.agents.cleanupSession(session.id);
-        closeAgentSessionPanes(session.id);
-        successCount += 1;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        failures.push(
-          `${session.branchName} [${session.id.slice(0, 8)}]: ${message}`,
-        );
-      }
-    }
-
-    if (failures.length === 0) {
-      updateNotification(notificationId, {
-        kind: "success",
-        message: plural
-          ? `Removed ${successCount} agent sessions.`
-          : "Agent session removed.",
-        autoCloseMs: 3500,
-      });
-    } else {
-      updateNotification(notificationId, {
-        kind: "error",
-        message: `Failed to remove ${failures.length} session${
-          failures.length > 1 ? "s" : ""
-        }`,
-        details: failures.join("\n"),
-        autoCloseMs: null,
-      });
-    }
-
-    setCleanupDialogSessions(null);
-  };
-
-  const handleDuplicateTabWithCwd = async (cwd: string, title?: string) => {
-    if (!duplicateTabWithCwdDialogState) {
-      return;
-    }
-
-    const targetTab = tabsAtom
-      .get()
-      .find((t) => t.id === duplicateTabWithCwdDialogState.tabId);
-    if (!targetTab) {
-      return;
-    }
-
-    const trimmedCwd = cwd.trim();
-    if (trimmedCwd.length === 0) {
-      setDuplicateTabWithCwdDialogState(null);
-      return;
-    }
-
-    // Validate that the directory exists
-    try {
-      await api.files.readDirectory(trimmedCwd, trimmedCwd);
-    } catch {
-      enqueueNotification({
-        kind: "error",
-        message: `Directory not found: ${trimmedCwd}`,
-      });
-      return;
-    }
-
-    // Duplicate the tab with the specified CWD and optional title
-    await duplicateTab(duplicateTabWithCwdDialogState.tabId, {
-      cwd: trimmedCwd,
-      title: title || undefined,
-    });
-    setDuplicateTabWithCwdDialogState(null);
-  };
-
-  // Get commands from registry (or empty array if command system not ready)
-  const commandItems = useCommands(
-    commandSystem?.commandRegistry,
-    commandSystem?.contextKeyService,
-  );
 
   const shouldUseDrawer = !alwaysShowTabs;
 
@@ -463,7 +245,6 @@ export function App() {
                 handleContextMenu={handleContextMenu}
                 handleResizeStart={handleResizeStart}
                 resizingNode={resizingNode}
-                onOpenPaneActions={() => setSettingsTab("paneActions")}
               />
             </div>
 
@@ -508,79 +289,9 @@ export function App() {
 
       {/* Dialogs */}
 
-      <InputDialog
-        isOpen={titleModalState !== null}
-        initialValue={titleModalState?.initialValue ?? ""}
-        onClose={() => setTitleModalState(null)}
-        onSave={handleTitleModalSave}
-        title="Rename tab"
-        placeholder="Enter a name..."
-      />
+      <TabDialogs />
 
-      {isQuickOpenOpen && (
-        <CommandPalette
-          open={isQuickOpenOpen}
-          cwd={activeCwd}
-          onOpenChange={(open) => {
-            setIsQuickOpenOpen(open);
-            if (!open) {
-              setQuickOpenInitialValue("");
-            }
-          }}
-          initialValue={quickOpenInitialValue}
-          commands={commandItems}
-          onSelectFile={(filePath) => {
-            const activeTab = activeTabAtom.get();
-            if (!activeTab || !activeTab.activePaneId) {
-              return;
-            }
-
-            const activePane = activeTab.panes[activeTab.activePaneId];
-
-            // Strategy 1: If active pane is a tab editor, open in that editor
-            if (activePane?.type === "editor") {
-              updatePaneProperty(activeTab.id, activeTab.activePaneId, {
-                file: filePath,
-              });
-            }
-            // Strategy 2: Active pane is NOT an editor - look for editor with matching CWD
-            else {
-              // Get the active pane's CWD (if it's a terminal)
-              const activePaneCwd =
-                activePane?.type === "terminal" ? activePane.cwd : null;
-
-              // Look for editor panes in the same tab with matching CWD
-              let matchingEditorPaneId: string | null = null;
-
-              if (activePaneCwd) {
-                for (const [paneId, pane] of Object.entries(activeTab.panes)) {
-                  if (pane.type === "editor" && pane.cwd === activePaneCwd) {
-                    matchingEditorPaneId = paneId;
-                    break;
-                  }
-                }
-              }
-
-              if (matchingEditorPaneId) {
-                // Strategy 2a: Open in matching editor pane
-                updatePaneProperty(activeTab.id, matchingEditorPaneId, {
-                  file: filePath,
-                });
-              } else {
-                // Strategy 2b: No matching editor, open in sidebar
-                sidebarStateAtom.set({
-                  isOpen: true,
-                  view: "editor",
-                  navigation: {
-                    editorFile: filePath,
-                    editorTreeMode: "all",
-                  },
-                });
-              }
-            }
-          }}
-        />
-      )}
+      <QuickOpen cwd={activeCwd} />
 
       {hyperTerminals
         .filter((terminal) => terminal.state === "visible")
@@ -606,101 +317,11 @@ export function App() {
           />
         ))}
 
-      <InputDialog
-        isOpen={saveDialog.isOpen}
-        initialValue=""
-        onClose={closeSaveWorkspaceDialog}
-        onSave={saveWorkspace}
-        title={saveDialog.title}
-        placeholder="e.g., Frontend Dev, API Testing..."
-      />
+      <WorkspaceDialogs />
 
-      <InputDialog
-        isOpen={showRenameWorkspaceDialog}
-        initialValue={workspaceName ?? ""}
-        onClose={() => setShowRenameWorkspaceDialog(false)}
-        onSave={renameWorkspace}
-        title="Rename workspace"
-        placeholder="Enter new worspace name..."
-      />
+      <AgentDialogs />
 
-      <DuplicateTabDialog
-        isOpen={duplicateTabWithCwdDialogState !== null}
-        initialCwd={duplicateTabWithCwdDialogState?.initialCwd ?? ""}
-        initialTitle={duplicateTabWithCwdDialogState?.initialTitle ?? ""}
-        onClose={() => setDuplicateTabWithCwdDialogState(null)}
-        onSave={handleDuplicateTabWithCwd}
-      />
-
-      <WorkspacePicker
-        isOpen={showWorkspacePicker}
-        onClose={() => setShowWorkspacePicker(false)}
-      />
-
-      <AgentCleanupDialog
-        isOpen={cleanupDialogSessions !== null}
-        sessions={cleanupDialogSessions ?? []}
-        onClose={() => setCleanupDialogSessions(null)}
-        onRemove={handleAgentSessionCleanup}
-        onOpen={handleAgentSessionOpen}
-      />
-
-      {settingsTab && commandSystem ? (
-        <SettingsDialog
-          onClose={() => setSettingsTab(null)}
-          commandRegistry={commandSystem.commandRegistry}
-          keybindingRegistry={commandSystem.keybindingRegistry}
-          initialTab={settingsTab}
-        />
-      ) : settingsTab ? (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-gray-900 border border-gray-700 rounded-lg p-8">
-            <h2 className="text-white text-xl mb-4">System not initialized</h2>
-            <p className="text-gray-400 mb-4">
-              The system is still initializing. Please try again.
-            </p>
-            <button
-              onClick={() => setSettingsTab(null)}
-              className="bg-blue-500 text-white px-4 py-2 rounded"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <AgentLauncherDialog
-        isOpen={showAgentLauncher}
-        agents={agents}
-        launchGroups={launchGroups}
-        onClose={() => setShowAgentLauncher(false)}
-        onLaunch={async (payload) => {
-          const cwd = getActiveTabCwd(activeTabAtom.get());
-          if (!cwd) {
-            enqueueNotification({
-              kind: "error",
-              message:
-                "Launch failed: No working directory found in active pane",
-            });
-            return;
-          }
-
-          try {
-            await launchAgents(payload, {
-              cwd,
-              agents,
-              onClose: () => setShowAgentLauncher(false),
-            });
-          } catch (error) {
-            const errorMessage =
-              error instanceof Error ? error.message : String(error);
-            enqueueNotification({
-              kind: "error",
-              message: `Launch failed: ${errorMessage}`,
-            });
-          }
-        }}
-      />
+      <SettingsDialog />
     </div>
   );
 }
