@@ -161,16 +161,6 @@ describe("DiskGitProvider", () => {
     mockGit.status.mockResolvedValue(createMockStatusResult({}));
     mockGit.branch.mockResolvedValue(createMockBranchSummary("main"));
     mockGit.revparse.mockResolvedValue("abc123def456");
-    mockGit.log.mockResolvedValue({
-      latest: {
-        hash: "abc123def456789",
-        author_name: "Test User",
-        author_email: "test@example.com",
-        date: "2025-01-01T00:00:00Z",
-        message: "Test commit",
-        refs: "",
-      },
-    });
   });
 
   afterEach(() => {
@@ -416,42 +406,12 @@ describe("DiskGitProvider", () => {
   // ===========================================================================
 
   describe("commit()", () => {
-    it("should create a commit with message", async () => {
+    it("commits what's staged", async () => {
       const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const commit = await provider.commit("Test commit message");
+      await provider.commit("Test commit message");
 
-      expect(mockGit.commit).toHaveBeenCalledWith("Test commit message", {});
-      expect(commit.message).toBe("Test commit");
-      expect(commit.author).toBe("Test User");
-    });
-
-    it("should support amend option", async () => {
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      await provider.commit("Amended message", { amend: true });
-
-      expect(mockGit.commit).toHaveBeenCalledWith("Amended message", {
-        "--amend": null,
-      });
-    });
-
-    it("should support signoff option", async () => {
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      await provider.commit("Signed message", { signoff: true });
-
-      expect(mockGit.commit).toHaveBeenCalledWith("Signed message", {
-        "--signoff": null,
-      });
-    });
-
-    it("should commit specific files when provided", async () => {
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      await provider.commit("Partial commit", { files: ["file1.ts"] });
-
-      expect(mockGit.commit).toHaveBeenCalledWith(
-        "Partial commit",
-        ["file1.ts"],
-        {},
-      );
+      expect(mockGit.commit).toHaveBeenCalledWith("Test commit message");
+      expect(mockGit.log).not.toHaveBeenCalled();
     });
   });
 

@@ -116,19 +116,6 @@ export class GitProviderService {
   }
 
   /**
-   * Get an existing provider without incrementing reference count.
-   *
-   * Use this for operations that rely on an active subscription holding
-   * the provider reference. Returns null if no provider exists.
-   *
-   * @param gitRoot - The git repository root path
-   * @returns The provider if it exists, null otherwise
-   */
-  getExistingProvider(gitRoot: string): DiskGitProvider | null {
-    return this.pool.get(gitRoot) ?? null;
-  }
-
-  /**
    * Get an existing provider by cwd without incrementing reference count.
    *
    * Finds the git root for the cwd and returns the provider if one exists.

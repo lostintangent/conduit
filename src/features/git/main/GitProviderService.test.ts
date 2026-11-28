@@ -212,35 +212,7 @@ describe("GitProviderService", () => {
       await vi.advanceTimersByTimeAsync(5000);
 
       expect(provider.dispose).toHaveBeenCalled();
-      expect(service.getExistingProvider(gitRoot)).toBeNull();
-    });
-  });
-
-  // ===========================================================================
-  // getExistingProvider
-  // ===========================================================================
-
-  describe("getExistingProvider()", () => {
-    it("should return null for unknown git roots", () => {
-      const service = GitProviderService.getInstance();
-
-      expect(service.getExistingProvider("/unknown/repo")).toBeNull();
-    });
-
-    it("should return the provider without taking a reference", async () => {
-      setupGitRootMock(["/test/repo"]);
-      const service = GitProviderService.getInstance();
-      const gitRoot = path.resolve("/test/repo");
-
-      const { provider: originalProvider } =
-        await service.getProvider("/test/repo");
-
-      expect(service.getExistingProvider(gitRoot)).toBe(originalProvider);
-
-      // One release is enough to dispose it, so no second reference was taken
-      service.releaseProvider(gitRoot);
-      await vi.advanceTimersByTimeAsync(5000);
-      expect(originalProvider.dispose).toHaveBeenCalled();
+      expect(await service.getExistingProviderByCwd(gitRoot)).toBeNull();
     });
   });
 
@@ -328,7 +300,9 @@ describe("GitProviderService", () => {
 
       expect(result2.provider).toBe(result1.provider);
       expect(createdInstances.length).toBe(1);
-      expect(service.getExistingProvider("/TEST/REPO")).toBe(result1.provider);
+      expect(
+        (await service.getExistingProviderByCwd("/TEST/REPO"))?.provider,
+      ).toBe(result1.provider);
 
       service.releaseProvider("/Test/Repo");
       service.releaseProvider("/test/repo");

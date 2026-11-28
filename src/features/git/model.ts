@@ -102,44 +102,11 @@ export interface GitStatus {
 export const UNSTAGED_KEY_SUFFIX = "\0unstaged";
 
 // ============================================================================
-// Git Commit Types
-// ============================================================================
-
-/**
- * Information about a git commit.
- */
-export interface GitCommit {
-  /** Full 40-character SHA hash */
-  hash: string;
-
-  /** Short hash (first 7 characters) for display */
-  shortHash: string;
-
-  /** Author name */
-  author: string;
-
-  /** Author email */
-  email: string;
-
-  /** Commit date */
-  date: Date;
-
-  /** Commit message (first line only for summary) */
-  message: string;
-
-  /** Parent commit hashes (usually 1, 2+ for merges) */
-  parents: string[];
-}
-
-// ============================================================================
 // Commit History Types
 // ============================================================================
 
 /**
- * Extended commit information for history display.
- *
- * This extends GitCommit with additional fields needed for
- * commit graph visualization and history browsing.
+ * A commit as history and the commit graph show it.
  */
 export interface HistoryCommit {
   /** Full 40-character SHA hash */
@@ -231,20 +198,6 @@ export interface CommitHistoryResult {
 
   /** Total count of commits (if available) */
   totalCount?: number;
-}
-
-/**
- * Options for creating a commit.
- */
-export interface GitCommitOptions {
-  /** Specific files to commit (default: all staged) */
-  files?: string[];
-
-  /** Amend the previous commit instead of creating new */
-  amend?: boolean;
-
-  /** Add Signed-off-by trailer */
-  signoff?: boolean;
 }
 
 /**

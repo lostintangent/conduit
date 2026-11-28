@@ -35,8 +35,6 @@ import type {
   GitBranch,
   GitBranchChangedEvent,
   GitCheckoutOptions,
-  GitCommit,
-  GitCommitOptions,
   GitFileStatus,
   GitFileStatusCode,
   GitHeadChangedEvent,
@@ -961,7 +959,7 @@ export class DiskGitProvider {
 
         files.push({
           path: filePath,
-          status: this.statusCodeToFileStatus(statusCode),
+          status: toFileStatus(statusCode),
           originalPath,
           additions: stats.additions,
           deletions: stats.deletions,
@@ -1240,28 +1238,6 @@ export class DiskGitProvider {
   }
 
   /**
-   * Convert git status code to GitFileStatusCode.
-   */
-  private statusCodeToFileStatus(code: string): GitFileStatusCode {
-    switch (code) {
-      case "A":
-        return "added";
-      case "D":
-        return "deleted";
-      case "M":
-        return "modified";
-      case "R":
-        return "renamed";
-      case "C":
-        return "copied";
-      case "U":
-        return "unmerged";
-      default:
-        return "modified";
-    }
-  }
-
-  /**
    * Revert changes to files (discard working tree modifications).
    *
    * This discards ONLY working tree changes, preserving any staged changes.
@@ -1347,52 +1323,10 @@ export class DiskGitProvider {
   }
 
   /**
-   * Create a commit.
+   * Commits what's staged.
    */
-  async commit(
-    message: string,
-    options?: GitCommitOptions,
-  ): Promise<GitCommit> {
-    return this.withOperationTracking(async () => {
-      // Build commit options object (simple-git Options type uses null for flags)
-      const commitOpts: Record<string, null> = {};
-
-      if (options?.amend) {
-        commitOpts["--amend"] = null;
-      }
-
-      if (options?.signoff) {
-        commitOpts["--signoff"] = null;
-      }
-
-      // Commit specific files or all staged
-      if (options?.files && options.files.length > 0) {
-        const relativePaths = options.files.map((f) => this.toRelativePath(f));
-        await this.git.commit(message, relativePaths, commitOpts);
-      } else {
-        await this.git.commit(message, commitOpts);
-      }
-
-      // Get the created commit
-      const log = await this.git.log({ maxCount: 1 });
-      const latestCommit = log.latest;
-
-      if (!latestCommit) {
-        throw new Error("Failed to get commit after creation");
-      }
-
-      const commit: GitCommit = {
-        hash: latestCommit.hash,
-        shortHash: latestCommit.hash.substring(0, 7),
-        author: latestCommit.author_name,
-        email: latestCommit.author_email,
-        date: new Date(latestCommit.date),
-        message: latestCommit.message,
-        parents: latestCommit.refs ? latestCommit.refs.split(", ") : [],
-      };
-
-      return commit;
-    });
+  async commit(message: string): Promise<void> {
+    await this.withOperationTracking(() => this.git.commit(message));
   }
 
   /**
@@ -1676,7 +1610,7 @@ export class DiskGitProvider {
     if (hasIndexChange) {
       entries.push({
         path: filePath,
-        status: this.codeToStatus(index),
+        status: toFileStatus(index),
         staged: true,
         hasIndexChanges: true,
       });
@@ -1686,7 +1620,7 @@ export class DiskGitProvider {
     if (hasWorkingDirChange) {
       entries.push({
         path: filePath,
-        status: this.codeToStatus(working_dir),
+        status: toFileStatus(working_dir),
         staged: false,
         // hasIndexChanges indicates the diff should be Index → Working Dir
         // instead of HEAD → Working Dir
@@ -1695,26 +1629,6 @@ export class DiskGitProvider {
     }
 
     return entries;
-  }
-
-  /**
-   * Convert a single git status code to our status type.
-   */
-  private codeToStatus(code: string): GitFileStatusCode {
-    switch (code) {
-      case "M":
-        return "modified";
-      case "A":
-        return "added";
-      case "D":
-        return "deleted";
-      case "R":
-        return "renamed";
-      case "C":
-        return "copied";
-      default:
-        return "modified";
-    }
   }
 
   // -------------------------------------------------------------------------
@@ -1938,5 +1852,23 @@ export class DiskGitProvider {
       // Fall back to the file path itself
     }
     return gitFile;
+  }
+}
+
+/** A git status letter as a file status. */
+function toFileStatus(code: string): GitFileStatusCode {
+  switch (code) {
+    case "A":
+      return "added";
+    case "D":
+      return "deleted";
+    case "R":
+      return "renamed";
+    case "C":
+      return "copied";
+    case "U":
+      return "unmerged";
+    default:
+      return "modified";
   }
 }

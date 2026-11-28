@@ -10,11 +10,7 @@
  * pane has closed.
  */
 
-import type {
-  GetCommitHistoryOptions,
-  GitCommitOptions,
-  GitFileStatus,
-} from "../model";
+import type { GetCommitHistoryOptions, GitFileStatus } from "../model";
 import type { DiskGitProvider } from "./DiskGitProvider";
 import { emit } from "./events";
 import { GitProviderService } from "./GitProviderService";
@@ -158,8 +154,8 @@ const service = {
     return borrowed(cwd, (provider) => provider.revert(files));
   },
 
-  async commit(cwd: string, message: string, options?: GitCommitOptions) {
-    return borrowed(cwd, (provider) => provider.commit(message, options));
+  async commit(cwd: string, message: string) {
+    return borrowed(cwd, (provider) => provider.commit(message));
   },
 
   async pull(cwd: string, rebase?: boolean) {
