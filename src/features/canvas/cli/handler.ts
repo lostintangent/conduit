@@ -31,18 +31,9 @@ function resolveCanvasPane(
   paneId?: string,
 ): { paneId: string; canvas: HTMLCanvasElement } {
   const findCanvasPane = () => {
-    // First, check if sidebar is open with canvas view
     const sidebar = sidebarStateAtom.get();
     if (sidebar.isOpen && sidebar.view === "canvas") {
-      // Try global canvas first (if sidebar is locked, this is the active one)
-      const globalId = sidebarPaneIds.canvas.global();
-      const globalCanvas = document.getElementById(`canvas-${globalId}`);
-      if (globalCanvas) {
-        return globalId;
-      }
-
-      // Fall back to per-CWD canvas (unlocked mode)
-      return sidebarPaneIds.canvas.forCwd(context.activeCwd);
+      return sidebarPaneIds.canvas();
     }
 
     // Fall back to checking for a canvas pane in the tab

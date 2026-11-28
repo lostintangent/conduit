@@ -342,32 +342,3 @@ export function setViewport(paneId: string, viewport: ViewportState): void {
     viewport,
   }));
 }
-
-/**
- * Migrate canvas state from one pane ID to another.
- * Used when locking/unlocking the sidebar to transfer content between
- * CWD-specific and global pane IDs.
- *
- * @param fromPaneId - Source pane ID to copy state from
- * @param toPaneId - Destination pane ID to copy state to
- * @param deleteSource - If true, delete the source state after copying
- */
-export function migrateCanvasState(
-  fromPaneId: string,
-  toPaneId: string,
-  deleteSource = false,
-): void {
-  const sourceState = canvasStateAtomFamily(fromPaneId).get();
-  // Only migrate if source has content (not default state)
-  if (
-    sourceState.elements.length > 0 ||
-    sourceState.history.undoStack.length > 0
-  ) {
-    setCanvasState(toPaneId, { ...sourceState });
-    if (deleteSource) {
-      // Don't use deleteCanvasState here as we don't want to clear image cache
-      // (the images are still in use by the destination)
-      canvasStateAtoms.delete(fromPaneId);
-    }
-  }
-}

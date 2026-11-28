@@ -113,7 +113,7 @@ export function Sidebar({ cwd }: SidebarProps) {
               ) : view === "browser" ? (
                 <BrowserView />
               ) : (
-                <CanvasView cwd={cwd} isLocked={true} />
+                <CanvasView />
               )}
             </ErrorBoundary>
           </div>

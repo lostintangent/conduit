@@ -108,7 +108,7 @@ export function clearCwdEditorFile(cwd: string): void {
  *
  * These IDs are used to:
  * 1. Identify DOM elements (webviews, canvases) for CLI operations
- * 2. Cache state per working directory (when unlocked)
+ * 2. Keep the sidebar editor's state per working directory
  * 3. Enable deep linking to specific sidebar content
  */
 export const sidebarPaneIds = {
@@ -118,11 +118,6 @@ export const sidebarPaneIds = {
   /** ID for the sidebar editor pane (per-CWD) */
   editor: (cwd: string) => `sidebar-editor-${cwd}`,
 
-  /** ID for the sidebar canvas pane */
-  canvas: {
-    /** Per-CWD canvas ID (unlocked mode) */
-    forCwd: (cwd: string) => `sidebar-canvas-${cwd}`,
-    /** Global canvas ID (locked mode) */
-    global: () => "sidebar-canvas",
-  },
+  /** ID for the sidebar canvas pane (always global) */
+  canvas: () => "sidebar-canvas",
 } as const;
