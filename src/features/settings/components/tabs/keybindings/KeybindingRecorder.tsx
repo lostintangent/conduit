@@ -5,14 +5,18 @@
  * Similar to VS Code's keybinding editor.
  */
 
-import { clearPressedKeys } from "@/commands/keybindings/parser";
+import {
+  clearPressedKeys,
+  isModifierKey,
+  parseChord,
+} from "@/commands/keybindings/parser";
+import { formatKeybindingForDisplay } from "@/commands/keybindings/utils";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 interface KeybindingRecorderProps {
   onKeybindingRecorded: (keybinding: string) => void;
   onCancel: () => void;
-  currentKeybinding?: string;
 }
 
 export function KeybindingRecorder({
@@ -20,7 +24,6 @@ export function KeybindingRecorder({
   onCancel,
 }: KeybindingRecorderProps) {
   const [recordedKeys, setRecordedKeys] = useState<string[]>([]);
-  const [currentChord, setCurrentChord] = useState<string[]>([]);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
@@ -35,46 +38,31 @@ export function KeybindingRecorder({
         return;
       }
 
-      // Build key combination
-      const parts: string[] = [];
+      // A modifier waits for the key it's held with
+      if (isModifierKey(event.key)) return;
 
-      // Add modifiers in correct order
+      const parts: string[] = [];
       if (event.ctrlKey) parts.push("Ctrl");
       if (event.altKey) parts.push("Alt");
       if (event.shiftKey) parts.push("Shift");
       if (event.metaKey) parts.push("Cmd");
+      parts.push(keyName(event.code, event.key));
+      const chord = parts.join("+");
 
-      // Add the actual key (not a modifier)
-      // Use event.code instead of event.key to get the physical key, not the character
-      const key = normalizeKey(event.code, event.key);
-      if (!isModifierKey(event.key)) {
-        parts.push(key);
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
       }
 
-      // Only record if we have at least one key
-      if (parts.length > 0 && !isModifierKey(parts[parts.length - 1])) {
-        const chord = parts.join("+");
-        setCurrentChord(parts);
+      setRecordedKeys((prev) => {
+        const newRecordedKeys = [...prev, chord];
 
-        // Clear previous timeout
-        if (timeoutRef.current) {
-          clearTimeout(timeoutRef.current);
-        }
+        // Wait 500ms to see if user wants to add another chord
+        timeoutRef.current = setTimeout(() => {
+          onKeybindingRecorded(newRecordedKeys.join(" "));
+        }, 500);
 
-        // Update recorded keys for display immediately
-        setRecordedKeys((prev) => {
-          const newRecordedKeys = [...prev, chord];
-
-          // Wait 500ms to see if user wants to add another chord
-          timeoutRef.current = setTimeout(() => {
-            // Complete the recording
-            const finalKeybinding = newRecordedKeys.join(" ");
-            onKeybindingRecorded(finalKeybinding);
-          }, 500);
-
-          return newRecordedKeys;
-        });
-      }
+        return newRecordedKeys;
+      });
     };
 
     window.addEventListener("keydown", handleKeyDown, true);
@@ -86,22 +74,15 @@ export function KeybindingRecorder({
     };
   }, [onKeybindingRecorded, onCancel]);
 
-  const displayKeys =
-    recordedKeys.length > 0
-      ? recordedKeys
-      : currentChord.length > 0
-        ? [currentChord.join("+")]
-        : [];
-
   return (
     <div className="flex items-center gap-2 px-4 py-3 bg-gray-800 border border-blue-500/50 rounded-lg shadow-2xl text-sm whitespace-nowrap">
       <div className="flex items-center gap-1">
-        {displayKeys.length > 0 ? (
-          displayKeys.map((chord, i) => (
+        {recordedKeys.length > 0 ? (
+          recordedKeys.map((chord, i) => (
             <span key={`${chord}-${i}`} className="flex items-center gap-1">
               {i > 0 && <span className="text-gray-400 mx-1">then</span>}
               <kbd className="px-2 py-1 bg-gray-700 rounded font-sans text-xs text-gray-200 tracking-wider">
-                {formatKeybindingDisplay(chord)}
+                {formatKeybindingForDisplay([parseChord(chord)])}
               </kbd>
             </span>
           ))
@@ -123,8 +104,11 @@ export function KeybindingRecorder({
   );
 }
 
-function normalizeKey(code: string, fallbackKey: string): string {
-  // Map event.code values to key names
+/**
+ * The name of the physical key, from its code, so Option+A records A rather
+ * than the å it types
+ */
+function keyName(code: string, key: string): string {
   const codeMap: Record<string, string> = {
     Space: "Space",
     ArrowLeft: "Left",
@@ -132,106 +116,14 @@ function normalizeKey(code: string, fallbackKey: string): string {
     ArrowUp: "Up",
     ArrowDown: "Down",
     Enter: "Enter",
-    Escape: "Escape",
     Backspace: "Backspace",
     Delete: "Delete",
     Tab: "Tab",
   };
-
-  // Check for special keys in the code
-  if (codeMap[code]) {
-    return codeMap[code];
-  }
-
-  // Handle letter keys (e.g., "KeyA" -> "A")
-  if (code.startsWith("Key")) {
-    return code.substring(3).toUpperCase();
-  }
-
-  // Handle digit keys (e.g., "Digit1" -> "1")
-  if (code.startsWith("Digit")) {
-    return code.substring(5);
-  }
-
-  // Handle function keys (e.g., "F1" -> "F1")
-  if (code.match(/^F\d+$/)) {
-    return code;
-  }
-
-  // Handle numpad keys (e.g., "Numpad1" -> "Num1")
-  if (code.startsWith("Numpad")) {
-    return "Num" + code.substring(6);
-  }
-
-  // Fallback to event.key for other cases
-  const keyMap: Record<string, string> = {
-    " ": "Space",
-    Meta: "Cmd",
-    Control: "Ctrl",
-    Alt: "Alt",
-    ArrowLeft: "Left",
-    ArrowRight: "Right",
-    ArrowUp: "Up",
-    ArrowDown: "Down",
-  };
-
-  if (keyMap[fallbackKey]) {
-    return keyMap[fallbackKey];
-  }
-
-  // Single character fallback
-  if (fallbackKey.length === 1) {
-    return fallbackKey.toUpperCase();
-  }
-
-  return fallbackKey;
-}
-
-function isModifierKey(key: string): boolean {
-  const lower = key.toLowerCase();
-  return ["control", "shift", "alt", "meta", "cmd", "ctrl"].includes(lower);
-}
-
-function formatKeybindingDisplay(chord: string): string {
-  return chord
-    .split("+")
-    .map((part) => {
-      switch (part.toLowerCase()) {
-        case "ctrl":
-          return "⌃";
-        case "alt":
-          return "⌥";
-        case "shift":
-          return "⇧";
-        case "cmd":
-          return "⌘";
-        case "left":
-        case "arrowleft":
-          return "←";
-        case "right":
-        case "arrowright":
-          return "→";
-        case "up":
-        case "arrowup":
-          return "↑";
-        case "down":
-        case "arrowdown":
-          return "↓";
-        case "enter":
-          return "↩";
-        case "escape":
-          return "⎋";
-        case "backspace":
-          return "⌫";
-        case "delete":
-          return "⌦";
-        case "tab":
-          return "⇥";
-        case "space":
-          return "Space";
-        default:
-          return part.length === 1 ? part.toUpperCase() : part;
-      }
-    })
-    .join("");
+  if (codeMap[code]) return codeMap[code];
+  if (code.startsWith("Key")) return code.substring(3);
+  if (code.startsWith("Digit")) return code.substring(5);
+  if (/^F\d+$/.test(code)) return code;
+  if (code.startsWith("Numpad")) return "Num" + code.substring(6);
+  return key.length === 1 ? key.toUpperCase() : key;
 }

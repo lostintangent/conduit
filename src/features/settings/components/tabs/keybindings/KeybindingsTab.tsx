@@ -4,6 +4,7 @@
  * Visual interface for discovering and editing keyboard shortcuts.
  */
 
+import { useSettings } from "@features/settings/client/queries";
 import { openQuickEditor } from "@features/workbench/client/actions/tab";
 import { keybindingsAtom } from "@features/workbench/client/atoms";
 import { useSelector } from "@tanstack/react-store";
@@ -35,7 +36,6 @@ import { KeybindingRecorder } from "./KeybindingRecorder";
 interface KeybindingsTabProps {
   commandRegistry: CommandRegistry;
   keybindingRegistry: KeybindingRegistry;
-  homeDirectory: string;
 }
 
 interface KeybindingRow {
@@ -49,8 +49,8 @@ interface KeybindingRow {
 export function KeybindingsTab({
   commandRegistry,
   keybindingRegistry,
-  homeDirectory,
 }: KeybindingsTabProps) {
+  const homeDirectory = useSettings((s) => s.homeDirectory);
   const [searchQuery, setSearchQuery] = useState("");
   const [editingCommandId, setEditingCommandId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<"all" | "user" | "conflicts">(
@@ -363,11 +363,6 @@ export function KeybindingsTab({
                           handleSaveKeybinding(row.command.id, kb)
                         }
                         onCancel={() => setEditingCommandId(null)}
-                        currentKeybinding={
-                          row.keybinding
-                            ? formatKeybindingForDisplay(row.keybinding.chords)
-                            : undefined
-                        }
                       />
                     </div>
                   </td>

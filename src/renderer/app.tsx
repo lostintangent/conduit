@@ -650,7 +650,6 @@ export function App() {
           onClose={() => setSettingsTab(null)}
           commandRegistry={commandSystem.commandRegistry}
           keybindingRegistry={commandSystem.keybindingRegistry}
-          homeDirectory={homeDirectory}
           initialTab={settingsTab}
         />
       ) : settingsTab ? (

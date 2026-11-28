@@ -24,7 +24,6 @@ interface SettingsDialogProps {
   onClose: () => void;
   commandRegistry: CommandRegistry;
   keybindingRegistry: KeybindingRegistry;
-  homeDirectory: string;
   initialTab?: "general" | "keybindings" | "paneActions" | "agents";
 }
 
@@ -32,7 +31,6 @@ export function SettingsDialog({
   onClose,
   commandRegistry,
   keybindingRegistry,
-  homeDirectory,
   initialTab = "general",
 }: SettingsDialogProps) {
   const [activeTab, setActiveTab] = useState<string>(initialTab);
@@ -82,7 +80,6 @@ export function SettingsDialog({
             <KeybindingsTab
               commandRegistry={commandRegistry}
               keybindingRegistry={keybindingRegistry}
-              homeDirectory={homeDirectory}
             />
           </TabsContent>
 
