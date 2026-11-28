@@ -33,7 +33,7 @@ export function spawnTerminalProcess(
 
   // Default to the user's home directory if no CWD is provided
   if (!cwd) {
-    cwd = process.env.HOME ?? process.env.USERPROFILE ?? process.cwd();
+    cwd = process.env.HOME ?? process.cwd();
   }
 
   // Determine the shell integration script to source
@@ -57,10 +57,6 @@ export function spawnTerminalProcess(
     // Use fish's --init-command to source our integration script
     const scriptPath = path.join(shellIntegrationDir, "conduit.fish");
     args = ["--init-command", `source "${scriptPath}"`];
-  } else if (shellName === "pwsh" || shellName === "powershell") {
-    // Note: Test if this actually works
-    const scriptPath = path.join(shellIntegrationDir, "conduit.ps1");
-    args = ["-NoExit", "-Command", `. "${scriptPath}"`];
   }
 
   const pty = spawn(shell, args, {

@@ -95,9 +95,7 @@ export async function createTerminal(options?: TerminalCreateOptions) {
  * and its pane says why.
  */
 async function startingFolder(cwd: string | undefined) {
-  const home = path.resolve(
-    process.env.HOME ?? process.env.USERPROFILE ?? process.cwd(),
-  );
+  const home = path.resolve(process.env.HOME ?? process.cwd());
   if (!cwd) return { cwd: home };
 
   const problem = await folderProblem(cwd);
