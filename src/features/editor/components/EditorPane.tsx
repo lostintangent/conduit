@@ -19,13 +19,8 @@
 
 import { gitMutations, gitQueries } from "@features/git/client/queries";
 import { registerEditorHandlers } from "@features/editor/client/editorCommandHandlers";
-import { SandboxIndicator } from "@features/terminal/components/shell/sandbox/SandboxIndicator";
 import { useFileSystemSubscription } from "@features/files/components/useFileSystemSubscription";
 import { useGitSubscription } from "@features/git/components/useGitSubscription";
-import {
-  mergeAgentSession,
-  terminateAgentSession,
-} from "@features/agents/client/sessionActions";
 import { useSettings } from "@features/settings/client/queries";
 import type { EditorPane as EditorPaneType } from "@features/workbench/model";
 import type { ChangesViewMode } from "@shared/types/panes";
@@ -147,19 +142,6 @@ export interface EditorPaneProps {
   hideFileTree?: boolean;
 
   /**
-   * Hide the pane's agent session pill, because the tab shows one for all of
-   * its panes.
-   * @default false
-   */
-  hideIndividualSandboxIndicator?: boolean;
-
-  /**
-   * The tab the pane is in, which its agent session pill's actions apply to.
-   * Unset for panes outside a tab.
-   */
-  tabId?: string;
-
-  /**
    * Callback fired when the close button is clicked.
    * If provided, shows a close button in the editor toolbar.
    * The meaning of "close" depends on the context:
@@ -195,8 +177,6 @@ export function EditorPane({
   onSave,
   onHover,
   hideFileTree = false,
-  hideIndividualSandboxIndicator = false,
-  tabId,
   onClose,
 }: EditorPaneProps) {
   const {
@@ -204,7 +184,6 @@ export function EditorPane({
     file: initialFilePath,
     treeMode,
     changesViewMode: paneChangesViewMode,
-    agentSessionId,
     preview: initialPreview,
   } = pane;
 
@@ -214,20 +193,6 @@ export function EditorPane({
   const trackUnseenChanges = useSettings(
     (s) => s.trackUnseenChangesInReviewMode,
   );
-
-  const handleCompleteAgentSession = async () => {
-    if (!agentSessionId || !tabId) {
-      return;
-    }
-    await mergeAgentSession(tabId, agentSessionId);
-  };
-
-  const handleDeleteAgentSession = async () => {
-    if (!agentSessionId || !tabId) {
-      return;
-    }
-    await terminateAgentSession(tabId, agentSessionId);
-  };
 
   // Preference for showing diff vs regular editor for git-modified files
   // This is session-local state (like changesViewMode), not persisted
@@ -1433,15 +1398,6 @@ export function EditorPane({
           onSelectBranch={handleBranchSelect}
           onOpenChange={setIsBranchSelectorOpen}
         />
-
-        {/* Agent Session Indicator */}
-        {!hideIndividualSandboxIndicator && (
-          <SandboxIndicator
-            agentSessionId={agentSessionId ?? null}
-            onCompleteAgentSession={handleCompleteAgentSession}
-            onDeleteAgentSession={handleDeleteAgentSession}
-          />
-        )}
       </div>
     </FileDiffStatsProvider>
   );

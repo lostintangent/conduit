@@ -3,38 +3,23 @@ import { applicationModeAtom } from "@features/workbench/client/atoms";
 import { getHashedColor } from "@/utils/color";
 import { useSelector } from "@tanstack/react-store";
 import { GitMerge, Trash2 } from "lucide-react";
+import {
+  mergeAgentSession,
+  terminateAgentSession,
+} from "../client/sessionActions";
 
-type SandboxIndicatorProps = {
-  agentSessionId?: string | null;
-  onCompleteAgentSession?: () => void;
-  onDeleteAgentSession?: () => void;
-  overlayStyle?: React.CSSProperties;
+type AgentSessionIndicatorProps = {
+  tabId: string;
+  agentSessionId: string;
 };
 
-export function SandboxIndicator({
+/** The pill in a pane's corner that merges or deletes its agent's worktree. */
+export function AgentSessionIndicator({
+  tabId,
   agentSessionId,
-  onCompleteAgentSession,
-  onDeleteAgentSession,
-  overlayStyle: providedOverlayStyle,
-}: SandboxIndicatorProps) {
+}: AgentSessionIndicatorProps) {
   const applicationMode = useSelector(applicationModeAtom);
-  const isSandboxVisibleMode =
-    applicationMode === "normal" || applicationMode === "design";
-
-  const showAgentControls = isSandboxVisibleMode && !!agentSessionId;
-  const overlayKey = showAgentControls ? agentSessionId : null;
-
-  const overlayColor = overlayKey ? getHashedColor(overlayKey) : undefined;
-
-  const overlayStyle =
-    providedOverlayStyle ??
-    (overlayColor
-      ? {
-          backgroundColor: overlayColor,
-        }
-      : undefined);
-
-  if (!showAgentControls) {
+  if (applicationMode !== "normal" && applicationMode !== "design") {
     return null;
   }
 
@@ -42,13 +27,13 @@ export function SandboxIndicator({
     <div className="pointer-events-none absolute bottom-3 right-3 w-fit h-fit flex flex-col items-end gap-2 text-white z-10">
       <div
         className="pointer-events-auto flex items-center gap-2 rounded-full px-3 py-2 shadow-lg backdrop-blur opacity-80"
-        style={overlayStyle}
+        style={{ backgroundColor: getHashedColor(agentSessionId) }}
       >
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               type="button"
-              onClick={onCompleteAgentSession}
+              onClick={() => mergeAgentSession(tabId, agentSessionId)}
               className="rounded-full bg-white/10 p-1.5 text-white/80 transition hover:bg-white/20 hover:text-white"
             >
               <GitMerge size={16} />
@@ -60,7 +45,7 @@ export function SandboxIndicator({
           <TooltipTrigger asChild>
             <button
               type="button"
-              onClick={onDeleteAgentSession}
+              onClick={() => terminateAgentSession(tabId, agentSessionId)}
               className="rounded-full bg-white/10 p-1.5 text-white/80 transition hover:bg-white/20 hover:text-white"
             >
               <Trash2 size={16} />

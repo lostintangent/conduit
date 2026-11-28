@@ -70,6 +70,7 @@ import {
 import { sidebarStateAtom } from "@features/workbench/client/sidebarStore";
 import { sidebarBrowserUrlAtom } from "@features/browser/client/sidebar";
 import type {
+  LayoutNode,
   Pane,
   SplitDirection,
   Tab,
@@ -499,6 +500,122 @@ describe("TabLayout tab switching", () => {
 
     // Keys typed before tab 2's pane takes focus would go to tab 1's shell
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("TabLayout agent session pills", () => {
+  const agentSession = {
+    agentSessionId: "agent-1",
+    agentBranchName: "agent/agent-1",
+    agentBaseBranch: "main",
+    agentRepoRoot: "/project",
+    agentWorktreePath: "/worktrees/agent-1",
+  };
+  const editor: Pane = {
+    id: "editor",
+    type: "editor",
+    cwd: "/worktrees/agent-1",
+    ...agentSession,
+  };
+  const terminal = (
+    id: string,
+    fields: Partial<TerminalPane> = agentSession,
+  ): TerminalPane => ({
+    id,
+    type: "terminal",
+    sessionId: `session-${id}`,
+    cwd: fields.agentWorktreePath ?? "/project",
+    ...fields,
+  });
+  const row = (...paneIds: string[]): LayoutNode => ({
+    id: "row",
+    type: "split",
+    direction: "row",
+    children: paneIds.map((paneId) => ({
+      id: `node-${paneId}`,
+      type: "pane",
+      paneId,
+    })),
+  });
+
+  const setTab = (panes: Pane[], layout: LayoutNode) =>
+    tabsAtom.set([
+      {
+        id: "tab-1",
+        name: "Tab",
+        panes: Object.fromEntries(panes.map((pane) => [pane.id, pane])),
+        layout,
+        activePaneId: panes[0]!.id,
+      },
+    ]);
+
+  const renderTab = (panes: Pane[], layout: LayoutNode) => {
+    setTab(panes, layout);
+    activeTabIdAtom.set("tab-1");
+    renderTabLayout();
+  };
+
+  // Each pill has one Merge button
+  const merges = (root: ParentNode = document) =>
+    root.querySelectorAll(".lucide-git-merge");
+  const paneMerges = (paneId: string) =>
+    merges(document.querySelector(`[data-node-id="node-${paneId}"]`)!);
+
+  afterEach(() => {
+    tabsAtom.set([]);
+    activeTabIdAtom.set(null);
+  });
+
+  it("shows one pill for a worktree copy laid out editor then terminal", () => {
+    renderTab([editor, terminal("term")], row("editor", "term"));
+
+    expect(merges()).toHaveLength(1);
+    expect(paneMerges("editor")).toHaveLength(0);
+    expect(paneMerges("term")).toHaveLength(0);
+  });
+
+  it("shows one pill once a split puts a pane to the editor's right", () => {
+    renderTab(
+      [terminal("term"), editor, terminal("split")],
+      row("term", "editor", "split"),
+    );
+
+    expect(merges()).toHaveLength(1);
+    expect(paneMerges("editor")).toHaveLength(0);
+  });
+
+  it.each([
+    ["an editor", editor],
+    ["a terminal", terminal("agent")],
+  ])(
+    "shows %s's own pill once the tab's panes stop sharing its session",
+    (_kind, agentPane) => {
+      const layout = row(agentPane.id, "term");
+      renderTab([agentPane, terminal("term")], layout);
+
+      act(() =>
+        setTab([agentPane, terminal("term", { cwd: "/project" })], layout),
+      );
+
+      expect(merges()).toHaveLength(1);
+      expect(paneMerges(agentPane.id)).toHaveLength(1);
+    },
+  );
+
+  it("merges from a pane's pill and closes the session's panes in its tab", async () => {
+    const finalize = vi.fn().mockResolvedValue({ status: "merged" });
+    Object.assign(window.conduit, { agents: { finalizeSession: finalize } });
+    renderTab(
+      [editor, terminal("term", { cwd: "/project" })],
+      row("editor", "term"),
+    );
+
+    fireEvent.click(paneMerges("editor")[0]!.closest("button")!);
+
+    await waitFor(() =>
+      expect(Object.keys(tabsAtom.get()[0]!.panes)).toEqual(["term"]),
+    );
+    expect(finalize).toHaveBeenCalledWith("agent-1");
   });
 });
 

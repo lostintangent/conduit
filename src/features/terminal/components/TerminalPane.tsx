@@ -20,7 +20,6 @@ import { Keyboard } from "lucide-react";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AgentPanel } from "./shell/AgentPanel";
 import { RepoScriptsMenu } from "./shell/RepoScriptsMenu";
-import { ComputeTargetIndicator } from "./shell/sandbox/ComputeTargetIndicator";
 import { SearchWidget, type SearchWidgetHandle } from "./shell/SearchWidget";
 import { TerminalGitStats } from "./shell/TerminalGitStats";
 import { createFitController } from "../client/fitController";
@@ -147,7 +146,6 @@ type TerminalPaneProps = {
   // Without a handler, links open in the default browser.
   onLinkClick?: LinkHandler;
   showDimensions?: boolean;
-  hideIndividualSandboxIndicator?: boolean;
   isTabSynchronized?: boolean;
   fontSize?: number;
 };
@@ -161,7 +159,6 @@ export const TerminalPane = ({
   onActivate,
   onLinkClick,
   showDimensions = true,
-  hideIndividualSandboxIndicator = false,
   isTabSynchronized = false,
   fontSize,
 }: TerminalPaneProps) => {
@@ -556,15 +553,6 @@ export const TerminalPane = ({
             {dimensions.width} × {dimensions.height}
           </div>
         </div>
-      )}
-
-      {/* Agent session indicator */}
-      {tabId && (
-        <ComputeTargetIndicator
-          tabId={tabId}
-          agentSessionId={pane.agentSessionId}
-          hideIndividualSandboxIndicator={hideIndividualSandboxIndicator}
-        />
       )}
 
       {/* Repository scripts menu */}

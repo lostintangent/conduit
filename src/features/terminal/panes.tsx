@@ -21,7 +21,6 @@ export default function TerminalLayoutPane({
   tab,
   isActive,
   isInPreview,
-  hideIndividualSandboxIndicator,
   onActivate,
   onContextMenu,
 }: LayoutPaneProps<TerminalPaneType>) {
@@ -46,7 +45,6 @@ export default function TerminalLayoutPane({
         followLink(url, newPane, tab, pane, terminalLinkTarget)
       }
       showDimensions={applicationMode === "normal" && !isInPreview}
-      hideIndividualSandboxIndicator={hideIndividualSandboxIndicator}
       isTabSynchronized={tab.synchronized}
     />
   );

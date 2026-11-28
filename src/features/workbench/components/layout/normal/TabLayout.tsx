@@ -10,16 +10,12 @@ import { useTabContentPortal } from "@features/workbench/components/layout/norma
 import { usePaneDragDrop } from "@features/workbench/components/layout/normal/usePaneDragDrop";
 import { ErrorBoundary } from "@/ui/error-boundary";
 import type { ContextMenuAction } from "@/commands/menus/types";
-import { SandboxIndicator } from "@features/terminal/components/shell/sandbox/SandboxIndicator";
+import { AgentSessionIndicator } from "@features/agents/components/AgentSessionIndicator";
 import { getLayoutPane } from "@features/workbench/components/layout/paneKinds";
 import type {
   LayoutResizeAxis,
   LayoutResizeStartConfig,
 } from "@features/workbench/components/layout/useLayoutResizing";
-import {
-  mergeAgentSession,
-  terminateAgentSession,
-} from "@features/agents/client/sessionActions";
 import { enterFocusMode } from "@features/workbench/client/actions/focusMode";
 import {
   activatePane,
@@ -514,7 +510,6 @@ export function TabLayout({
                 isActive={isActivePane}
                 isInPreview={isInPreview}
                 isResizing={resizingNode !== null}
-                hideIndividualSandboxIndicator={hasUnifiedSandbox}
                 onActivate={onPaneActivate}
                 onContextMenu={onPaneContextMenu}
                 onHover={onPaneHover}
@@ -529,6 +524,16 @@ export function TabLayout({
         {isInDesignMode && (
           <div className="pointer-events-auto absolute inset-0 z-[30] bg-accent/20 backdrop-blur-[0.5px]" />
         )}
+
+        {/* A tab whose panes all share an agent session shows one pill for them */}
+        {!hasUnifiedSandbox &&
+          "agentSessionId" in pane &&
+          pane.agentSessionId && (
+            <AgentSessionIndicator
+              tabId={tab.id}
+              agentSessionId={pane.agentSessionId}
+            />
+          )}
 
         {/* Dim inactive panes overlay (only in normal mode) */}
         {dimInactivePanes && applicationMode === "normal" && (
@@ -805,14 +810,9 @@ export function TabLayout({
           />
         )}
         {unifiedSessionId && (
-          <SandboxIndicator
+          <AgentSessionIndicator
+            tabId={tab.id}
             agentSessionId={unifiedSessionId}
-            onCompleteAgentSession={() =>
-              mergeAgentSession(tab.id, unifiedSessionId)
-            }
-            onDeleteAgentSession={() =>
-              terminateAgentSession(tab.id, unifiedSessionId)
-            }
           />
         )}
       </TabPanel>

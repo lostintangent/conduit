@@ -57,9 +57,6 @@ const createFitController = vi.hoisted(() =>
 vi.mock("../client/fitController", () => ({ createFitController }));
 vi.mock("./shell/RepoScriptsMenu", () => ({ RepoScriptsMenu: () => null }));
 vi.mock("./shell/TerminalGitStats", () => ({ TerminalGitStats: () => null }));
-vi.mock("./shell/sandbox/ComputeTargetIndicator", () => ({
-  ComputeTargetIndicator: () => null,
-}));
 
 import { TerminalPane } from "@features/terminal/components/TerminalPane";
 import { TooltipProvider } from "@/ui/tooltip";

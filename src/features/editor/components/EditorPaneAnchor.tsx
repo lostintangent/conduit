@@ -94,19 +94,6 @@ export interface EditorPaneAnchorProps {
   hideFileTree?: boolean;
 
   /**
-   * Hide the pane's agent session pill, because the tab shows one for all of
-   * its panes.
-   * @default false
-   */
-  hideIndividualSandboxIndicator?: boolean;
-
-  /**
-   * The tab the pane is in, which its agent session pill's actions apply to.
-   * Unset for panes outside a tab.
-   */
-  tabId?: string;
-
-  /**
    * Callback fired when the close button is clicked.
    * If provided, shows a close button in the editor toolbar.
    */
@@ -149,8 +136,6 @@ export function EditorPaneAnchor({
   onSave,
   onHover,
   hideFileTree,
-  hideIndividualSandboxIndicator,
-  tabId,
   onClose,
   isInPreview = false,
   isActive = false,
@@ -231,8 +216,6 @@ export function EditorPaneAnchor({
     onHover: (isHovering) => callbacksRef.current.onHover?.(isHovering),
     onClose: onClose && (() => callbacksRef.current.onClose?.()),
     hideFileTree,
-    hideIndividualSandboxIndicator,
-    tabId,
   });
 
   // Update pane in stable callbacks when it changes
@@ -242,19 +225,11 @@ export function EditorPaneAnchor({
     registry.updateConfig(paneId, { pane });
   }, [pane, paneId, registry]);
 
-  // Update what the pane hides, and its tab, in stable callbacks when they
-  // change
+  // Update whether the pane hides its file tree when that changes
   useEffect(() => {
     stableCallbacks.current.hideFileTree = hideFileTree;
-    stableCallbacks.current.hideIndividualSandboxIndicator =
-      hideIndividualSandboxIndicator;
-    stableCallbacks.current.tabId = tabId;
-    registry.updateConfig(paneId, {
-      hideFileTree,
-      hideIndividualSandboxIndicator,
-      tabId,
-    });
-  }, [hideFileTree, hideIndividualSandboxIndicator, tabId, paneId, registry]);
+    registry.updateConfig(paneId, { hideFileTree });
+  }, [hideFileTree, paneId, registry]);
 
   // The toolbar shows a Close only while there's an onClose, which a quick
   // pane's editor gains once it opens in a tab

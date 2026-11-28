@@ -11,7 +11,6 @@ export default function EditorLayoutPane({
   tab,
   isActive,
   isInPreview,
-  hideIndividualSandboxIndicator,
   onActivate,
   onContextMenu,
   onHover,
@@ -38,8 +37,6 @@ export default function EditorLayoutPane({
         onHover={onHover}
         isInPreview={isInPreview}
         isActive={isActive}
-        hideIndividualSandboxIndicator={hideIndividualSandboxIndicator}
-        tabId={tab.id}
         hideFileTree={pane.closeOnSave}
         onSave={pane.closeOnSave ? () => closePane(tab.id, pane.id) : undefined}
         // A quick pane has its own Close, which closes all of it

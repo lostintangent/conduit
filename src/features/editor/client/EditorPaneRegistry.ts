@@ -64,19 +64,6 @@ export interface EditorPaneConfig {
   hideFileTree?: boolean;
 
   /**
-   * Hide the pane's agent session pill, because the tab shows one for all of
-   * its panes.
-   * @default false
-   */
-  hideIndividualSandboxIndicator?: boolean;
-
-  /**
-   * The tab the pane is in, which its agent session pill's actions apply to.
-   * Unset for panes outside a tab.
-   */
-  tabId?: string;
-
-  /**
    * Callback when close button is clicked.
    * If provided, shows a close button in the editor toolbar.
    */

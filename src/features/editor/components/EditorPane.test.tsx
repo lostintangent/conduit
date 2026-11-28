@@ -971,56 +971,47 @@ describe("EditorPane", () => {
 });
 
 describe("EditorPane in a tab", () => {
-  const agentSession = {
-    agentSessionId: "agent-1",
-    agentBranchName: "agent/agent-1",
-    agentBaseBranch: "main",
-    agentRepoRoot: "/project",
-    agentWorktreePath: "/worktrees/agent-1",
-  };
-  const editor: EditorPaneConfig = {
-    id: "editor",
-    type: "editor",
-    cwd: "/worktrees/agent-1",
-    ...agentSession,
-  };
-  const terminal = (
-    id: string,
-    fields: Partial<TerminalPane> = agentSession,
-  ): TerminalPane => ({
-    id,
-    type: "terminal",
-    sessionId: `session-${id}`,
-    cwd: fields.agentWorktreePath ?? "/project",
-    ...fields,
-  });
-  const row = (...paneIds: string[]): LayoutNode => ({
-    id: "row",
-    type: "split",
-    direction: "row",
-    children: paneIds.map((paneId) => ({
-      id: `node-${paneId}`,
-      type: "pane",
-      paneId,
-    })),
+  beforeEach(() => {
+    EditorPaneRegistry.resetInstance();
   });
 
-  const setTab = (panes: Pane[], layout: LayoutNode) =>
+  afterEach(() => {
+    tabsAtom.set([]);
+    activeTabIdAtom.set(null);
+  });
+
+  it("activates the editor's pane when the editor is clicked", () => {
+    const terminal: TerminalPane = {
+      id: "term",
+      type: "terminal",
+      sessionId: "session-term",
+      cwd: "/project",
+    };
+    const editor: EditorPaneConfig = {
+      id: "editor",
+      type: "editor",
+      cwd: "/project",
+    };
     tabsAtom.set([
       {
         id: "tab-1",
         name: "Tab",
-        panes: Object.fromEntries(panes.map((pane) => [pane.id, pane])),
-        layout,
-        activePaneId: panes[0]!.id,
+        panes: { term: terminal, editor },
+        layout: {
+          id: "row",
+          type: "split",
+          direction: "row",
+          children: [
+            { id: "node-term", type: "pane", paneId: "term" },
+            { id: "node-editor", type: "pane", paneId: "editor" },
+          ],
+        },
+        activePaneId: "term",
       },
     ]);
-
-  // Renders the tab the way the app does, with its editors in the global
-  // container
-  const renderTab = (panes: Pane[], layout: LayoutNode) => {
-    setTab(panes, layout);
     activeTabIdAtom.set("tab-1");
+    // Renders the tab the way the app does, with its editors in the global
+    // container
     render(
       <TooltipProvider>
         <TabContentPortalProvider>
@@ -1033,76 +1024,9 @@ describe("EditorPane in a tab", () => {
         </TabContentPortalProvider>
       </TooltipProvider>,
     );
-  };
-
-  // Each agent pill has one Merge button
-  const pills = () => document.querySelectorAll(".lucide-git-merge").length;
-  const editorPills = () =>
-    screen.getByTestId("editor-pane").querySelectorAll(".lucide-git-merge")
-      .length;
-
-  beforeEach(() => {
-    EditorPaneRegistry.resetInstance();
-  });
-
-  afterEach(() => {
-    tabsAtom.set([]);
-    activeTabIdAtom.set(null);
-  });
-
-  it("shows one pill for a worktree copy laid out editor then terminal", () => {
-    renderTab([editor, terminal("term")], row("editor", "term"));
-
-    expect(pills()).toBe(1);
-    expect(editorPills()).toBe(0);
-  });
-
-  it("shows one pill once a split puts a pane to the editor's right", () => {
-    renderTab(
-      [terminal("term"), editor, terminal("split")],
-      row("term", "editor", "split"),
-    );
-
-    expect(pills()).toBe(1);
-    expect(editorPills()).toBe(0);
-  });
-
-  it("shows the editor's own pill once the tab's panes stop sharing its session", () => {
-    const layout = row("editor", "term");
-    renderTab([editor, terminal("term")], layout);
-
-    act(() => setTab([editor, terminal("term", { cwd: "/project" })], layout));
-
-    expect(pills()).toBe(1);
-    expect(editorPills()).toBe(1);
-  });
-
-  it("activates the editor's pane when the editor is clicked", () => {
-    renderTab([terminal("term"), editor], row("term", "editor"));
 
     fireEvent.mouseDown(screen.getByTestId("editor-pane"));
 
     expect(tabsAtom.get()[0]!.activePaneId).toBe("editor");
-  });
-
-  it("merges from the editor's pill and closes the session's panes in its tab", async () => {
-    const finalize = vi.fn().mockResolvedValue({ status: "merged" });
-    Object.assign(window.conduit, { agents: { finalizeSession: finalize } });
-    renderTab(
-      [editor, terminal("term", { cwd: "/project" })],
-      row("editor", "term"),
-    );
-
-    fireEvent.click(
-      screen
-        .getByTestId("editor-pane")
-        .querySelector(".lucide-git-merge")!
-        .closest("button")!,
-    );
-
-    await waitFor(() =>
-      expect(Object.keys(tabsAtom.get()[0]!.panes)).toEqual(["term"]),
-    );
-    expect(finalize).toHaveBeenCalledWith("agent-1");
   });
 });

@@ -9,7 +9,6 @@ export type LayoutPaneProps<P extends Pane = Pane> = {
   isActive: boolean;
   isInPreview: boolean;
   isResizing: boolean;
-  hideIndividualSandboxIndicator: boolean;
   onActivate: (event?: MouseEvent) => void;
   /** Shows the pane's menu, below any items of the pane's own */
   onContextMenu: (event: MouseEvent, actions?: ContextMenuAction[]) => void;

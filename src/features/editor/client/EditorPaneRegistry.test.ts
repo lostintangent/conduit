@@ -373,14 +373,14 @@ describe("EditorPaneRegistry", () => {
 
   describe("Update Config", () => {
     it("should update pane config with updateConfig()", () => {
-      registry.getOrCreate("pane-1", { ...config(), tabId: "tab-1" });
+      registry.getOrCreate("pane-1", { ...config(), hideFileTree: true });
 
       registry.updateConfig("pane-1", config("pane-1", "/test/file.ts"));
 
       const entry = registry.get("pane-1")!;
       expect(entry.config.pane.file).toBe("/test/file.ts");
       // It merges what it's given into the config it has
-      expect(entry.config.tabId).toBe("tab-1");
+      expect(entry.config.hideFileTree).toBe(true);
     });
 
     it("should fire paneUpdated event when updateConfig() is called", () => {
