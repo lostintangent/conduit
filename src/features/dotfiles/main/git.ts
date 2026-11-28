@@ -62,34 +62,43 @@ export async function cloneRepo(
 }
 
 /**
- * Fetches and pulls the latest changes from the remote.
- * After pulling, synchronizes symlinks (cleans up broken + creates new).
+ * Commits any local edits, rebases them onto the remote's, and pushes them,
+ * then links whatever the pull brought in. Committing first sends out an edit
+ * whose debounced push quit cut short, and rebasing keeps it when the remote
+ * moved too. A rebase that conflicts is aborted, so the files keep the local
+ * edits rather than conflict markers.
  */
-export async function fetchAndPull(
+export async function syncRepo(
   git: SimpleGit,
   status: DotfilesStatus,
   updateStatus: (status: DotfilesStatus) => void,
-  repoPath?: string,
-  homeDirectory?: string,
+  repoPath: string,
+  homeDirectory: string,
 ): Promise<void> {
-  if (status === "cloning" || status === "pushing") {
+  if (status === "cloning" || status === "fetching" || status === "pushing") {
     return;
   }
 
   updateStatus("fetching");
 
   try {
-    await git.fetch();
-    await git.pull();
-
-    // Synchronize symlinks: cleanup broken ones + create new ones
-    if (repoPath && homeDirectory) {
-      await synchronizeSymlinks(repoPath, homeDirectory);
+    if (!(await git.status()).isClean()) {
+      await git.add(".");
+      await git.commit("Auto-update from Conduit");
     }
+    await git.pull(["--rebase"]);
+    if ((await git.status()).ahead > 0) {
+      updateStatus("pushing");
+      await git.push();
+    }
+
+    // Synchronize symlinks: cleanup broken + create new ones
+    await synchronizeSymlinks(repoPath, homeDirectory);
 
     updateStatus("idle");
   } catch (error) {
-    console.error("Failed to fetch/pull:", error);
+    await git.rebase(["--abort"]).catch(() => {});
+    console.error("Failed to sync:", error);
     updateStatus("failed");
   }
 }

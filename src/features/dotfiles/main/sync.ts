@@ -6,7 +6,7 @@
 import type { SimpleGit } from "simple-git";
 import type { DotfilesStatus } from "../model";
 import { ParcelFileWatcher } from "@features/files/main/ParcelFileWatcher";
-import { commitAndPush, fetchAndPull } from "./git";
+import { commitAndPush, syncRepo } from "./git";
 import { syncSymlink } from "./symlinks";
 
 let watcher: ParcelFileWatcher | null = null;
@@ -73,6 +73,11 @@ export async function startSync(
 export async function stopSync(): Promise<void> {
   stopPolling();
 
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+
   if (watcher) {
     await watcher.dispose();
     watcher = null;
@@ -98,7 +103,7 @@ function startPolling(
   }
 
   pollingInterval = setInterval(() => {
-    fetchAndPull(git, status(), updateStatus, repoPath, homeDirectory);
+    syncRepo(git, status(), updateStatus, repoPath, homeDirectory);
   }, POLLING_INTERVAL_MS);
 }
 

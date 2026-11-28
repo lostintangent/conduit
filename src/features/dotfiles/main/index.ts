@@ -24,7 +24,7 @@ import {
   discoverDotfilesRepo,
   normalizeDotfilesRepo,
 } from "./gh";
-import { cloneRepo, fetchAndPull, getRemoteUrl, repoExists } from "./git";
+import { cloneRepo, getRemoteUrl, repoExists, syncRepo } from "./git";
 import { removeSymlinks } from "./symlinks";
 import { startSync, stopSync } from "./sync";
 
@@ -32,6 +32,8 @@ const emit = emitter("dotfiles");
 
 let repoUrl: string | null | undefined;
 let status: DotfilesStatus = "disabled";
+let isStopped = false;
+let settingRepo = Promise.resolve();
 
 // Created on first use rather than at import, which runs before main.ts
 // hydrates the login shell's environment.
@@ -83,7 +85,7 @@ export async function fetch(): Promise<void> {
   if (!repoUrl) {
     throw new Error("No dotfiles repository configured");
   }
-  await fetchAndPull(
+  await syncRepo(
     currentGit(),
     status,
     updateStatus,
@@ -137,11 +139,29 @@ export async function initializeRepo(
 }
 
 /**
+ * Stops the sync for good, at quit. Quit can land while the startup's sync is
+ * still cloning or pulling, so this waits for that, and keeps any later start
+ * from watching.
+ */
+export async function stop(starting: Promise<unknown>): Promise<void> {
+  isStopped = true;
+  await starting;
+  await stopSync();
+}
+
+/**
  * Sets the dotfiles repository URL.
  * Handles cloning, syncing, and setting up watchers.
- * Supports both full URLs and owner/repo syntax.
+ * Supports both full URLs and owner/repo syntax. Calls run one at a time,
+ * since the startup's can still be pulling when the user picks another repo.
  */
-export async function setDotfilesRepo(url: string | undefined): Promise<void> {
+export function setDotfilesRepo(url: string | undefined): Promise<void> {
+  const run = settingRepo.then(() => applyDotfilesRepo(url));
+  settingRepo = run.catch(() => {});
+  return run;
+}
+
+async function applyDotfilesRepo(url: string | undefined): Promise<void> {
   const normalizedUrl = url ? normalizeDotfilesRepo(url) : undefined;
 
   // No change needed - compare normalized values to avoid unnecessary reclones
@@ -182,8 +202,9 @@ export async function setDotfilesRepo(url: string | undefined): Promise<void> {
   } else {
     // Repo exists with matching remote - sync latest changes
     git = createGit(repoPath);
-    await fetchAndPull(git, status, updateStatus, repoPath, home);
+    await syncRepo(git, status, updateStatus, repoPath, home);
   }
 
+  if (isStopped) return;
   await startSync(repoPath, home, git, () => status, updateStatus);
 }
