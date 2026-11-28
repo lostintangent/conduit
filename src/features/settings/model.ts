@@ -1,3 +1,5 @@
+import { type Action, DEFAULT_PANE_ACTIONS } from "@features/workbench/model";
+
 export type ThemeMode = "light" | "dark" | "system";
 
 export type TabPosition = "top" | "bottom";
@@ -74,6 +76,9 @@ export type UserSettings = {
   agents: AgentConfig[];
   launchGroups: LaunchGroup[];
   terminalPromptBufferLines: number;
+
+  /** The buttons a pane's fan offers for opening a pane beside it */
+  paneActions: Action[];
 };
 
 /**
@@ -104,6 +109,8 @@ export const defaultSettings: Omit<UserSettings, "homeDirectory"> = {
   agents: [],
   launchGroups: [],
   terminalPromptBufferLines: 100,
+
+  paneActions: DEFAULT_PANE_ACTIONS,
 };
 
 declare module "@shared/rpc" {

@@ -2,6 +2,7 @@ import { app } from "electron";
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { defaultSettings, type UserSettings } from "../model";
 
 /**
@@ -163,8 +164,10 @@ function serialize(settings: Record<string, unknown>): string {
     Object.entries(settings).filter(
       ([key, value]) =>
         key !== "homeDirectory" &&
-        !(Array.isArray(value) && value.length === 0) &&
-        value !== defaultSettings[key as keyof typeof defaultSettings],
+        !isDeepStrictEqual(
+          value,
+          defaultSettings[key as keyof typeof defaultSettings],
+        ),
     ),
   );
   return JSON.stringify(saved, null, 2);

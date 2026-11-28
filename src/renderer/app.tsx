@@ -2,7 +2,6 @@ import { launchAgents } from "@features/agents/client/worktreeLauncher";
 import { useCliClient } from "@/cli/useCliClient";
 import { useCommandSystem } from "@/commands/hooks/useCommandSystem";
 import { useKeybindingDispatch } from "@/commands/hooks/useKeybindingDispatch";
-import { usePaneActionsSystem } from "@features/workbench/components/paneActions/usePaneActionsSystem";
 import { TabContentPortalProvider } from "@features/workbench/components/layout/normal/TabContentPortalContext";
 import { TabLayout } from "@features/workbench/components/layout/normal/TabLayout";
 import { TabsOverview } from "@features/workbench/components/layout/overview/TabsOverview";
@@ -200,11 +199,6 @@ export function App() {
       setTitleModalState({ tabId, initialValue: value }),
     setIsQuickOpenOpen,
     setQuickOpenInitialValue,
-  });
-
-  // Initialize pane actions system
-  usePaneActionsSystem({
-    homeDirectory,
   });
 
   useKeybindingDispatch(

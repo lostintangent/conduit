@@ -91,7 +91,7 @@ export function SettingsDialog({
             value="paneActions"
             className="flex flex-col min-h-0 flex-1"
           >
-            <PaneActionsTab homeDirectory={homeDirectory} />
+            <PaneActionsTab />
           </TabsContent>
 
           {/* Agents Tab */}

@@ -1,6 +1,4 @@
 import type { ResolvedKeybinding } from "@/commands/keybindings/types";
-import { getDefaultActions } from "@features/workbench/client/paneActions/defaults";
-import type { Action } from "@features/workbench/client/paneActions/types";
 import type {
   HyperTerminal,
   Notification,
@@ -65,12 +63,6 @@ export function setApplicationMode(mode: ApplicationMode) {
 export const keybindingsAtom = createAtom<Map<string, ResolvedKeybinding[]>>(
   new Map(),
 );
-
-/**
- * Pane actions atom - stores all pane actions (default or user-defined)
- * Updated when actions are loaded from file or changed programmatically
- */
-export const paneActionsAtom = createAtom<Action[]>(getDefaultActions());
 
 export const hyperTerminalsAtom = createFrozenAtom<HyperTerminal[]>([]);
 

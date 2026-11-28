@@ -1,12 +1,11 @@
 import { PaneActionIcon } from "@features/workbench/components/paneActions/PaneActionIcon";
 import {
+  type Action,
   isBrowserConfig,
   isEditorConfig,
   isTerminalConfig,
-} from "@features/workbench/client/paneActions/types";
-import { useEnabledPaneActions } from "@features/workbench/components/paneActions/usePaneActions";
-import type { Action } from "@features/workbench/client/paneActions/types";
-import { MAX_ACTIONS } from "@features/workbench/client/paneActions/types";
+  MAX_ACTIONS,
+} from "@features/workbench/model";
 import { runPreCommand } from "@features/workbench/client/preCommands/registeredPreCommands";
 import { enqueueNotification } from "@features/workbench/client/actions/notifications";
 import {
@@ -16,7 +15,7 @@ import {
   splitPane,
 } from "@features/workbench/client/actions/pane";
 import { tabsAtom } from "@features/workbench/client/atoms";
-import { getSettings } from "@features/settings/client/queries";
+import { getSettings, useSettings } from "@features/settings/client/queries";
 import type { SplitDirection } from "@features/workbench/model";
 import { Settings } from "lucide-react";
 
@@ -45,8 +44,11 @@ export function PaneControlFanButtons({
   onVisibilityChange,
   onOpenPaneActions,
 }: PaneControlFanButtonsProps) {
-  // Get pane actions
-  const paneActions = useEnabledPaneActions();
+  const paneActions = useSettings((settings) =>
+    settings.paneActions
+      .filter((action) => action.enabled)
+      .slice(0, MAX_ACTIONS),
+  );
 
   // Create an array with pane actions and placeholders (max 5 total)
   const actions: Array<Action | null> = [

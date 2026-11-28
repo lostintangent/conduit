@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_PANE_ACTIONS } from "@features/workbench/model";
 import type { UserSettings } from "../model";
 import { openSettings } from "./settings";
 
@@ -41,6 +42,19 @@ describe("settings", () => {
 
     expect(await onDisk()).toEqual({ showTerminalRuler: true });
     expect(openSettings(() => home).get().showTerminalRuler).toBe(true);
+  });
+
+  // A renderer's change arrives as a copy, so it can't match by reference
+  it("leaves a setting out once it's changed back to its default", async () => {
+    const [agent] = DEFAULT_PANE_ACTIONS;
+    await settings.update(() => ({ paneActions: [agent] }));
+    expect(await onDisk()).toEqual({ paneActions: [agent] });
+
+    await settings.update(() => ({
+      paneActions: structuredClone(DEFAULT_PANE_ACTIONS),
+    }));
+
+    expect(await onDisk()).toEqual({});
   });
 
   it("runs writes one at a time, so none is lost", async () => {
@@ -129,6 +143,13 @@ describe("settings", () => {
       terminalFontSize: 15,
       theme: "light",
     });
+  });
+
+  it("uses the default pane actions when they aren't a list", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await writeFile(file, JSON.stringify({ paneActions: { oops: 1 } }));
+
+    expect(settings.get().paneActions).toEqual(DEFAULT_PANE_ACTIONS);
   });
 
   it("tells the watcher when the file changes on disk", async () => {

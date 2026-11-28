@@ -3,6 +3,7 @@ import type {
   CanvasPane as SharedCanvasPane,
   EditorPane as SharedEditorPane,
   PageIcon,
+  PaneType,
   TerminalPane as SharedTerminalPane,
   TabMetadata,
 } from "@shared/types/panes";
@@ -164,3 +165,84 @@ declare module "@shared/rpc" {
     };
   }
 }
+
+/* Pane actions, the buttons a pane's fan offers for opening a pane beside it */
+
+/** The fan lays out this many buttons */
+export const MAX_ACTIONS = 5;
+
+export interface TerminalConfig {
+  command: string;
+  cwd?: string;
+  /** Runs before the terminal is created, to validate or set it up */
+  preCommandId?: string;
+}
+
+export interface EditorConfig {
+  cwd?: string;
+}
+
+export interface BrowserConfig {
+  url: string;
+}
+
+/** A canvas action's config is empty, like an editor's without a cwd */
+export type PaneConfig = TerminalConfig | EditorConfig | BrowserConfig;
+
+export interface Action {
+  name: string;
+  /** A lucide-react icon's id */
+  icon: string;
+  /** Whether the fan shows it */
+  enabled: boolean;
+  paneType: PaneType;
+  config: PaneConfig;
+}
+
+export function isTerminalConfig(config: PaneConfig): config is TerminalConfig {
+  return "command" in config;
+}
+
+export function isEditorConfig(config: PaneConfig): config is EditorConfig {
+  return !("command" in config) && !("url" in config);
+}
+
+export function isBrowserConfig(config: PaneConfig): config is BrowserConfig {
+  return "url" in config;
+}
+
+export const DEFAULT_PANE_ACTIONS: Action[] = [
+  {
+    name: "Agent",
+    icon: "bot",
+    enabled: true,
+    paneType: "terminal",
+    config: {
+      command: "copilot",
+      preCommandId: "create-agent-session",
+    },
+  },
+  {
+    name: "Editor",
+    icon: "code",
+    enabled: true,
+    paneType: "editor",
+    config: {},
+  },
+  {
+    name: "Browser",
+    icon: "globe",
+    enabled: true,
+    paneType: "browser",
+    config: {
+      url: "https://github.com",
+    },
+  },
+  {
+    name: "Canvas",
+    icon: "palette",
+    enabled: true,
+    paneType: "canvas",
+    config: {},
+  },
+];

@@ -1,7 +1,8 @@
 /**
  * Pane Actions Tab Component
  *
- * Visual interface for discovering and editing pane actions.
+ * Visual interface for discovering and editing pane actions, which save
+ * into settings.json.
  */
 
 import {
@@ -9,26 +10,22 @@ import {
   PaneActionIcon,
 } from "@features/workbench/components/paneActions/PaneActionIcon";
 import {
-  hasUserPaneActionsFile,
-  resetPaneActionsToDefaults,
-  savePaneActions,
-} from "@features/workbench/client/paneActions/userPaneActions";
-import {
+  type Action,
+  type BrowserConfig,
+  DEFAULT_PANE_ACTIONS,
+  type EditorConfig,
   isBrowserConfig,
   isEditorConfig,
   isTerminalConfig,
-} from "@features/workbench/client/paneActions/types";
-import { usePaneActions } from "@features/workbench/components/paneActions/usePaneActions";
-import type {
-  Action,
-  BrowserConfig,
-  EditorConfig,
-  PaneType,
-  TerminalConfig,
-} from "@features/workbench/client/paneActions/types";
-import { MAX_ACTIONS } from "@features/workbench/client/paneActions/types";
+  MAX_ACTIONS,
+  type PaneConfig,
+  type TerminalConfig,
+} from "@features/workbench/model";
+import type { PaneType } from "@shared/types/panes";
 import { preCommands } from "@features/workbench/client/preCommands/registeredPreCommands";
 import { openQuickEditor } from "@features/workbench/client/actions/tab";
+import { settingsMutations, useSettings } from "../../../client/queries";
+import { useMutation } from "@tanstack/react-query";
 import {
   Check,
   ChevronDown,
@@ -40,21 +37,23 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import React, { useEffect, useState } from "react";
-
-interface PaneActionsTabProps {
-  homeDirectory: string;
-  onClose?: () => void;
-}
+import React, { useState } from "react";
 
 // Available icon IDs for dropdown
 const AVAILABLE_ICONS = getAvailableIconIds();
 
-export function PaneActionsTab({
-  homeDirectory,
-  onClose,
-}: PaneActionsTabProps) {
-  const actions = usePaneActions();
+/** An action that changes pane type starts over with that type's config */
+const emptyConfig = (paneType: PaneType): PaneConfig =>
+  paneType === "terminal"
+    ? { command: "" }
+    : paneType === "browser"
+      ? { url: "" }
+      : {};
+
+export function PaneActionsTab() {
+  const actions = useSettings((settings) => settings.paneActions);
+  const homeDirectory = useSettings((settings) => settings.homeDirectory);
+  const { mutate: updateSettings } = useMutation(settingsMutations.update());
   const [expandedActions, setExpandedActions] = useState<Set<string>>(
     new Set(),
   );
@@ -64,31 +63,24 @@ export function PaneActionsTab({
   );
   const [editedAction, setEditedAction] = useState<Action | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  const [reorderedActions, setReorderedActions] = useState<Action[]>(actions);
-  const [hasUserConfig, setHasUserConfig] = useState<boolean>(false);
+  // The order while a row is dragged, until the drop has saved
+  const [dragOrder, setDragOrder] = useState<Action[] | null>(null);
+  const shownActions = dragOrder ?? actions;
   const [iconDropdownOpen, setIconDropdownOpen] = useState<boolean>(false);
-
-  // Sync reorderedActions when actions change (from external file updates)
-  useEffect(() => {
-    setReorderedActions(actions);
-  }, [actions]);
-
-  // Check if user config file exists
-  useEffect(() => {
-    async function checkUserConfig() {
-      const exists = await hasUserPaneActionsFile(homeDirectory);
-      setHasUserConfig(exists);
-    }
-
-    checkUserConfig();
-  }, [homeDirectory]); // Only check on mount and when homeDirectory changes
+  const hasUserConfig =
+    JSON.stringify(actions) !== JSON.stringify(DEFAULT_PANE_ACTIONS);
+  const isBlank = (text?: string) => !text?.trim();
+  const canSave =
+    editedAction !== null &&
+    !isBlank(editedAction.name) &&
+    !(isBrowserConfig(editedAction.config) && isBlank(editedAction.config.url));
 
   const hasUnsavedChanges = () => {
     if (editedAction === null || editingActionIndex === null) {
       return false;
     }
 
-    const originalAction = reorderedActions[editingActionIndex];
+    const originalAction = shownActions[editingActionIndex];
     return JSON.stringify(editedAction) !== JSON.stringify(originalAction);
   };
 
@@ -98,7 +90,7 @@ export function PaneActionsTab({
 
     // If collapsing and this action is being edited with unsaved changes, confirm
     if (isCurrentlyExpanded && editingActionIndex !== null) {
-      const editingAction = reorderedActions[editingActionIndex];
+      const editingAction = shownActions[editingActionIndex];
       if (editingAction.name === actionName && hasUnsavedChanges()) {
         const shouldDiscard = confirm(
           "You have unsaved changes. Are you sure you want to discard them?",
@@ -139,12 +131,12 @@ export function PaneActionsTab({
 
     // Collapse the previous action's expanded section if switching from one edit to another
     if (editingActionIndex !== null) {
-      const previousAction = reorderedActions[editingActionIndex];
+      const previousAction = shownActions[editingActionIndex];
       newExpanded.delete(previousAction.name);
     }
 
     // Enter edit mode for this action
-    const action = reorderedActions[index];
+    const action = shownActions[index];
     setEditedAction(JSON.parse(JSON.stringify(action))); // Deep copy
     setEditingActionIndex(index);
 
@@ -156,7 +148,7 @@ export function PaneActionsTab({
   const handleCancelEdit = () => {
     // Collapse the expanded section
     if (editingActionIndex !== null) {
-      const action = reorderedActions[editingActionIndex];
+      const action = shownActions[editingActionIndex];
       const newExpanded = new Set(expandedActions);
       newExpanded.delete(action.name);
       setExpandedActions(newExpanded);
@@ -167,37 +159,31 @@ export function PaneActionsTab({
     setIconDropdownOpen(false);
   };
 
-  const handleSaveAction = async () => {
+  // A failed save says so, and leaves the action open with its changes
+  const handleSaveAction = () => {
     if (editedAction === null || editingActionIndex === null) return;
 
-    try {
-      // Create updated actions array
-      const updatedActions = [...reorderedActions];
-      updatedActions[editingActionIndex] = editedAction;
-
-      // Save to file and update atom
-      await savePaneActions(updatedActions, homeDirectory);
-
-      // Update hasUserConfig state
-      setHasUserConfig(true);
-
-      // Collapse the expanded section
-      const newExpanded = new Set(expandedActions);
-      newExpanded.delete(editedAction.name);
-      setExpandedActions(newExpanded);
-
-      // Exit edit mode
-      setEditingActionIndex(null);
-      setEditedAction(null);
-      setIconDropdownOpen(false);
-    } catch (error) {
-      console.error("Failed to save pane actions:", error);
-      alert("Failed to save changes: " + (error as Error).message);
-    }
+    const updatedActions = [...actions];
+    updatedActions[editingActionIndex] = editedAction;
+    updateSettings(
+      { paneActions: updatedActions },
+      {
+        onSuccess: () => {
+          setExpandedActions((expanded) => {
+            const newExpanded = new Set(expanded);
+            newExpanded.delete(editedAction.name);
+            return newExpanded;
+          });
+          setEditingActionIndex(null);
+          setEditedAction(null);
+          setIconDropdownOpen(false);
+        },
+      },
+    );
   };
 
-  const handleDeleteAction = async (index: number) => {
-    const action = reorderedActions[index];
+  const handleDeleteAction = (index: number) => {
+    const action = actions[index];
 
     // Confirm deletion
     const shouldDelete = confirm(
@@ -208,41 +194,29 @@ export function PaneActionsTab({
     }
 
     // Check if this would leave us with 0 actions
-    if (reorderedActions.length === 1) {
+    if (actions.length === 1) {
       alert("Cannot delete the last action. At least one action is required.");
       return;
     }
 
-    try {
-      // Create updated actions array without this action
-      const updatedActions = reorderedActions.filter((_, i) => i !== index);
+    updateSettings({ paneActions: actions.filter((_, i) => i !== index) });
 
-      // Save to file and update atom
-      await savePaneActions(updatedActions, homeDirectory);
-
-      // Update hasUserConfig state
-      setHasUserConfig(true);
-
-      // Clear editing state if we were editing this action
-      if (editingActionIndex === index) {
-        setEditingActionIndex(null);
-        setEditedAction(null);
-      } else if (editingActionIndex !== null && editingActionIndex > index) {
-        // Adjust editing index if we deleted an action before it
-        setEditingActionIndex(editingActionIndex - 1);
-      }
-
-      // Remove from expanded set
-      const newExpanded = new Set(expandedActions);
-      newExpanded.delete(action.name);
-      setExpandedActions(newExpanded);
-    } catch (error) {
-      console.error("Failed to delete pane action:", error);
-      alert("Failed to delete action: " + (error as Error).message);
+    // Clear editing state if we were editing this action
+    if (editingActionIndex === index) {
+      setEditingActionIndex(null);
+      setEditedAction(null);
+    } else if (editingActionIndex !== null && editingActionIndex > index) {
+      // Adjust editing index if we deleted an action before it
+      setEditingActionIndex(editingActionIndex - 1);
     }
+
+    // Remove from expanded set
+    const newExpanded = new Set(expandedActions);
+    newExpanded.delete(action.name);
+    setExpandedActions(newExpanded);
   };
 
-  const handleAddAction = async () => {
+  const handleAddAction = () => {
     // Create a new default action
     const newAction: Action = {
       name: "New Action",
@@ -254,38 +228,23 @@ export function PaneActionsTab({
       },
     };
 
-    try {
-      // Create updated actions array with new action
-      const updatedActions = [...reorderedActions, newAction];
+    updateSettings({ paneActions: [...actions, newAction] });
 
-      // Save to file and update atom
-      await savePaneActions(updatedActions, homeDirectory);
+    // Enter edit mode for the new action
+    setEditedAction(JSON.parse(JSON.stringify(newAction)));
+    setEditingActionIndex(actions.length);
 
-      // Update hasUserConfig state
-      setHasUserConfig(true);
-
-      // Enter edit mode for the new action
-      const newIndex = updatedActions.length - 1;
-      setEditedAction(JSON.parse(JSON.stringify(newAction)));
-      setEditingActionIndex(newIndex);
-
-      // Auto-expand the new action
-      const newExpanded = new Set(expandedActions);
-      newExpanded.add(newAction.name);
-      setExpandedActions(newExpanded);
-    } catch (error) {
-      console.error("Failed to add pane action:", error);
-      alert("Failed to add action: " + (error as Error).message);
-    }
+    // Auto-expand the new action
+    const newExpanded = new Set(expandedActions);
+    newExpanded.add(newAction.name);
+    setExpandedActions(newExpanded);
   };
 
   const handleOpenConfigFile = () => {
-    const configPath = `${homeDirectory}/.conduit/paneactions.json`;
-    openQuickEditor(homeDirectory, configPath);
-    onClose?.();
+    openQuickEditor(homeDirectory, `${homeDirectory}/.conduit/settings.json`);
   };
 
-  const handleResetToDefaults = async () => {
+  const handleResetToDefaults = () => {
     if (
       !confirm(
         "Reset to default pane actions? This will delete your custom configuration.",
@@ -294,16 +253,7 @@ export function PaneActionsTab({
       return;
     }
 
-    try {
-      // Delete file and update atom with defaults
-      await resetPaneActionsToDefaults(homeDirectory);
-
-      // Update hasUserConfig state
-      setHasUserConfig(false);
-    } catch (error) {
-      console.error("Failed to reset to defaults:", error);
-      alert("Failed to reset to defaults: " + (error as Error).message);
-    }
+    updateSettings({ paneActions: DEFAULT_PANE_ACTIONS });
   };
 
   const handleDragStart = (index: number) => {
@@ -315,29 +265,25 @@ export function PaneActionsTab({
     if (draggedIndex === null || draggedIndex === index) return;
 
     // Reorder the actions array
-    const newActions = [...reorderedActions];
+    const newActions = [...shownActions];
     const draggedAction = newActions[draggedIndex];
     newActions.splice(draggedIndex, 1);
     newActions.splice(index, 0, draggedAction);
 
-    setReorderedActions(newActions);
+    setDragOrder(newActions);
     setDraggedIndex(index);
   };
 
-  const handleDragEnd = async () => {
+  const handleDragEnd = () => {
     if (draggedIndex === null) return;
     setDraggedIndex(null);
+    if (!dragOrder) return;
 
     // Auto-save the new order
-    try {
-      await savePaneActions(reorderedActions, homeDirectory);
-
-      // Update hasUserConfig state
-      setHasUserConfig(true);
-    } catch (error) {
-      console.error("Failed to save reordered actions:", error);
-      alert("Failed to save reordered actions: " + (error as Error).message);
-    }
+    updateSettings(
+      { paneActions: dragOrder },
+      { onSettled: () => setDragOrder(null) },
+    );
   };
 
   const getPaneTypeColor = (paneType: string) => {
@@ -453,7 +399,7 @@ export function PaneActionsTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-tinted-border/50 border-tinted-border/50">
-            {reorderedActions.map((action, index) => {
+            {shownActions.map((action, index) => {
               const isExpanded = expandedActions.has(action.name);
 
               return (
@@ -545,9 +491,10 @@ export function PaneActionsTab({
                         {editingActionIndex === index ? (
                           <>
                             <button
-                              className="p-1.5 hover:bg-tinted-foreground/10 rounded transition-colors text-green-400"
+                              className="p-1.5 hover:bg-tinted-foreground/10 rounded transition-colors text-green-400 disabled:opacity-50 disabled:pointer-events-none"
                               title="Save changes"
                               onClick={handleSaveAction}
+                              disabled={!canSave}
                             >
                               <Check className="w-4 h-4" />
                             </button>
@@ -712,12 +659,15 @@ export function PaneActionsTab({
                                   <div className="relative">
                                     <select
                                       value={editedAction.paneType}
-                                      onChange={(e) =>
+                                      onChange={(e) => {
+                                        const paneType = e.target
+                                          .value as PaneType;
                                         setEditedAction({
                                           ...editedAction,
-                                          paneType: e.target.value as PaneType,
-                                        })
-                                      }
+                                          paneType,
+                                          config: emptyConfig(paneType),
+                                        });
+                                      }}
                                       className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground focus:outline-none focus:border-accent appearance-none pr-8"
                                     >
                                       <option value="terminal">terminal</option>
@@ -921,9 +871,9 @@ export function PaneActionsTab({
 
             {/* Ghost rows for remaining slots */}
             {Array.from({
-              length: Math.max(0, MAX_ACTIONS - reorderedActions.length),
+              length: Math.max(0, MAX_ACTIONS - shownActions.length),
             }).map((_, ghostIndex) => {
-              const slotNumber = reorderedActions.length + ghostIndex + 1;
+              const slotNumber = shownActions.length + ghostIndex + 1;
               return (
                 <tr
                   key={`ghost-${ghostIndex}`}
@@ -959,7 +909,7 @@ export function PaneActionsTab({
               className="text-tinted-foreground/60 hover:text-accent transition-colors cursor-pointer underline decoration-dotted underline-offset-2"
               title="Click to open file in editor"
             >
-              <code>~/.conduit/paneactions.json</code>
+              <code>~/.conduit/settings.json</code>
             </button>
             {". "}
           </p>
@@ -967,7 +917,7 @@ export function PaneActionsTab({
             <button
               onClick={handleResetToDefaults}
               className="px-3 py-1.5 text-xs bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded transition-colors whitespace-nowrap"
-              title="Delete custom configuration and restore defaults"
+              title="Restore the default pane actions"
             >
               Reset to Defaults
             </button>

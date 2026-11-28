@@ -47,6 +47,36 @@ describe("settings", () => {
     });
   });
 
+  it("shows pane actions from settings.json, and saves edits to them there", async () => {
+    const deploy = {
+      name: "Deploy",
+      icon: "package",
+      enabled: true,
+      paneType: "terminal",
+      config: { command: "make deploy" },
+    };
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ ...onDisk(), paneActions: [deploy] }),
+    );
+
+    await app.page.getByRole("button", { name: "Settings" }).click();
+    await app.page.getByRole("button", { name: "Pane Actions" }).click();
+    await app.page.getByText("make deploy").waitFor();
+    await app.page.getByTitle("Edit action").click();
+    await app.page.getByPlaceholder("e.g., git status").fill("make ship");
+    await app.page.getByTitle("Save changes").click();
+
+    await until(
+      () => onDisk().paneActions[0].config.command === "make ship",
+      "the pane action's save",
+    );
+    expect(onDisk().paneActions).toEqual([
+      { ...deploy, config: { command: "make ship" } },
+    ]);
+    await app.page.keyboard.press("Escape");
+  });
+
   it("shows a failed save instead of replacing a file that doesn't parse", async () => {
     fs.writeFileSync(file, "{ not json");
 
