@@ -5,7 +5,7 @@
  * - General Preferences
  * - Keyboard Shortcuts
  * - Pane Actions
- * - Agents & Teams
+ * - Agents
  */
 
 import { Dialog, DialogContent, DialogHeader } from "@/ui/dialog";

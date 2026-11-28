@@ -1,11 +1,7 @@
 import { Dialog, DialogContent, DialogTitle } from "@/ui/dialog";
 import { Textarea } from "@/ui/textarea";
-import type {
-  AgentConfig,
-  AgentInstances,
-  LaunchGroup,
-} from "@features/settings/model";
-import { Sparkles, Users } from "lucide-react";
+import type { AgentConfig, AgentInstances } from "@features/settings/model";
+import { Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   type AgentSelection,
@@ -17,7 +13,6 @@ import { AgentInstancePicker } from "./AgentInstancePicker";
 type AgentLauncherDialogProps = {
   isOpen: boolean;
   agents: AgentConfig[];
-  launchGroups?: LaunchGroup[];
   onClose: () => void;
   onLaunch: (payload: {
     prompt: string;
@@ -30,7 +25,6 @@ type AgentLauncherDialogProps = {
 export function AgentLauncherDialog({
   isOpen,
   agents,
-  launchGroups = [],
   onClose,
   onLaunch,
 }: AgentLauncherDialogProps) {
@@ -44,8 +38,6 @@ export function AgentLauncherDialog({
   // The default agent sorts first, so it's the one preselected on open.
   const initialAgentId = sortedAgents[0]?.id;
 
-  const [mode, setMode] = useState<"team" | "custom">("custom");
-  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
   const [selection, setSelection] = useState<AgentSelection>({ agentIds: [] });
   const [launchTarget, setLaunchTarget] = useState<"same-folder" | "worktree">(
@@ -62,8 +54,6 @@ export function AgentLauncherDialog({
 
     setPrompt("");
     setLaunchTarget("worktree");
-    setMode("custom");
-    setSelectedTeamId(null);
     setSelection(
       initialAgentId
         ? toggleAgent({ agentIds: [] }, initialAgentId)
@@ -71,23 +61,6 @@ export function AgentLauncherDialog({
     );
     setIsSubmitting(false);
   }, [isOpen, initialAgentId]);
-
-  const loadTeam = (teamId: string) => {
-    const team = launchGroups.find((g) => g.id === teamId);
-    if (!team) return;
-
-    setSelectedTeamId(teamId);
-    setMode("team");
-    setSelection({
-      agentIds: team.agentIds,
-      agentInstances: team.agentInstances,
-    });
-  };
-
-  const switchToCustomMode = () => {
-    setMode("custom");
-    setSelectedTeamId(null);
-  };
 
   const selectedCount = selection.agentIds.length;
   const instanceCount = selection.agentIds.reduce(
@@ -181,7 +154,7 @@ export function AgentLauncherDialog({
       `}</style>
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent
-          className="w-[700px] max-w-[92vw] max-h-[90vh] gap-4 bg-popover border-white/10 flex flex-col"
+          className="w-[700px] max-w-[92vw] max-h-[90vh] gap-4 bg-tinted border-white/10 flex flex-col"
           aria-describedby={undefined}
         >
           <DialogTitle className="text-lg font-semibold text-foreground">
@@ -206,50 +179,12 @@ export function AgentLauncherDialog({
             <div className="space-y-2 flex-1 min-h-0 flex flex-col">
               <div className="flex items-center justify-between flex-shrink-0">
                 <span className="text-sm font-medium text-foreground">
-                  {mode === "team" ? "Team Members" : "Agents"}
+                  Agents
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {mode === "custom" &&
-                    "Only agents with interactive commands are shown"}
+                  Only agents with interactive commands are shown
                 </span>
               </div>
-
-              {/* Team Selection - moved here */}
-              {launchGroups.length > 0 && (
-                <div className="flex flex-wrap gap-2 flex-shrink-0">
-                  {launchGroups.map((team) => {
-                    const isSelected = selectedTeamId === team.id;
-                    return (
-                      <button
-                        key={team.id}
-                        type="button"
-                        onClick={() => loadTeam(team.id)}
-                        className={`flex items-center gap-2 px-2 py-1.5 rounded-md border text-xs transition ${
-                          isSelected
-                            ? "border-accent bg-accent/10 text-foreground"
-                            : "border-white/10 hover:border-accent/60 hover:bg-white/5 text-muted-foreground"
-                        }`}
-                      >
-                        <Users className="w-3.5 h-3.5" />
-                        <span>{team.name}</span>
-                        <span className="text-xs opacity-60">
-                          ({team.agentIds.length})
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  {mode === "team" && (
-                    <button
-                      type="button"
-                      onClick={switchToCustomMode}
-                      className="px-2 py-1.5 text-xs text-foreground hover:text-foreground transition-colors border border-accent/50 bg-accent/10 hover:bg-accent/20 rounded-md"
-                    >
-                      Customize
-                    </button>
-                  )}
-                </div>
-              )}
 
               <div className="flex-1 space-y-2 overflow-y-auto rounded-lg border border-white/10 bg-muted/10 p-2">
                 {sortedAgents.length === 0 ? (
@@ -261,7 +196,6 @@ export function AgentLauncherDialog({
                     agents={sortedAgents}
                     selection={selection}
                     onChange={setSelection}
-                    readOnly={mode === "team"}
                   />
                 )}
               </div>

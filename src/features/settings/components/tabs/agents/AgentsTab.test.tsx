@@ -8,7 +8,7 @@ import {
   testSettings,
 } from "../../../../../../tests/renderer/queryRender";
 import { AgentsTab } from "./AgentsTab";
-import type { AgentConfig, LaunchGroup, UserSettings } from "../../../model";
+import type { AgentConfig, UserSettings } from "../../../model";
 
 let settings: UserSettings;
 const mockUpdateSettings = vi.fn();
@@ -37,20 +37,11 @@ describe("AgentsEditor", () => {
     },
   ];
 
-  const mockTeams: LaunchGroup[] = [
-    {
-      id: "team-1",
-      name: "Dev Team",
-      agentIds: ["agent-1", "agent-2"],
-    },
-  ];
-
   beforeEach(() => {
     vi.clearAllMocks();
     notificationsAtom.set([]);
     settings = testSettings({
       agents: [...mockAgents],
-      launchGroups: [...mockTeams],
       terminalPromptBufferLines: 100,
     });
     // Main saves the updates and replies with all the settings
@@ -64,13 +55,6 @@ describe("AgentsEditor", () => {
   });
 
   describe("Initial Rendering", () => {
-    it("should render with agents tab active by default", () => {
-      renderAgentsTab();
-
-      expect(screen.getByText("Agents")).toBeDefined();
-      expect(screen.getByText("Teams")).toBeDefined();
-    });
-
     it("should display all agents in the list", () => {
       renderAgentsTab();
 
@@ -229,183 +213,6 @@ describe("AgentsEditor", () => {
     });
   });
 
-  describe("Team Management", () => {
-    it("should switch to teams tab", () => {
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      expect(screen.getByText("Add Team")).toBeDefined();
-    });
-
-    it("should display teams list", () => {
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      expect(screen.getByText("Dev Team")).toBeDefined();
-    });
-
-    it("should add a new team", async () => {
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      const addButton = screen.getByText("Add Team");
-      fireEvent.click(addButton);
-
-      await waitFor(() => {
-        expect(mockUpdateSettings).toHaveBeenCalled();
-      });
-    });
-
-    it("should edit a team", () => {
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      const editButtons = screen.getAllByTitle(/Edit/);
-      fireEvent.click(editButtons[0]);
-
-      expect(screen.getByDisplayValue("Dev Team")).toBeDefined();
-    });
-
-    it("should save team changes", async () => {
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      const editButtons = screen.getAllByTitle(/Edit/);
-      fireEvent.click(editButtons[0]);
-
-      const nameInput = screen.getByDisplayValue("Dev Team");
-      fireEvent.change(nameInput, { target: { value: "Engineering Team" } });
-
-      const saveButton = screen.getByText("Save");
-      fireEvent.click(saveButton);
-
-      await waitFor(() => {
-        expect(mockUpdateSettings).toHaveBeenCalledWith(
-          expect.objectContaining({
-            launchGroups: expect.arrayContaining([
-              expect.objectContaining({
-                name: "Engineering Team",
-              }),
-            ]),
-          }),
-        );
-      });
-    });
-
-    it("should delete a team", async () => {
-      window.confirm = vi.fn(() => true);
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      const deleteButtons = screen.getAllByTitle(/Delete/);
-      fireEvent.click(deleteButtons[0]);
-
-      await waitFor(() => {
-        expect(mockUpdateSettings).toHaveBeenCalledWith(
-          expect.objectContaining({
-            launchGroups: [],
-          }),
-        );
-      });
-    });
-  });
-
-  describe("Team Member Management", () => {
-    it("should toggle agent in team", () => {
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      const editButtons = screen.getAllByTitle(/Edit/);
-      fireEvent.click(editButtons[0]);
-
-      const checkboxes = screen.getAllByRole("checkbox");
-      // Both agents should be checked initially
-      expect((checkboxes[0] as HTMLInputElement).checked).toBe(true);
-      expect((checkboxes[1] as HTMLInputElement).checked).toBe(true);
-    });
-
-    it("should configure instance count for team member", async () => {
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      const editButtons = screen.getAllByTitle(/Edit/);
-      fireEvent.click(editButtons[0]);
-
-      fireEvent.click(screen.getAllByTitle("Increase instances")[0]);
-      fireEvent.click(screen.getByText("Save"));
-
-      await waitFor(() => {
-        expect(mockUpdateSettings).toHaveBeenCalledWith({
-          launchGroups: [
-            expect.objectContaining({
-              id: "team-1",
-              agentInstances: {
-                "agent-1": {
-                  instances: [
-                    { id: "agent-1-1", instructions: "" },
-                    { id: "agent-1-2", instructions: "" },
-                  ],
-                },
-              },
-            }),
-          ],
-        });
-      });
-    });
-
-    it("should add custom instructions for team member instance", async () => {
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      const editButtons = screen.getAllByTitle(/Edit/);
-      fireEvent.click(editButtons[0]);
-
-      fireEvent.click(screen.getAllByTitle("Expand instructions")[0]);
-      fireEvent.change(
-        screen.getByPlaceholderText(
-          "Custom instructions for this Copilot instance...",
-        ),
-        { target: { value: "Focus on frontend" } },
-      );
-      fireEvent.click(screen.getByText("Save"));
-
-      await waitFor(() => {
-        expect(mockUpdateSettings).toHaveBeenCalledWith({
-          launchGroups: [
-            expect.objectContaining({
-              id: "team-1",
-              agentInstances: {
-                "agent-1": {
-                  instances: [
-                    { id: "agent-1-1", instructions: "Focus on frontend" },
-                  ],
-                },
-              },
-            }),
-          ],
-        });
-      });
-    });
-  });
-
   describe("Reset to Defaults", () => {
     it("should reset agents to defaults when confirmed", async () => {
       window.confirm = vi.fn(() => true);
@@ -432,40 +239,6 @@ describe("AgentsEditor", () => {
       fireEvent.click(resetButton);
 
       expect(mockUpdateSettings).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("Collapsible Instructions", () => {
-    it("should expand/collapse instruction sections", () => {
-      const teamWithInstructions: LaunchGroup = {
-        id: "team-2",
-        name: "Test Team",
-        agentIds: ["agent-1"],
-        agentInstances: {
-          "agent-1": {
-            instances: [
-              { id: "agent-1-1", instructions: "Instruction 1" },
-              { id: "agent-1-2", instructions: "Instruction 2" },
-            ],
-          },
-        },
-      };
-      settings.launchGroups = [teamWithInstructions];
-
-      renderAgentsTab();
-
-      const teamsTab = screen.getByText("Teams");
-      fireEvent.click(teamsTab);
-
-      const editButtons = screen.getAllByTitle(/Edit/);
-      fireEvent.click(editButtons[0]);
-
-      const instructionButtons = screen.getAllByText(/Special Instructions/);
-      expect(instructionButtons.length).toBeGreaterThan(0);
-      fireEvent.click(instructionButtons[0]);
-
-      expect(screen.getByText(/Instance 1/)).toBeDefined();
-      expect(screen.getByText(/Instance 2/)).toBeDefined();
     });
   });
 });

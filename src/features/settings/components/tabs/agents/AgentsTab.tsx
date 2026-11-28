@@ -4,11 +4,8 @@
  * Visual interface for managing multiple AI agents that can be invoked via Cmd+P.
  */
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { settingsMutations, useSettings } from "../../../client/queries";
-import type { AgentConfig, LaunchGroup } from "../../../model";
-import { instancesOf } from "@features/agents/client/agentInstances";
-import { AgentInstancePicker } from "@features/agents/components/AgentInstancePicker";
+import type { AgentConfig } from "../../../model";
 import {
   Check,
   Edit2,
@@ -17,7 +14,6 @@ import {
   RotateCcw,
   Terminal,
   Trash2,
-  Users,
   X,
 } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
@@ -25,30 +21,20 @@ import { useState } from "react";
 import { DEFAULT_AGENTS } from "./defaultAgents";
 
 export function AgentsTab() {
-  const { agents, launchGroups, bufferLines } = useSettings((s) => ({
+  const { agents, bufferLines } = useSettings((s) => ({
     agents: s.agents,
-    launchGroups: s.launchGroups,
     bufferLines: s.terminalPromptBufferLines,
   }));
   // A failed save notifies, and leaves any open editor as it was
   const { mutate: updateSettings } = useMutation(settingsMutations.update());
 
-  const [activeTab, setActiveTab] = useState("agents");
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editedAgent, setEditedAgent] = useState<AgentConfig | null>(null);
-  const [editingGroupIndex, setEditingGroupIndex] = useState<number | null>(
-    null,
-  );
-  const [editedGroup, setEditedGroup] = useState<LaunchGroup | null>(null);
 
   const hasUnsavedChanges = () => {
     if (editedAgent !== null && editingIndex !== null) {
       const originalAgent = agents[editingIndex];
       return JSON.stringify(editedAgent) !== JSON.stringify(originalAgent);
-    }
-    if (editedGroup !== null && editingGroupIndex !== null) {
-      const originalGroup = launchGroups[editingGroupIndex];
-      return JSON.stringify(editedGroup) !== JSON.stringify(originalGroup);
     }
     return false;
   };
@@ -149,536 +135,273 @@ export function AgentsTab() {
     updateSettings({ agents: DEFAULT_AGENTS }, { onSuccess: handleCancelEdit });
   };
 
-  // Teams handlers
-  const handleAddGroup = () => {
-    const newGroup: LaunchGroup = {
-      id: `team-${Date.now()}`,
-      name: "New Team",
-      agentIds: [],
-    };
-
-    const updatedGroups = [...launchGroups, newGroup];
-    updateSettings(
-      { launchGroups: updatedGroups },
-      {
-        onSuccess: () => {
-          setEditedGroup(JSON.parse(JSON.stringify(newGroup)));
-          setEditingGroupIndex(updatedGroups.length - 1);
-        },
-      },
-    );
-  };
-
-  const handleEditGroup = (index: number) => {
-    if (hasUnsavedChanges()) {
-      const shouldDiscard = confirm(
-        "You have unsaved changes. Are you sure you want to discard them?",
-      );
-      if (!shouldDiscard) return;
-    }
-
-    const group = launchGroups[index];
-    setEditedGroup(JSON.parse(JSON.stringify(group)));
-    setEditingGroupIndex(index);
-  };
-
-  const handleCancelEditGroup = () => {
-    setEditingGroupIndex(null);
-    setEditedGroup(null);
-  };
-
-  const handleSaveGroup = () => {
-    if (editedGroup === null || editingGroupIndex === null) return;
-
-    const updatedGroups = [...launchGroups];
-    updatedGroups[editingGroupIndex] = editedGroup;
-    updateSettings(
-      { launchGroups: updatedGroups },
-      { onSuccess: handleCancelEditGroup },
-    );
-  };
-
-  const handleDeleteGroup = (index: number) => {
-    const group = launchGroups[index];
-
-    const shouldDelete = confirm(
-      `Are you sure you want to delete the "${group.name}" team?`,
-    );
-    if (!shouldDelete) return;
-
-    const updatedGroups = launchGroups.filter((_, i) => i !== index);
-    updateSettings(
-      { launchGroups: updatedGroups },
-      {
-        onSuccess: () => {
-          if (editingGroupIndex === index) {
-            handleCancelEditGroup();
-          } else if (editingGroupIndex !== null && editingGroupIndex > index) {
-            setEditingGroupIndex(editingGroupIndex - 1);
-          }
-        },
-      },
-    );
-  };
-
   return (
     <>
-      {/* Tabs - Flex container */}
-      <Tabs
-        value={activeTab}
-        onValueChange={setActiveTab}
-        className="flex-1 flex flex-col min-h-0"
-      >
-        <div className="flex items-center justify-between px-6 py-2 border-b border-tinted-border flex-shrink-0">
-          <TabsList className="flex-shrink-0 border-b-0 w-auto">
-            <TabsTrigger value="agents">Agents</TabsTrigger>
-            <TabsTrigger value="groups">Teams</TabsTrigger>
-          </TabsList>
+      <div className="flex items-center justify-end gap-2 px-6 py-2 border-b border-tinted-border flex-shrink-0">
+        <button
+          onClick={handleResetToDefaults}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs bg-tinted-foreground/10 hover:bg-tinted-foreground/20 text-tinted-foreground/60 rounded transition-colors"
+          title="Reset to default agents"
+        >
+          <RotateCcw className="w-3 h-3" />
+          Reset
+        </button>
+        <button
+          onClick={handleAddAgent}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs bg-accent/10 hover:bg-accent/20 text-accent rounded transition-colors"
+        >
+          <Plus className="w-3 h-3" />
+          Add Agent
+        </button>
+      </div>
 
-          {/* Action buttons - shown inline with tabs */}
-          <div className="flex gap-2 flex-shrink-0">
-            {activeTab === "agents" ? (
-              <>
-                <button
-                  onClick={handleResetToDefaults}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs bg-tinted-foreground/10 hover:bg-tinted-foreground/20 text-tinted-foreground/60 rounded transition-colors"
-                  title="Reset to default agents"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset
-                </button>
-                <button
-                  onClick={handleAddAgent}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs bg-accent/10 hover:bg-accent/20 text-accent rounded transition-colors"
-                >
-                  <Plus className="w-3 h-3" />
-                  Add Agent
-                </button>
-              </>
-            ) : (
-              <button
-                onClick={handleAddGroup}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs bg-accent/10 hover:bg-accent/20 text-accent rounded transition-colors"
+      {/* Scrollable Agents List */}
+      <div className="flex-1 overflow-y-auto min-h-0 px-6 py-4">
+        <div className="space-y-2">
+          {agents.map((agent, index) => {
+            // Hide other agents when editing
+            if (editingIndex !== null && editingIndex !== index) {
+              return null;
+            }
+
+            return (
+              <div
+                key={agent.id}
+                className="bg-tinted-muted border border-tinted-border rounded-lg p-3"
               >
-                <Plus className="w-3 h-3" />
-                Add Team
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Agents Tab */}
-        <TabsContent value="agents" className="flex flex-col min-h-0 flex-1">
-          {/* Scrollable Agents List */}
-          <div className="flex-1 overflow-y-auto min-h-0 px-6 py-4">
-            <div className="space-y-2">
-              {agents.map((agent, index) => {
-                // Hide other agents when editing
-                if (editingIndex !== null && editingIndex !== index) {
-                  return null;
-                }
-
-                return (
-                  <div
-                    key={agent.id}
-                    className="bg-tinted-muted border border-tinted-border rounded-lg p-3"
-                  >
-                    {editingIndex === index && editedAgent ? (
-                      // Edit mode
-                      <div className="space-y-3">
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <label className="text-xs text-tinted-foreground/60 block mb-1">
-                              Slash Command ID
-                            </label>
-                            <input
-                              type="text"
-                              value={editedAgent.id}
-                              onChange={(e) =>
-                                setEditedAgent({
-                                  ...editedAgent,
-                                  id: e.target.value,
-                                })
-                              }
-                              className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground focus:outline-none focus:border-accent"
-                              placeholder="e.g., claude, codex"
-                            />
-                            <p className="mt-1 text-xs text-tinted-foreground/50">
-                              Use /{editedAgent.id} in prompt mode
-                            </p>
-                          </div>
-                          <div>
-                            <label className="text-xs text-tinted-foreground/60 block mb-1">
-                              Display Name
-                            </label>
-                            <input
-                              type="text"
-                              value={editedAgent.name}
-                              onChange={(e) =>
-                                setEditedAgent({
-                                  ...editedAgent,
-                                  name: e.target.value,
-                                })
-                              }
-                              className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground focus:outline-none focus:border-accent"
-                              placeholder="e.g., Claude, Codex"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="text-xs text-tinted-foreground/60 block mb-1">
-                            Non-Interactive Launch Command
-                          </label>
-                          <input
-                            type="text"
-                            value={editedAgent.command}
-                            onChange={(e) =>
-                              setEditedAgent({
-                                ...editedAgent,
-                                command: e.target.value,
-                              })
-                            }
-                            className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground font-mono focus:outline-none focus:border-accent"
-                            placeholder="e.g., copilot -p {arg}"
-                          />
-                          <p className="mt-1 text-xs text-tinted-foreground/50">
-                            Used for Cmd+P prompt mode. Use{" "}
-                            <code className="px-1 py-0.5 bg-tinted-muted rounded text-tinted-foreground/60">
-                              {"{arg}"}
-                            </code>{" "}
-                            as a placeholder for the prompt, or omit it to use
-                            stdin
-                          </p>
-                        </div>
-
-                        <div>
-                          <label className="text-xs text-tinted-foreground/60 block mb-1">
-                            Interactive Launch Command (Optional)
-                          </label>
-                          <input
-                            type="text"
-                            value={editedAgent.interactiveCommand || ""}
-                            onChange={(e) =>
-                              setEditedAgent({
-                                ...editedAgent,
-                                interactiveCommand: e.target.value,
-                              })
-                            }
-                            className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground font-mono focus:outline-none focus:border-accent"
-                            placeholder="e.g., copiot"
-                          />
-                          <p className="mt-1 text-xs text-tinted-foreground/50">
-                            Command to launch when creating an agent session.
-                            Leave empty to use default shell
-                          </p>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2">
-                          <label className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={editedAgent.isDefault}
-                              onChange={(e) =>
-                                setEditedAgent({
-                                  ...editedAgent,
-                                  isDefault: e.target.checked,
-                                })
-                              }
-                              className="w-4 h-4 bg-tinted border border-tinted-border rounded accent-accent"
-                            />
-                            <span className="text-sm text-tinted-foreground/80">
-                              Default agent
-                            </span>
-                          </label>
-
-                          <div className="flex gap-2">
-                            <button
-                              onClick={handleSaveAgent}
-                              className="px-3 py-1.5 text-xs bg-green-500/10 hover:bg-green-500/20 text-green-400 rounded transition-colors flex items-center gap-1"
-                            >
-                              <Check className="w-3 h-3" />
-                              Save
-                            </button>
-                            <button
-                              onClick={handleCancelEdit}
-                              className="px-3 py-1.5 text-xs bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded transition-colors flex items-center gap-1"
-                            >
-                              <X className="w-3 h-3" />
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
+                {editingIndex === index && editedAgent ? (
+                  // Edit mode
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs text-tinted-foreground/60 block mb-1">
+                          Slash Command ID
+                        </label>
+                        <input
+                          type="text"
+                          value={editedAgent.id}
+                          onChange={(e) =>
+                            setEditedAgent({
+                              ...editedAgent,
+                              id: e.target.value,
+                            })
+                          }
+                          className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground focus:outline-none focus:border-accent"
+                          placeholder="e.g., claude, codex"
+                        />
+                        <p className="mt-1 text-xs text-tinted-foreground/50">
+                          Use /{editedAgent.id} in prompt mode
+                        </p>
                       </div>
-                    ) : (
-                      // View mode - Compact
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <h4 className="text-sm font-medium text-tinted-foreground truncate">
-                            {agent.name}
-                          </h4>
-                          <code className="px-1.5 py-0.5 text-xs bg-tinted rounded text-tinted-foreground/80 flex-shrink-0">
-                            /{agent.id}
-                          </code>
-                          {agent.isDefault && (
-                            <span className="px-1.5 py-0.5 text-xs bg-accent/20 text-accent rounded flex-shrink-0">
-                              default
-                            </span>
-                          )}
-                          {/* Command indicators */}
-                          <div className="flex items-center gap-1 ml-2 flex-shrink-0">
-                            {agent.command && (
-                              <div
-                                className="flex items-center gap-1 text-xs text-tinted-foreground/50"
-                                title="Has non-interactive command"
-                              >
-                                <Terminal className="w-3 h-3" />
-                              </div>
-                            )}
-                            {agent.interactiveCommand && (
-                              <div
-                                className="flex items-center gap-1 text-xs text-tinted-foreground/50"
-                                title="Has interactive command"
-                              >
-                                <MessageSquare className="w-3 h-3" />
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex gap-1 flex-shrink-0">
-                          {!agent.isDefault && (
-                            <button
-                              onClick={() => handleSetDefault(index)}
-                              className="px-2 py-1 text-xs bg-tinted hover:bg-tinted-foreground/10 text-tinted-foreground/80 rounded transition-colors"
-                              title="Set as default"
-                            >
-                              Set Default
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleEditAgent(index)}
-                            className="p-1.5 hover:bg-tinted-foreground/10 rounded transition-colors"
-                            title="Edit agent"
-                          >
-                            <Edit2 className="w-3.5 h-3.5 text-tinted-foreground/60" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteAgent(index)}
-                            className="p-1.5 hover:bg-tinted-foreground/10 rounded transition-colors text-red-400"
-                            title="Delete agent"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                      <div>
+                        <label className="text-xs text-tinted-foreground/60 block mb-1">
+                          Display Name
+                        </label>
+                        <input
+                          type="text"
+                          value={editedAgent.name}
+                          onChange={(e) =>
+                            setEditedAgent({
+                              ...editedAgent,
+                              name: e.target.value,
+                            })
+                          }
+                          className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground focus:outline-none focus:border-accent"
+                          placeholder="e.g., Claude, Codex"
+                        />
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Terminal Context - Fixed at bottom */}
-          <div className="px-6 py-4 border-t border-tinted-border bg-tinted-muted/50 flex-shrink-0">
-            <div className="flex items-center gap-4">
-              <label className="text-xs text-tinted-foreground/60 font-medium whitespace-nowrap">
-                Terminal Buffer Lines
-              </label>
-              <input
-                type="number"
-                min="10"
-                max="1000"
-                value={bufferLines}
-                onChange={(e) => {
-                  const value = parseInt(e.target.value);
-                  if (!isNaN(value)) {
-                    handleUpdateBufferLines(value);
-                  }
-                }}
-                className="w-24 px-3 py-1.5 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground focus:outline-none focus:border-accent"
-              />
-              <p className="text-xs text-tinted-foreground/50 flex-1">
-                Lines to include as context (default: 100)
-              </p>
-            </div>
-          </div>
-        </TabsContent>
-
-        {/* Teams Tab */}
-        <TabsContent value="groups" className="flex flex-col min-h-0 flex-1">
-          {/* Scrollable Groups List */}
-          <div className="flex-1 overflow-y-auto min-h-0 px-6 py-4">
-            {launchGroups.length === 0 ? (
-              <div className="text-center py-12 text-tinted-foreground/50">
-                <Users className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                <p className="text-sm">No teams yet</p>
-                <p className="text-xs mt-1">
-                  Create a team to deploy multiple agents at once
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {launchGroups.map((group, index) => {
-                  // Hide other groups when editing
-                  if (
-                    editingGroupIndex !== null &&
-                    editingGroupIndex !== index
-                  ) {
-                    return null;
-                  }
-
-                  return (
-                    <div
-                      key={group.id}
-                      className="bg-tinted-muted border border-tinted-border rounded-lg p-3"
-                    >
-                      {editingGroupIndex === index && editedGroup ? (
-                        // Edit mode
-                        <div className="space-y-3">
-                          <div>
-                            <label className="text-xs text-tinted-foreground/60 block mb-1">
-                              Team Name
-                            </label>
-                            <input
-                              type="text"
-                              value={editedGroup.name}
-                              onChange={(e) =>
-                                setEditedGroup({
-                                  ...editedGroup,
-                                  name: e.target.value,
-                                })
-                              }
-                              className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground focus:outline-none focus:border-accent"
-                              placeholder="e.g., Full Stack Team"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="text-xs text-tinted-foreground/60 block mb-2">
-                              Team Members
-                            </label>
-                            <div className="space-y-2 max-h-96 overflow-y-auto">
-                              <AgentInstancePicker
-                                agents={agents}
-                                selection={editedGroup}
-                                onChange={(selection) =>
-                                  setEditedGroup({
-                                    ...editedGroup,
-                                    ...selection,
-                                  })
-                                }
-                              />
-                            </div>
-                            <p className="mt-2 text-xs text-tinted-foreground/50">
-                              Selected: {editedGroup.agentIds.length} agent(s)
-                            </p>
-                          </div>
-
-                          <div className="flex items-center justify-end gap-2 pt-2">
-                            <button
-                              onClick={handleSaveGroup}
-                              className="px-3 py-1.5 text-xs bg-green-500/10 hover:bg-green-500/20 text-green-400 rounded transition-colors flex items-center gap-1"
-                            >
-                              <Check className="w-3 h-3" />
-                              Save
-                            </button>
-                            <button
-                              onClick={handleCancelEditGroup}
-                              className="px-3 py-1.5 text-xs bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded transition-colors flex items-center gap-1"
-                            >
-                              <X className="w-3 h-3" />
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        // View mode
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-2">
-                              <Users className="w-4 h-4 text-tinted-foreground/60" />
-                              <h4 className="text-sm font-medium text-tinted-foreground">
-                                {group.name}
-                              </h4>
-                            </div>
-                            <div className="space-y-1">
-                              {group.agentIds.length === 0 ? (
-                                <span className="text-xs text-tinted-foreground/40 italic">
-                                  No agents selected
-                                </span>
-                              ) : (
-                                <div className="space-y-1">
-                                  {group.agentIds.map((id) => {
-                                    const agent = agents.find(
-                                      (a) => a.id === id,
-                                    );
-                                    const count = instancesOf(group, id).length;
-
-                                    return (
-                                      <div key={id} className="text-xs">
-                                        <span className="text-tinted-foreground/60">
-                                          {agent ? agent.name : id}
-                                        </span>
-                                        {count > 1 && (
-                                          <span className="ml-1 px-1.5 py-0.5 bg-accent/20 text-accent rounded text-xs">
-                                            ×{count}
-                                          </span>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => handleEditGroup(index)}
-                              className="p-1.5 hover:bg-tinted-foreground/10 rounded transition-colors"
-                              title="Edit team"
-                            >
-                              <Edit2 className="w-4 h-4 text-tinted-foreground/60" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteGroup(index)}
-                              className="p-1.5 hover:bg-tinted-foreground/10 rounded transition-colors text-red-400"
-                              title="Delete team"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
                     </div>
-                  );
-                })}
+
+                    <div>
+                      <label className="text-xs text-tinted-foreground/60 block mb-1">
+                        Non-Interactive Launch Command
+                      </label>
+                      <input
+                        type="text"
+                        value={editedAgent.command}
+                        onChange={(e) =>
+                          setEditedAgent({
+                            ...editedAgent,
+                            command: e.target.value,
+                          })
+                        }
+                        className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground font-mono focus:outline-none focus:border-accent"
+                        placeholder="e.g., copilot -p {arg}"
+                      />
+                      <p className="mt-1 text-xs text-tinted-foreground/50">
+                        Used for Cmd+P prompt mode. Use{" "}
+                        <code className="px-1 py-0.5 bg-tinted-muted rounded text-tinted-foreground/60">
+                          {"{arg}"}
+                        </code>{" "}
+                        as a placeholder for the prompt, or omit it to use stdin
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="text-xs text-tinted-foreground/60 block mb-1">
+                        Interactive Launch Command (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={editedAgent.interactiveCommand || ""}
+                        onChange={(e) =>
+                          setEditedAgent({
+                            ...editedAgent,
+                            interactiveCommand: e.target.value,
+                          })
+                        }
+                        className="w-full px-2 py-1 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground font-mono focus:outline-none focus:border-accent"
+                        placeholder="e.g., copiot"
+                      />
+                      <p className="mt-1 text-xs text-tinted-foreground/50">
+                        Command to launch when creating an agent session. Leave
+                        empty to use default shell
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2">
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={editedAgent.isDefault}
+                          onChange={(e) =>
+                            setEditedAgent({
+                              ...editedAgent,
+                              isDefault: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 bg-tinted border border-tinted-border rounded accent-accent"
+                        />
+                        <span className="text-sm text-tinted-foreground/80">
+                          Default agent
+                        </span>
+                      </label>
+
+                      <div className="flex gap-2">
+                        <button
+                          onClick={handleSaveAgent}
+                          className="px-3 py-1.5 text-xs bg-green-500/10 hover:bg-green-500/20 text-green-400 rounded transition-colors flex items-center gap-1"
+                        >
+                          <Check className="w-3 h-3" />
+                          Save
+                        </button>
+                        <button
+                          onClick={handleCancelEdit}
+                          className="px-3 py-1.5 text-xs bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded transition-colors flex items-center gap-1"
+                        >
+                          <X className="w-3 h-3" />
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  // View mode - Compact
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <h4 className="text-sm font-medium text-tinted-foreground truncate">
+                        {agent.name}
+                      </h4>
+                      <code className="px-1.5 py-0.5 text-xs bg-tinted rounded text-tinted-foreground/80 flex-shrink-0">
+                        /{agent.id}
+                      </code>
+                      {agent.isDefault && (
+                        <span className="px-1.5 py-0.5 text-xs bg-accent/20 text-accent rounded flex-shrink-0">
+                          default
+                        </span>
+                      )}
+                      {/* Command indicators */}
+                      <div className="flex items-center gap-1 ml-2 flex-shrink-0">
+                        {agent.command && (
+                          <div
+                            className="flex items-center gap-1 text-xs text-tinted-foreground/50"
+                            title="Has non-interactive command"
+                          >
+                            <Terminal className="w-3 h-3" />
+                          </div>
+                        )}
+                        {agent.interactiveCommand && (
+                          <div
+                            className="flex items-center gap-1 text-xs text-tinted-foreground/50"
+                            title="Has interactive command"
+                          >
+                            <MessageSquare className="w-3 h-3" />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex gap-1 flex-shrink-0">
+                      {!agent.isDefault && (
+                        <button
+                          onClick={() => handleSetDefault(index)}
+                          className="px-2 py-1 text-xs bg-tinted hover:bg-tinted-foreground/10 text-tinted-foreground/80 rounded transition-colors"
+                          title="Set as default"
+                        >
+                          Set Default
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleEditAgent(index)}
+                        className="p-1.5 hover:bg-tinted-foreground/10 rounded transition-colors"
+                        title="Edit agent"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 text-tinted-foreground/60" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteAgent(index)}
+                        className="p-1.5 hover:bg-tinted-foreground/10 rounded transition-colors text-red-400"
+                        title="Delete agent"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </TabsContent>
-      </Tabs>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Terminal Context - Fixed at bottom */}
+      <div className="px-6 py-4 border-t border-tinted-border bg-tinted-muted/50 flex-shrink-0">
+        <div className="flex items-center gap-4">
+          <label className="text-xs text-tinted-foreground/60 font-medium whitespace-nowrap">
+            Terminal Buffer Lines
+          </label>
+          <input
+            type="number"
+            min="10"
+            max="1000"
+            value={bufferLines}
+            onChange={(e) => {
+              const value = parseInt(e.target.value);
+              if (!isNaN(value)) {
+                handleUpdateBufferLines(value);
+              }
+            }}
+            className="w-24 px-3 py-1.5 bg-tinted border border-tinted-border rounded text-sm text-tinted-foreground focus:outline-none focus:border-accent"
+          />
+          <p className="text-xs text-tinted-foreground/50 flex-1">
+            Lines to include as context (default: 100)
+          </p>
+        </div>
+      </div>
 
       {/* Footer */}
       <div className="px-6 py-4 border-t border-tinted-border bg-tinted-muted/50 flex-shrink-0">
-        {activeTab === "agents" ? (
-          <p className="text-xs text-tinted-foreground/50">
-            Agents can be invoked in terminal prompt mode (Cmd+P) using slash
-            commands like{" "}
-            <code className="px-1 py-0.5 bg-tinted-muted rounded text-tinted-foreground/60">
-              /claude
-            </code>{" "}
-            or{" "}
-            <code className="px-1 py-0.5 bg-tinted-muted rounded text-tinted-foreground/60">
-              /codex
-            </code>
-            . The default agent is used when no slash command is specified.
-          </p>
-        ) : (
-          <p className="text-xs text-tinted-foreground/50">
-            Teams allow you to start multiple agent sessions at once. Use them
-            to quickly assemble your preferred development team.
-          </p>
-        )}
+        <p className="text-xs text-tinted-foreground/50">
+          Agents can be invoked in terminal prompt mode (Cmd+P) using slash
+          commands like{" "}
+          <code className="px-1 py-0.5 bg-tinted-muted rounded text-tinted-foreground/60">
+            /claude
+          </code>{" "}
+          or{" "}
+          <code className="px-1 py-0.5 bg-tinted-muted rounded text-tinted-foreground/60">
+            /codex
+          </code>
+          . The default agent is used when no slash command is specified.
+        </p>
       </div>
     </>
   );

@@ -80,28 +80,4 @@ describe("launchAgents", () => {
       expect.objectContaining({ command: 'claude "fix the build"' }),
     );
   });
-
-  it("launches as many agents as a team has instances, even with an old settings file's count", async () => {
-    const create = openLaunchedFrom();
-    // Teams used to save a count beside their instances, and a hand edit
-    // could leave the two disagreeing.
-    const agentInstances = {
-      claude: { count: 3, instances: [{ id: "1" }, { id: "2" }] },
-    } as AgentInstances;
-
-    await launchAgents(
-      {
-        prompt: "fix the build",
-        agentIds: ["claude"],
-        agentInstances,
-        launchTarget: "same-folder",
-      },
-      { cwd: "/repo", agents },
-    );
-
-    expect(create).toHaveBeenCalledTimes(2);
-    expect(notificationsAtom.get()).toMatchObject([
-      { kind: "success", message: "Launched 2 agents in same folder" },
-    ]);
-  });
 });

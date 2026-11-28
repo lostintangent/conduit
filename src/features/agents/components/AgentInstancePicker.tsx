@@ -16,8 +16,6 @@ type AgentInstancePickerProps = {
   agents: AgentConfig[];
   selection: AgentSelection;
   onChange: (selection: AgentSelection) => void;
-  /** Shows the selection and its instructions without letting them change. */
-  readOnly?: boolean;
 };
 
 /** Picks agents, how many instances of each to run, and their instructions. */
@@ -25,7 +23,6 @@ export function AgentInstancePicker({
   agents,
   selection,
   onChange,
-  readOnly = false,
 }: AgentInstancePickerProps) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
@@ -47,7 +44,6 @@ export function AgentInstancePicker({
             <input
               type="checkbox"
               checked={isSelected}
-              disabled={readOnly}
               onChange={() => onChange(toggleAgent(selection, agent.id))}
               className="w-4 h-4 bg-tinted border border-tinted-border rounded accent-accent"
             />
@@ -61,7 +57,7 @@ export function AgentInstancePicker({
             )}
           </label>
 
-          {isSelected && !readOnly && (
+          {isSelected && (
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -128,7 +124,6 @@ export function AgentInstancePicker({
                   <div className="pl-6">
                     <textarea
                       value={instance.instructions ?? ""}
-                      readOnly={readOnly}
                       onChange={(e) =>
                         onChange(
                           setInstructions(

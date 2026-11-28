@@ -1,7 +1,10 @@
-import type { AgentInstances, LaunchGroup } from "@features/settings/model";
+import type { AgentInstances } from "@features/settings/model";
 
-/** The agents picked for a team or a launch, and the instances of each. */
-export type AgentSelection = Pick<LaunchGroup, "agentIds" | "agentInstances">;
+/** The agents picked for a launch, and the instances of each. */
+export type AgentSelection = {
+  agentIds: string[];
+  agentInstances?: AgentInstances;
+};
 
 type Instance = NonNullable<AgentInstances[string]["instances"]>[number];
 

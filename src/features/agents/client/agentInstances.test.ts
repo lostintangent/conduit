@@ -59,8 +59,8 @@ describe("agent instances", () => {
       { id: "claude-2", instructions: "Write a changelog" },
     ]);
 
-    const team: AgentSelection = { agentIds: ["codex"] };
-    expect(setInstructions(team, "codex", 0, "Review it")).toEqual({
+    const codex: AgentSelection = { agentIds: ["codex"] };
+    expect(setInstructions(codex, "codex", 0, "Review it")).toEqual({
       agentIds: ["codex"],
       agentInstances: {
         codex: { instances: [{ id: "codex-1", instructions: "Review it" }] },

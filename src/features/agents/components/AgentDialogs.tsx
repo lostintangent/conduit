@@ -23,10 +23,7 @@ import { AgentLauncherDialog } from "./AgentLauncherDialog";
 export function AgentDialogs() {
   const launcherOpen = useSelector(agentLauncherOpenAtom);
   const cleanupSessions = useSelector(agentCleanupSessionsAtom);
-  const { agents, launchGroups } = useSettings((s) => ({
-    agents: s.agents,
-    launchGroups: s.launchGroups,
-  }));
+  const agents = useSettings((s) => s.agents);
   const closeLauncher = () => agentLauncherOpenAtom.set(false);
   const closeCleanup = () => agentCleanupSessionsAtom.set(null);
 
@@ -35,7 +32,6 @@ export function AgentDialogs() {
       <AgentLauncherDialog
         isOpen={launcherOpen}
         agents={agents}
-        launchGroups={launchGroups}
         onClose={closeLauncher}
         onLaunch={async (payload) => {
           const cwd = getActiveTabCwd(activeTabAtom.get());

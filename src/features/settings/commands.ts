@@ -39,7 +39,7 @@ export default [
   // View: Manage Agents
   {
     id: ApplicationCommands.VIEW_OPEN_AGENTS,
-    title: "Agent Teams",
+    title: "Agents",
     description: "Configure AI agents for terminal prompt mode (Cmd+/)",
     category: "View",
     run: () => settingsTabAtom.set("agents"),

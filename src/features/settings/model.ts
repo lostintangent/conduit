@@ -29,13 +29,6 @@ export type AgentInstances = {
   };
 };
 
-export type LaunchGroup = {
-  id: string;
-  name: string;
-  agentIds: string[];
-  agentInstances?: AgentInstances;
-};
-
 export type PlayButtonTarget = "hyper" | "newPane";
 
 export type TerminalLinkTarget = "pane" | "sidebar" | "default";
@@ -73,7 +66,6 @@ export type UserSettings = {
 
   // Agent settings
   agents: AgentConfig[];
-  launchGroups: LaunchGroup[];
   terminalPromptBufferLines: number;
 
   /** The buttons a pane's fan offers for opening a pane beside it */
@@ -106,7 +98,6 @@ export const defaultSettings: Omit<UserSettings, "homeDirectory"> = {
   playButtonTarget: "newPane",
 
   agents: [],
-  launchGroups: [],
   terminalPromptBufferLines: 100,
 
   paneActions: DEFAULT_PANE_ACTIONS,

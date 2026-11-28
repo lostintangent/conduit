@@ -8,7 +8,7 @@ import {
 import type { ComponentProps } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AgentLauncherDialog } from "./AgentLauncherDialog";
-import type { AgentConfig, LaunchGroup } from "@features/settings/model";
+import type { AgentConfig } from "@features/settings/model";
 
 describe("AgentLauncherDialog", () => {
   const mockAgents: AgentConfig[] = [
@@ -32,27 +32,6 @@ describe("AgentLauncherDialog", () => {
       command: "helper {arg}",
       interactiveCommand: "",
       isDefault: false,
-    },
-  ];
-
-  const mockTeams: LaunchGroup[] = [
-    {
-      id: "team-1",
-      name: "Dev Team",
-      agentIds: ["agent-1", "agent-2"],
-    },
-    {
-      id: "team-2",
-      name: "Test Team",
-      agentIds: ["agent-2"],
-      agentInstances: {
-        "agent-2": {
-          instances: [
-            { id: "agent-2-1", instructions: "Focus on tests" },
-            { id: "agent-2-2", instructions: "Focus on docs" },
-          ],
-        },
-      },
     },
   ];
 
@@ -91,8 +70,6 @@ describe("AgentLauncherDialog", () => {
     screen.getByRole<HTMLButtonElement>("button", { name: "Launch" });
   const targetSelect = () =>
     screen.getByDisplayValue<HTMLSelectElement>("Worktree");
-  const loadTeam = (name: string) =>
-    fireEvent.click(screen.getByText(name).closest("button")!);
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -128,7 +105,7 @@ describe("AgentLauncherDialog", () => {
   });
 
   describe("Agent Selection", () => {
-    it("should toggle agent selection in custom mode", () => {
+    it("should toggle agent selection", () => {
       render(dialog());
 
       expect(checkbox("Assistant").checked).toBe(false);
@@ -150,55 +127,6 @@ describe("AgentLauncherDialog", () => {
 
       fireEvent.click(checkbox("Assistant"));
       expect(count()).toBe("1 agent selected");
-    });
-  });
-
-  describe("Team Quick Launch", () => {
-    it("should display team buttons when teams are provided", () => {
-      render(dialog({ launchGroups: mockTeams }));
-
-      expect(screen.getByText("Dev Team")).toBeDefined();
-      expect(screen.getByText("Test Team")).toBeDefined();
-      expect(screen.getByText("(2)")).toBeDefined();
-    });
-
-    it("should load team configuration when team button clicked", () => {
-      render(dialog({ launchGroups: mockTeams }));
-
-      loadTeam("Dev Team");
-      expect(checkbox("Copilot").checked).toBe(true);
-      expect(checkbox("Assistant").checked).toBe(true);
-
-      loadTeam("Test Team");
-      expect(checkbox("Copilot").checked).toBe(false);
-      expect(screen.getByText(/1 agent selected/).textContent).toBe(
-        "1 agent selected (2 instances)",
-      );
-    });
-
-    it("should show Customize button in team mode", () => {
-      render(dialog({ launchGroups: mockTeams }));
-      expect(screen.queryByText("Customize")).toBeNull();
-
-      loadTeam("Dev Team");
-      fireEvent.click(checkbox("Assistant"));
-      expect(checkbox("Assistant").checked).toBe(true);
-
-      fireEvent.click(screen.getByText("Customize"));
-      fireEvent.click(checkbox("Assistant"));
-      expect(checkbox("Assistant").checked).toBe(false);
-    });
-
-    it("should show a team's instances and instructions without letting them change", () => {
-      render(dialog({ launchGroups: mockTeams }));
-
-      loadTeam("Test Team");
-      expect(plusButton("Assistant")).toBeNull();
-      fireEvent.click(screen.getByText(/Instance 1 - Special Instructions/));
-      expect(
-        screen.getByDisplayValue<HTMLTextAreaElement>("Focus on tests")
-          .readOnly,
-      ).toBe(true);
     });
   });
 
