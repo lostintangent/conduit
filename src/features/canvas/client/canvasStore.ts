@@ -4,7 +4,6 @@
  * unmount/remount cycles (e.g., switching tabs, rearranging panes).
  */
 
-import type { CanvasCommand } from "@features/canvas/components/history/canvasHistory";
 import { clearImageCache } from "@features/canvas/components/render/elements";
 import type { CanvasElement, FillStyle } from "@features/canvas/model";
 import { createAtom } from "@/createAtom";
@@ -21,23 +20,20 @@ export interface ViewportState {
 }
 
 /**
- * History state for undo/redo operations.
+ * The elements as they were before each edit, most recent last. Elements
+ * are never changed in place, so snapshots share the ones an edit left alone.
  */
 export interface CanvasHistoryState {
-  /** Commands that can be undone (most recent last) */
-  readonly undoStack: readonly CanvasCommand[];
-  /** Commands that can be redone (most recent last) */
-  readonly redoStack: readonly CanvasCommand[];
+  readonly undoStack: readonly CanvasElement[][];
+  readonly redoStack: readonly CanvasElement[][];
 }
 
-/** Empty history state */
 export const EMPTY_HISTORY: CanvasHistoryState = {
   undoStack: [],
   redoStack: [],
 };
 
-/** Maximum number of commands to retain in history */
-export const MAX_HISTORY_SIZE = 50;
+const MAX_HISTORY_SIZE = 50;
 
 export interface CanvasState {
   backgroundColor: string;
@@ -134,13 +130,101 @@ export function deleteCanvasState(paneId: string): void {
 // =============================================================================
 
 /**
- * Add an element to a canvas pane.
+ * Put elements on a pane with the history that goes with them. Only selected
+ * elements still there stay selected, and images that left let go of their
+ * decoded copy, which is decoded again if they come back.
  */
-export function addElement(paneId: string, element: CanvasElement): void {
-  updateCanvasState(paneId, (state) => ({
+function setElements(
+  paneId: string,
+  elements: CanvasElement[],
+  history: CanvasHistoryState,
+): void {
+  const state = getCanvasState(paneId);
+  const ids = new Set(elements.map((el) => el.id));
+  for (const el of state.elements) {
+    if (el.type === "image" && !ids.has(el.id)) clearImageCache(el.id);
+  }
+  setCanvasState(paneId, {
     ...state,
-    elements: [...state.elements, element],
-  }));
+    elements,
+    selectedIds: state.selectedIds.filter((id) => ids.has(id)),
+    history,
+  });
+}
+
+function pushUndo(
+  history: CanvasHistoryState,
+  before: CanvasElement[],
+): CanvasHistoryState {
+  return {
+    undoStack: [...history.undoStack, before].slice(-MAX_HISTORY_SIZE),
+    redoStack: [],
+  };
+}
+
+/**
+ * Whether an edit left every element as it was, like a drag that ended where
+ * it started. Elements are plain data, so a copy compares by its JSON.
+ */
+function unchanged(before: CanvasElement[], after: CanvasElement[]): boolean {
+  return (
+    before.length === after.length &&
+    before.every(
+      (el, i) =>
+        el === after[i] || JSON.stringify(el) === JSON.stringify(after[i]),
+    )
+  );
+}
+
+/** Make a change to a pane's elements one undo step, unless it changed none */
+function edit(
+  paneId: string,
+  change: (elements: CanvasElement[]) => CanvasElement[],
+): void {
+  const { elements, history } = getCanvasState(paneId);
+  const next = change(elements);
+  if (unchanged(elements, next)) return;
+  setElements(paneId, next, pushUndo(history, elements));
+}
+
+/**
+ * Record an edit made live, like a drag, as one undo step back to the
+ * elements it started from.
+ */
+export function recordEdit(paneId: string, before: CanvasElement[]): void {
+  const state = getCanvasState(paneId);
+  if (unchanged(before, state.elements)) return;
+  setCanvasState(paneId, {
+    ...state,
+    history: pushUndo(state.history, before),
+  });
+}
+
+export function undoCanvas(paneId: string): void {
+  const { elements, history } = getCanvasState(paneId);
+  const previous = history.undoStack.at(-1);
+  if (!previous) return;
+  setElements(paneId, previous, {
+    undoStack: history.undoStack.slice(0, -1),
+    redoStack: [...history.redoStack, elements],
+  });
+}
+
+export function redoCanvas(paneId: string): void {
+  const { elements, history } = getCanvasState(paneId);
+  const next = history.redoStack.at(-1);
+  if (!next) return;
+  setElements(paneId, next, {
+    undoStack: [...history.undoStack, elements],
+    redoStack: history.redoStack.slice(0, -1),
+  });
+}
+
+/**
+ * Add elements to a canvas pane, in front of the rest.
+ */
+export function addElements(paneId: string, added: CanvasElement[]): void {
+  edit(paneId, (elements) => [...elements, ...added]);
 }
 
 /**
@@ -163,19 +247,9 @@ export function updateElement(
  * Delete elements from a canvas pane.
  */
 export function deleteElements(paneId: string, elementIds: string[]): void {
-  // Clear image cache for deleted image elements
-  const state = getCanvasState(paneId);
-  for (const element of state.elements) {
-    if (element.type === "image" && elementIds.includes(element.id)) {
-      clearImageCache(element.id);
-    }
-  }
-
-  updateCanvasState(paneId, (s) => ({
-    ...s,
-    elements: s.elements.filter((el) => !elementIds.includes(el.id)),
-    selectedIds: s.selectedIds.filter((id) => !elementIds.includes(id)),
-  }));
+  edit(paneId, (elements) =>
+    elements.filter((el) => !elementIds.includes(el.id)),
+  );
 }
 
 /**
@@ -217,9 +291,8 @@ export function restyleElements(
   const width = patch.width !== undefined && { width: patch.width };
   const fill = "fill" in patch && { fill: patch.fill };
 
-  updateCanvasState(paneId, (s) => ({
-    ...s,
-    elements: s.elements.map((el): CanvasElement => {
+  edit(paneId, (elements) =>
+    elements.map((el): CanvasElement => {
       if (!elementIds.includes(el.id)) return el;
       switch (el.type) {
         case "stroke":
@@ -232,7 +305,7 @@ export function restyleElements(
           return el;
       }
     }),
-  }));
+  );
 }
 
 export function setBackgroundColor(paneId: string, color: string): void {
@@ -257,19 +330,7 @@ export function setSelectedIds(paneId: string, ids: string[]): void {
  * Clear all elements from a canvas pane.
  */
 export function clearCanvas(paneId: string): void {
-  // Clear image cache for all image elements
-  const state = getCanvasState(paneId);
-  for (const element of state.elements) {
-    if (element.type === "image") {
-      clearImageCache(element.id);
-    }
-  }
-
-  updateCanvasState(paneId, (s) => ({
-    ...s,
-    elements: [],
-    selectedIds: [],
-  }));
+  edit(paneId, () => []);
 }
 
 /**

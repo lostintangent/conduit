@@ -3,16 +3,19 @@ import { useImageDrop } from "@/hooks/useImageDrop";
 import { useOnHide } from "@/hooks/useOnHide";
 import {
   DEFAULT_CANVAS_STATE,
-  addElement,
+  type StylePatch,
+  addElements,
   canvasStateAtomFamily,
   clearCanvas,
   deleteElements,
+  recordEdit,
+  redoCanvas,
   restyleElements,
   setBackgroundColor,
   setSelectedIds,
   setViewport,
   toggleDotGrid,
-  updateCanvasState,
+  undoCanvas,
   updateElement,
   updateElementPosition,
 } from "@features/canvas/client/canvasStore";
@@ -25,7 +28,6 @@ import type {
   Rect,
   ShapeType,
   StrokePoint,
-  Transform,
 } from "@features/canvas/model";
 import {
   createImageElement,
@@ -36,12 +38,6 @@ import {
 } from "@features/canvas/model";
 import { useSelector } from "@tanstack/react-store";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type {
-  ElementStyle,
-  Position,
-  ShapeSize,
-} from "./history/canvasHistory";
-import { useCanvasHistory } from "./history/useCanvasHistory";
 import { renderDotGrid } from "./render/dotGrid";
 import {
   applyStrokeStyle,
@@ -255,61 +251,17 @@ export function CanvasPane({
     rotation: number;
   } | null>(null);
 
-  // For undo/redo: track the transform at the start of a resize/rotate operation
-  const transformBeforeRef = useRef<Transform | null>(null);
+  // The elements as a drag found them, so it can be undone in one step
+  const elementsBeforeDragRef = useRef<CanvasElement[] | null>(null);
 
-  // For line endpoint dragging: track both transform and size for undo/redo
-  const lineEndpointBeforeRef = useRef<{
-    transform: Transform;
-    size: { width: number; height: number };
-  } | null>(null);
-
-  const { elements, selectedIds, backgroundColor, showDotGrid, viewport } =
-    useSelector(canvasStateAtomFamily(paneId));
-
-  // Operations for undo/redo
-  const historyOperations = {
-    addElement: (element: CanvasElement) => addElement(paneId, element),
-    deleteElements: (ids: string[]) => deleteElements(paneId, ids),
-    updateElementPosition: (id: string, x: number, y: number) =>
-      updateElementPosition(paneId, id, x, y),
-    updateElementTransform: (id: string, transform: Transform) =>
-      updateElement(paneId, id, { transform }),
-    updateElementStyle: (id: string, style: ElementStyle) =>
-      restyleElements(paneId, [id], style),
-    setElements: (newElements: CanvasElement[]) =>
-      updateCanvasState(paneId, (s) => ({ ...s, elements: newElements })),
-    addElementsAtIndices: (
-      items: Array<{ element: CanvasElement; index: number }>,
-    ) =>
-      updateCanvasState(paneId, (s) => {
-        const newElements = [...s.elements];
-        for (const { element, index } of [...items].sort(
-          (a, b) => a.index - b.index,
-        )) {
-          newElements.splice(Math.min(index, newElements.length), 0, element);
-        }
-        return { ...s, elements: newElements };
-      }),
-    clearCanvas: () => clearCanvas(paneId),
-    updateLineEndpoint: (id: string, transform: Transform, size: ShapeSize) =>
-      updateElement(paneId, id, { transform, size }),
-  };
-
-  // Undo/redo history
   const {
-    canUndo,
-    canRedo,
-    recordAdd,
-    recordDelete,
-    recordMove,
-    recordTransform,
-    recordStyle,
-    recordClear,
-    recordLineEndpoint,
-    undo,
-    redo,
-  } = useCanvasHistory({ paneId, operations: historyOperations });
+    elements,
+    selectedIds,
+    backgroundColor,
+    showDotGrid,
+    viewport,
+    history,
+  } = useSelector(canvasStateAtomFamily(paneId));
 
   // Local UI state
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 600 });
@@ -367,8 +319,7 @@ export function CanvasPane({
         canvasSize.height / 2 / viewport.zoom - viewport.panY,
       );
 
-      addElement(paneId, imageElement);
-      recordAdd([imageElement]);
+      addElements(paneId, [imageElement]);
       setSelectedIds(paneId, [imageElement.id]);
       setToolInternal("select");
     } catch (err) {
@@ -591,8 +542,7 @@ export function CanvasPane({
     dragStartRef.current = null;
     dragElementStartPositions.current.clear();
     resizeStartRef.current = null;
-    transformBeforeRef.current = null;
-    lineEndpointBeforeRef.current = null;
+    elementsBeforeDragRef.current = null;
 
     // Reset marquee selection state (selection is already live, just clear the visual)
     setIsMarqueeSelecting(false);
@@ -612,8 +562,7 @@ export function CanvasPane({
         { color: strokeColor, width: strokeWidth },
         tool === "eraser",
       );
-      addElement(paneId, stroke);
-      recordAdd([stroke]);
+      addElements(paneId, [stroke]);
     }
 
     // Commit shape if drawing
@@ -637,45 +586,11 @@ export function CanvasPane({
         },
         shapePreview.rotation ?? 0,
       );
-      addElement(paneId, shape);
-      recordAdd([shape]);
+      addElements(paneId, [shape]);
     }
 
-    // Record move operation if we were dragging
-    if (isDragging && dragElementStartPositions.current.size > 0) {
-      const moves = new Map<string, { before: Position; after: Position }>();
-      for (const [id, before] of dragElementStartPositions.current) {
-        const el = elements.find((e) => e.id === id);
-        if (el) {
-          moves.set(id, {
-            before,
-            after: { x: el.transform.x, y: el.transform.y },
-          });
-        }
-      }
-      recordMove(moves);
-    }
-
-    // Record transform operation if we were resizing/rotating
-    if (activeHandle && selectedIds.length === 1) {
-      const el = elements.find((e) => e.id === selectedIds[0]);
-      if (el) {
-        // Line endpoint dragging changes both transform and size atomically
-        if (
-          (activeHandle === "line-start" || activeHandle === "line-end") &&
-          lineEndpointBeforeRef.current
-        ) {
-          const before = lineEndpointBeforeRef.current;
-          if (el.type === "shape") {
-            recordLineEndpoint(el.id, before, {
-              transform: el.transform,
-              size: el.size,
-            });
-          }
-        } else if (transformBeforeRef.current) {
-          recordTransform(el.id, transformBeforeRef.current, el.transform);
-        }
-      }
+    if (elementsBeforeDragRef.current) {
+      recordEdit(paneId, elementsBeforeDragRef.current);
     }
 
     resetInteraction();
@@ -788,7 +703,7 @@ export function CanvasPane({
     // Ctrl+Z or Cmd+Z for undo
     if ((e.ctrlKey || e.metaKey) && e.key === "z" && !e.shiftKey) {
       e.preventDefault();
-      undo();
+      undoCanvas(paneId);
     }
     // Ctrl+Shift+Z or Cmd+Shift+Z or Ctrl+Y for redo
     if (
@@ -796,7 +711,7 @@ export function CanvasPane({
       (e.ctrlKey && e.key === "y")
     ) {
       e.preventDefault();
-      redo();
+      redoCanvas(paneId);
     }
     // Ctrl+C or Cmd+C to copy selected elements or canvas
     if ((e.ctrlKey || e.metaKey) && e.key === "c") {
@@ -821,10 +736,6 @@ export function CanvasPane({
       selectedIds.length > 0
     ) {
       e.preventDefault();
-      const selectedElements = elements.filter((el) =>
-        selectedIds.includes(el.id),
-      );
-      recordDelete(selectedElements, elements);
       deleteElements(paneId, selectedIds);
     }
     // Escape to clear selection or cancel text input. Only an Escape it
@@ -893,10 +804,7 @@ export function CanvasPane({
         },
       })) as CanvasElement[];
 
-      for (const element of newElements) {
-        addElement(paneId, element);
-      }
-      recordAdd(newElements);
+      addElements(paneId, newElements);
       setSelectedIds(
         paneId,
         newElements.map((el) => el.id),
@@ -994,17 +902,7 @@ export function CanvasPane({
                 },
                 rotation: selectedElement.transform.rotation,
               };
-              // Save state for undo - for line endpoints, save size too
-              if (handle === "line-start" || handle === "line-end") {
-                if (selectedElement.type === "shape") {
-                  lineEndpointBeforeRef.current = {
-                    transform: { ...selectedElement.transform },
-                    size: { ...selectedElement.size },
-                  };
-                }
-              } else {
-                transformBeforeRef.current = { ...selectedElement.transform };
-              }
+              elementsBeforeDragRef.current = elements;
               return;
             }
           }
@@ -1027,6 +925,7 @@ export function CanvasPane({
           // Start drag
           setIsDragging(true);
           dragStartRef.current = point;
+          elementsBeforeDragRef.current = elements;
           // Store initial positions of all selected elements
           const positions = new Map<string, Point>();
           const idsToTrack = selectedIds.includes(hitElement.id)
@@ -1366,8 +1265,7 @@ export function CanvasPane({
         fontFamily: FONT_FAMILY,
         color: strokeColor,
       });
-      addElement(paneId, textElement);
-      recordAdd([textElement]); // Record for undo
+      addElements(paneId, [textElement]);
     }
     setIsAddingText(false);
   };
@@ -1385,9 +1283,6 @@ export function CanvasPane({
   // Toolbar actions
   // ---------------------------------------------------------------------------
   const handleClear = () => {
-    if (elements.length > 0) {
-      recordClear(elements); // Record for undo before clearing
-    }
     clearCanvas(paneId);
     resetZoom();
   };
@@ -1490,31 +1385,12 @@ export function CanvasPane({
 
   const selectedStyleInfo = getSelectedStyleInfo(elements, selectedIds);
 
-  // Apply a style patch to elements and record it as a single undo step
-  const restyle = (targets: CanvasElement[], patch: ElementStyle) => {
-    const changes = new Map<
-      string,
-      { before: ElementStyle; after: ElementStyle }
-    >();
-
-    for (const el of targets) {
-      if (!("style" in el)) continue;
-      const before: ElementStyle = {
-        color: el.style.color,
-        width:
-          el.type === "stroke" || el.type === "shape"
-            ? el.style.width
-            : undefined,
-        ...("fill" in patch && {
-          fill: el.type === "shape" ? el.style.fill : undefined,
-        }),
-      };
-      changes.set(el.id, { before, after: { ...before, ...patch } });
-    }
-
-    restyleElements(paneId, [...changes.keys()], patch);
-    recordStyle(changes);
-  };
+  const restyle = (targets: CanvasElement[], patch: StylePatch) =>
+    restyleElements(
+      paneId,
+      targets.map((el) => el.id),
+      patch,
+    );
 
   // Style changes update the selection in select mode, otherwise the tool defaults
   const handleColorChange = (color: string) => {
@@ -1588,10 +1464,10 @@ export function CanvasPane({
         onZoomOut={() => zoomBy(viewport.zoom / ZOOM_STEP)}
         onResetZoom={resetZoom}
         onZoomToFit={handleZoomToFit}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        onUndo={undo}
-        onRedo={redo}
+        canUndo={history.undoStack.length > 0}
+        canRedo={history.redoStack.length > 0}
+        onUndo={() => undoCanvas(paneId)}
+        onRedo={() => redoCanvas(paneId)}
         hasStylableSelection={selectedStyleInfo.hasStylableSelection}
         hasFillableSelection={selectedStyleInfo.hasFillableSelection}
         hasWidthSupport={selectedStyleInfo.hasWidthSupport}

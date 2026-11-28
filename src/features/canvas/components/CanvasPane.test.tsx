@@ -264,6 +264,17 @@ describe("CanvasPane", () => {
       expect(undoThenRedo(pane)).toEqual([[line], [moved]]);
     });
 
+    it("nothing for a drag that ends where it started", () => {
+      const { canvas, pane } = renderInTab();
+      drag(canvas, [10, 10], [30, 30]);
+      useSelectTool(pane);
+
+      drag(canvas, [20, 20], [20, 20]);
+
+      undo(pane);
+      expect(elements()).toEqual([]);
+    });
+
     it("a restyle", () => {
       const { pane } = renderInTab();
       const rect = shape("rect", "rectangle", 100);
