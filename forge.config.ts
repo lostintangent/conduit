@@ -8,7 +8,6 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { removeUnusedLocales } from "./build/scripts/macOS/remove-locales";
 
 const NATIVE_MODULES = ["node-pty", "@parcel/watcher", "@vscode/ripgrep"];
 
@@ -151,8 +150,19 @@ const config: ForgeConfig = {
         path.join(buildPath, "package.json"),
       );
     },
-    postPackage: async (_, options) => {
-      removeUnusedLocales(options.outputPaths[0], options.platform);
+    // Conduit is English only, so drop Electron's other locales
+    postPackage: async (_, { outputPaths }) => {
+      const resources = path.join(
+        outputPaths[0],
+        "Conduit.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources",
+      );
+      const unused = fs
+        .readdirSync(resources)
+        .filter((name) => name.endsWith(".lproj") && name !== "en.lproj");
+      for (const name of unused) {
+        fs.rmSync(path.join(resources, name), { recursive: true });
+      }
+      console.log(`✓ Removed ${unused.length} unused locale(s)`);
     },
   },
   makers: [

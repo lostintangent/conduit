@@ -112,12 +112,6 @@
       "rules": {
         "@typescript-eslint/no-non-null-assertion": "off"
       }
-    },
-    {
-      "files": ["forge.config.ts"],
-      "rules": {
-        "@typescript-eslint/no-var-requires": "off"
-      }
     }
   ],
   "ignorePatterns": [
