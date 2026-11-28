@@ -32,14 +32,14 @@ z-0     ────────────────────────
 
 **Purpose:** Elements within individual panes that don't need to overlay other UI.
 
-| z-index | Component             | File                                | Description                                |
-| ------- | --------------------- | ----------------------------------- | ------------------------------------------ |
-| `z-0`   | Pane content          | -                                   | Default content layer                      |
-| `z-[5]` | Inactive pane dimmer  | `TabLayout.tsx`                     | Dims non-active panes when setting enabled |
-| `z-10`  | PaneHighlight         | `PaneHighlight.tsx`                 | Active pane border animation               |
-| `z-10`  | TerminalGitStats      | `TerminalGitStats.tsx`              | Git branch/status badge                    |
-| `z-10`  | AgentSessionIndicator | `AgentSessionIndicator.tsx`         | Agent worktree merge and delete pill       |
-| `z-10`  | Resize handles        | `EditorPane.tsx`, `TreeResizer.tsx` | Panel resize handles                       |
+| z-index | Component             | File                                 | Description                                |
+| ------- | --------------------- | ------------------------------------ | ------------------------------------------ |
+| `z-0`   | Pane content          | -                                    | Default content layer                      |
+| `z-[5]` | Inactive pane dimmer  | `TabLayout.tsx`                      | Dims non-active panes when setting enabled |
+| `z-10`  | PaneHighlight         | `PaneHighlight.tsx`                  | Active pane border animation               |
+| `z-10`  | TerminalGitStats      | `TerminalGitStats.tsx`               | Git branch/status badge                    |
+| `z-10`  | AgentSessionIndicator | `AgentSessionIndicator.tsx`          | Agent worktree merge and delete pill       |
+| `z-10`  | Resize handles        | `EditorPane.tsx`, `PanelResizer.tsx` | Panel resize handles                       |
 
 ### 2. Pane Controls (z-20)
 

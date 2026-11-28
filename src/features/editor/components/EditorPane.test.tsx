@@ -26,7 +26,7 @@ import { GlobalEditorContainer } from "./GlobalEditorContainer";
 import type { BranchSelectorProps } from "./FileTreePanel/BranchSelector";
 import type { FileTreePanelProps } from "./FileTreePanel/FileTreePanel";
 import type { EditorPanelProps } from "./EditorPanel/EditorPanel";
-import type { TreeResizerProps } from "./TreeResizer";
+import type { PanelResizerProps } from "./PanelResizer";
 import { DISABLED_TRACKING } from "./hooks/useFileChangeTracking";
 import type { UnseenTrackingResult } from "./hooks/useUnseenTracking";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -264,14 +264,9 @@ vi.mock("./EditorPanel/EditorPanel", () => ({
   ),
 }));
 
-vi.mock("./TreeResizer", () => ({
-  TreeResizer: ({ onResize, currentWidth }: TreeResizerProps) => (
-    <div
-      data-testid="mock-tree-resizer"
-      onClick={() => onResize(currentWidth + 50)}
-    >
-      Resizer ({currentWidth}px)
-    </div>
+vi.mock("./PanelResizer", () => ({
+  PanelResizer: ({ onResize }: PanelResizerProps) => (
+    <div data-testid="mock-tree-resizer" onClick={() => onResize(270)} />
   ),
 }));
 
@@ -418,12 +413,12 @@ describe("EditorPane", () => {
   describe("tree resizing", () => {
     it("should update tree width when resizer is used", () => {
       renderPane();
-      const resizer = screen.getByTestId("mock-tree-resizer");
-      expect(resizer.textContent).toContain("220px"); // Default width
+      const tree = screen.getByTestId("tree-container");
+      expect(tree.style.width).toBe("220px"); // Default width
 
-      fireEvent.click(resizer);
+      fireEvent.click(screen.getByTestId("mock-tree-resizer"));
 
-      expect(resizer.textContent).toContain("270px"); // 220 + 50
+      expect(tree.style.width).toBe("270px");
     });
   });
 

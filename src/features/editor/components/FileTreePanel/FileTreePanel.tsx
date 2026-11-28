@@ -39,7 +39,7 @@ import { FileTreeChanges } from "./FileTreeChanges";
 import { FileTreeNormal, type FileTreeNormalHandle } from "./FileTreeNormal";
 import { FileTreeToolbar } from "./FileTreeToolbar";
 import { GitBranchToolbar } from "./GitBranchToolbar";
-import { PanelResizer } from "./PanelResizer";
+import { PanelResizer } from "../PanelResizer";
 
 /**
  * Handle type for imperative methods exposed by FileTreePanel.
@@ -364,9 +364,11 @@ export function FileTreePanel({
 
           {/* Resizer between file list and commit graph */}
           <PanelResizer
+            axis="y"
+            container='[data-testid="file-tree-panel"]'
             onResize={setCommitGraphHeight}
-            minHeight={minCommitGraphHeight}
-            maxHeight={maxCommitGraphHeight}
+            min={minCommitGraphHeight}
+            max={maxCommitGraphHeight}
           />
 
           {/* Commit history graph - fixed height at bottom */}

@@ -4,7 +4,7 @@
  * This component ties together all the editor subsystems:
  * - FileTreePanel for file navigation
  * - EditorPanel for file editing
- * - TreeResizer for panel resizing
+ * - PanelResizer for the tree width
  *
  * It handles responsive layout switching between split and single modes,
  * persists user preferences, and manages editor mode (normal vs diff).
@@ -33,7 +33,6 @@ import {
   FileTreePanel,
   type FileTreePanelHandle,
 } from "./FileTreePanel/FileTreePanel";
-import { TreeResizer } from "./TreeResizer";
 import type {
   CommitFileSelectEvent,
   CommitViewEvent,
@@ -42,6 +41,7 @@ import { useAutoOpenFile } from "./hooks/useAutoOpenFile";
 import { useEditorTheme } from "./hooks/useEditorTheme";
 import { useModelState } from "./hooks/useModelState";
 import { useResponsiveLayout } from "./hooks/useResponsiveLayout";
+import { PanelResizer } from "./PanelResizer";
 import { useReviewModeState } from "./hooks/useReviewModeState";
 import { useUnseenTracking } from "./hooks/useUnseenTracking";
 import { isImageFile } from "./hooks/useImagePreview";
@@ -1335,11 +1335,13 @@ export function EditorPane({
 
         {/* Tree Resizer (split mode only, hidden when tree is collapsed) */}
         {layout === "split" && showTree && (
-          <TreeResizer
-            currentWidth={treeWidth}
+          <PanelResizer
+            axis="x"
+            container='[data-testid="editor-pane"]'
             onResize={setTreeWidth}
-            minWidth={MIN_TREE_WIDTH}
-            maxWidth={MAX_TREE_WIDTH}
+            min={MIN_TREE_WIDTH}
+            max={MAX_TREE_WIDTH}
+            data-testid="tree-resizer"
           />
         )}
 
