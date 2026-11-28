@@ -2,17 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Conduit, git, launch, type Terminal, until } from "./app";
-
-/** The editor's rendered lines, joined with newlines. */
-async function textOf(editor: Locator): Promise<string> {
-  const lines = await editor.locator(".view-line").allTextContents();
-  return lines.map((line) => line.replaceAll("\u00a0", " ")).join("\n");
-}
+import {
+  type Conduit,
+  editorText,
+  git,
+  launch,
+  type Terminal,
+  until,
+} from "./app";
 
 async function waitForTextIn(editor: Locator, text: string): Promise<string> {
   return until(async () => {
-    const current = await textOf(editor);
+    const current = await editorText(editor);
     return current.includes(text) && current;
   }, `"${text}" in the editor`);
 }
@@ -80,9 +81,9 @@ describe("editor", () => {
       diffEditor().locator(".editor.modified"),
       "edited bravo",
     );
-    expect(await textOf(diffEditor().locator(".editor.original"))).toContain(
-      "bravo",
-    );
+    expect(
+      await editorText(diffEditor().locator(".editor.original")),
+    ).toContain("bravo");
   });
 
   it("opens a file from the CLI with its language's support", async () => {
@@ -125,7 +126,7 @@ describe("editor", () => {
     );
     expect(modified).toContain("export const b = 2;");
     expect(
-      await textOf(diffEditor().locator(".editor.original")),
+      await editorText(diffEditor().locator(".editor.original")),
     ).not.toContain("c = 3");
     await mode("Editor mode").click();
   });
@@ -143,7 +144,7 @@ describe("editor", () => {
       .locator("html[data-theme=light]")
       .waitFor({ state: "attached" });
     await editor().and(app.page.locator(".vs")).waitFor();
-    expect(await textOf(editor())).toContain("export const d = 4;");
+    expect(await editorText(editor())).toContain("export const d = 4;");
 
     await editor().locator(".view-lines").click();
     await app.page.keyboard.press("Meta+s");

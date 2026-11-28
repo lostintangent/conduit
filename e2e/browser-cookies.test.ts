@@ -1,21 +1,25 @@
 import fs from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import type { WorkspaceState } from "@features/workspaces/model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Conduit, inWebview, launch, until } from "./app";
+import {
+  type Conduit,
+  inWebview,
+  launch,
+  type LocalServer,
+  serve,
+  until,
+} from "./app";
 
 describe("a page's cookies", () => {
-  let server: http.Server;
-  let origin: string;
+  let server: LocalServer;
   let app: Conduit;
 
   beforeAll(async () => {
     // Only the first sign-in sets the cookie, so a page that reopens there
     // after the crash can't put a lost one back
     let signedIn = false;
-    server = http.createServer((request, response) => {
+    server = await serve((request, response) => {
       const signingIn = request.url === "/sign-in" && !signedIn;
       if (signingIn) signedIn = true;
       response.writeHead(200, {
@@ -26,16 +30,12 @@ describe("a page's cookies", () => {
       });
       response.end("<!doctype html><title>Cookies</title>");
     });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
-    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     app = await launch({ name: "browser-cookies" });
   });
 
   afterAll(async () => {
     await app?.close();
-    server?.close();
+    await server?.close();
   });
 
   /** Opens a browser pane at this path, and returns what its page's script evaluates to. */
@@ -54,7 +54,7 @@ describe("a page's cookies", () => {
     }, "the split's page");
     expect(
       await terminal.run(
-        `conduit browser-navigate -p ${paneId} ${origin}${pathname}`,
+        `conduit browser-navigate -p ${paneId} ${server.origin}${pathname}`,
       ),
     ).toBe(0);
     const webview = app.page.locator(`webview[id="${paneId}"]`);

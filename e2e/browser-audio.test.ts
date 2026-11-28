@@ -1,8 +1,14 @@
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import type { Locator } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Conduit, inWebview, launch, runCommand, until } from "./app";
+import {
+  type Conduit,
+  inWebview,
+  launch,
+  type LocalServer,
+  runCommand,
+  serve,
+  until,
+} from "./app";
 
 /**
  * A page that plays a tone when asked. An 18 kHz tone at a thousandth of full
@@ -28,18 +34,18 @@ const tone = `<!doctype html><title>Tone</title><script>
   }
 </script>`;
 
-const server = http.createServer((_, response) => {
-  response.writeHead(200, { "content-type": "text/html" });
-  response.end(tone);
-});
+let server: LocalServer;
 let site: string;
 
 beforeAll(async () => {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  site = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  server = await serve((_, response) => {
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(tone);
+  });
+  site = server.origin;
 });
 
-afterAll(() => server.close());
+afterAll(() => server?.close());
 
 /**
  * Two tabs: one with a page, and one with a shell beside a page, whose tab

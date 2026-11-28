@@ -1,19 +1,20 @@
 import fs from "node:fs";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type Conduit,
   inWebview,
   launch,
+  type LocalServer,
   pressInPage,
+  serve,
   type Terminal,
   until,
 } from "./app";
 
 describe("the browser's address bar", () => {
-  let server: http.Server;
+  let server: LocalServer;
   let origin: string;
   let app: Conduit;
   let terminal: Terminal;
@@ -35,25 +36,16 @@ describe("the browser's address bar", () => {
     }
   };
 
-  /** Starts a server for the pages, on the port if it's given. */
-  async function startServer(port = 0) {
-    const started = http.createServer(servePage);
-    await new Promise<void>((resolve) =>
-      started.listen(port, "127.0.0.1", resolve),
-    );
-    return started;
-  }
-
   beforeAll(async () => {
-    server = await startServer();
-    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    server = await serve(servePage);
+    origin = server.origin;
     app = await launch({ name: "browser-address" });
     terminal = await app.terminal();
   });
 
   afterAll(async () => {
     await app?.close();
-    server?.close();
+    await server?.close();
   });
 
   /** Runs a conduit command and parses what it printed as JSON. */
@@ -134,10 +126,9 @@ describe("the browser's address bar", () => {
 
   /** A port that nothing answers on, until a test starts a server there */
   async function deadPort() {
-    const dead = await startServer();
-    const { port } = dead.address() as AddressInfo;
-    await new Promise((resolve) => dead.close(resolve));
-    return port;
+    const dead = await serve();
+    await dead.close();
+    return dead.port;
   }
 
   it("tries a page again once something answers at its address, and gives it the keys back", async () => {
@@ -155,7 +146,7 @@ describe("the browser's address bar", () => {
       .getByText(`Conduit can't connect to 127.0.0.1:${port}.`)
       .waitFor();
 
-    const revived = await startServer(port);
+    const revived = await serve(servePage, port);
     try {
       await waitForPageEvent("did-navigate", () =>
         app.page.getByRole("button", { name: "Try Again" }).click(),
@@ -180,7 +171,7 @@ describe("the browser's address bar", () => {
         expect.objectContaining({ url: `http://127.0.0.1:${port}/page` }),
       ]);
     } finally {
-      revived.close();
+      await revived.close();
     }
   });
 

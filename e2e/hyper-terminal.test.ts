@@ -1,21 +1,24 @@
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Conduit, inWebview, launch, newHome, until } from "./app";
+import {
+  type Conduit,
+  inWebview,
+  launch,
+  type LocalServer,
+  newHome,
+  serve,
+  until,
+} from "./app";
 
-let server: http.Server;
-let origin: string;
+let server: LocalServer;
 
 beforeAll(async () => {
-  server = http.createServer((_request, response) => {
+  server = await serve((_request, response) => {
     response.writeHead(200, { "content-type": "text/html" });
     response.end(
       "<!doctype html><title>Page</title><body style='background: rgb(255, 0, 255)'>",
     );
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
 afterAll(() => server?.close());
@@ -39,7 +42,7 @@ describe("a hyper terminal", () => {
           cwd: project,
           file: path.join(project, "notes.txt"),
         },
-        { id: "Split-page", type: "browser", url: `${origin}/` },
+        { id: "Split-page", type: "browser", url: `${server.origin}/` },
       ],
       layout: {
         id: "Split-layout",

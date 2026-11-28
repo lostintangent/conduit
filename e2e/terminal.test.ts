@@ -2,7 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Locator } from "playwright-core";
-import { type Conduit, git, launch, type Terminal, until } from "./app";
+import {
+  type Conduit,
+  git,
+  isRunning,
+  launch,
+  type Terminal,
+  until,
+} from "./app";
 
 /** The part of the window's API that watches files and repos. */
 interface Watching {
@@ -549,13 +556,4 @@ describe("terminal and CLI", () => {
 async function shellPid(shell: Terminal) {
   expect(await shell.run("echo pid-$$")).toBe(0);
   return Number((await shell.text()).match(/^pid-(\d+)$/m)?.[1]);
-}
-
-function isRunning(pid: number) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
 }

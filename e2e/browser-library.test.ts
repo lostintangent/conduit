@@ -1,19 +1,19 @@
 import fs from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type Conduit,
   inWebview,
   launch,
+  type LocalServer,
   navigateInWebview,
+  serve,
   type Terminal,
   until,
 } from "./app";
 
 describe("the browser's history and favorites", () => {
-  let server: http.Server;
+  let server: LocalServer;
   let origin: string;
   /** An address nothing answers at, whose page fails to load */
   let deadUrl: string;
@@ -21,22 +21,18 @@ describe("the browser's history and favorites", () => {
   let terminal: Terminal;
 
   beforeAll(async () => {
-    server = http.createServer((request, response) => {
+    server = await serve((request, response) => {
       response.writeHead(200, { "content-type": "text/html" });
       const name = request.url!.slice(1);
       response.end(
         `<!doctype html><title>${name}</title><a href="/two">Two</a>`,
       );
     });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
-    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    origin = server.origin;
 
-    const dead = http.createServer();
-    await new Promise<void>((resolve) => dead.listen(0, "127.0.0.1", resolve));
-    deadUrl = `http://127.0.0.1:${(dead.address() as AddressInfo).port}/`;
-    await new Promise((resolve) => dead.close(resolve));
+    const dead = await serve();
+    await dead.close();
+    deadUrl = `${dead.origin}/`;
 
     app = await launch({
       name: "browser-library",
@@ -52,7 +48,7 @@ describe("the browser's history and favorites", () => {
 
   afterAll(async () => {
     await app?.close();
-    server?.close();
+    await server?.close();
   });
 
   const readConduitFile = (name: string) =>

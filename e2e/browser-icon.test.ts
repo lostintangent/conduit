@@ -1,12 +1,13 @@
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import type { Locator } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type Conduit,
   launch,
+  type LocalServer,
   navigateInWebview,
   runCommand,
+  serve,
   until,
 } from "./app";
 
@@ -34,7 +35,10 @@ const heldIcons: (() => void)[] = [];
 /** The icons asked for, and the cookies they were asked for with */
 const iconRequests: { url: string; cookie?: string }[] = [];
 
-function serve(request: http.IncomingMessage, response: http.ServerResponse) {
+function servePage(
+  request: http.IncomingMessage,
+  response: http.ServerResponse,
+) {
   const [type, body] = files[request.url!] ?? ["text/html", "Not found"];
   if (type.startsWith("image/")) {
     iconRequests.push({
@@ -62,27 +66,21 @@ function answerHeldIcons() {
 }
 
 /** Two sites, as the same pages on two hosts, which don't share cookies */
-const servers = [http.createServer(serve), http.createServer(serve)];
+let servers: LocalServer[];
 let site: string;
 let other: string;
 
 beforeAll(async () => {
-  [site, other] = await Promise.all(
-    servers.map(async (server, index) => {
-      await new Promise<void>((resolve) =>
-        server.listen(0, "127.0.0.1", resolve),
-      );
-      const host = index === 0 ? "localhost" : "127.0.0.1";
-      return `http://${host}:${(server.address() as AddressInfo).port}`;
-    }),
-  );
+  servers = await Promise.all([serve(servePage), serve(servePage)]);
+  site = `http://localhost:${servers[0].port}`;
+  other = servers[1].origin;
   // Links to the first site's icon, as gist.github.com does to GitHub's
   files["/elsewhere"] = ["text/html", page("Elsewhere", `${site}/square.svg`)];
 });
 
-afterAll(() => {
+afterAll(async () => {
   answerHeldIcons();
-  for (const server of servers) server.close();
+  await Promise.all(servers?.map((server) => server.close()) ?? []);
 });
 
 /**
@@ -334,12 +332,9 @@ describe("a page's icon", () => {
   });
 
   it("gives way to a spinner that goes when a new site's page has none, or doesn't load", async () => {
-    const closed = http.createServer();
-    await new Promise<void>((resolve) =>
-      closed.listen(0, "127.0.0.1", resolve),
-    );
-    const nowhere = `http://127.0.0.1:${(closed.address() as AddressInfo).port}/`;
-    await new Promise((resolve) => closed.close(resolve));
+    const closed = await serve();
+    await closed.close();
+    const nowhere = `${closed.origin}/`;
 
     for (const url of [`${other}/plain`, nowhere]) {
       await go(`${site}/square`, /^Square/);

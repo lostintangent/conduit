@@ -1,37 +1,32 @@
 import fs from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import type { Locator } from "playwright-core";
 import { afterAll, aroundEach, beforeAll, describe, expect, it } from "vitest";
 import {
   type Conduit,
+  editorText,
   git,
   happens,
   inWebview,
   launch,
+  type LocalServer,
   pressInPage,
   runCommand,
+  serve,
   Terminal,
   until,
 } from "./app";
-
-/** The editor's rendered lines, joined with newlines. */
-async function textOf(editor: Locator): Promise<string> {
-  const lines = await editor.locator(".view-line").allTextContents();
-  return lines.map((line) => line.replaceAll("\u00a0", " ")).join("\n");
-}
 
 describe("a quick pane", () => {
   let app: Conduit;
   let project: string;
   let shell: Terminal;
   let quickTerminals = 0;
-  let server: http.Server;
+  let server: LocalServer;
   let origin: string;
 
   beforeAll(async () => {
-    server = http.createServer((request, response) => {
+    server = await serve((request, response) => {
       response.writeHead(200, { "content-type": "text/html" });
       if (request.url === "/field") {
         response.end(
@@ -42,10 +37,7 @@ describe("a quick pane", () => {
       const name = request.url === "/one" ? "One" : "Two";
       response.end(`<!doctype html><title>Page ${name}</title><p>${name}</p>`);
     });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
-    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    origin = server.origin;
 
     const tab = (id: string, pane: object) => ({
       id,
@@ -85,7 +77,7 @@ describe("a quick pane", () => {
 
   afterAll(async () => {
     await app?.close();
-    server?.close();
+    await server?.close();
   });
 
   const quickPanes = () => app.page.locator("[data-quick-pane]");
@@ -157,7 +149,7 @@ describe("a quick pane", () => {
   async function quickEditorWith(text: string): Promise<Locator> {
     const editor = frontEditor();
     await until(
-      async () => (await textOf(editor)).includes(text),
+      async () => (await editorText(editor)).includes(text),
       `"${text}" in the quick editor`,
     );
     await until(() => editorFocused(editor), "focus in the quick editor");
@@ -180,7 +172,7 @@ describe("a quick pane", () => {
     await app.page.keyboard.press("Enter");
     await palette.waitFor({ state: "hidden" });
     await until(
-      async () => (await textOf(frontEditor())).includes("bravo"),
+      async () => (await editorText(frontEditor())).includes("bravo"),
       "b.txt in the quick editor",
     );
 
@@ -629,10 +621,10 @@ describe("a quick pane", () => {
     );
     await quickPaneCount(2);
     await until(
-      async () => /alpha|bravo/.test(await textOf(frontEditor())),
+      async () => /alpha|bravo/.test(await editorText(frontEditor())),
       "a file in the front quick editor",
     );
-    const [first, second] = (await textOf(frontEditor())).includes("alpha")
+    const [first, second] = (await editorText(frontEditor())).includes("alpha")
       ? ["a", "b"]
       : ["b", "a"];
 
@@ -686,7 +678,7 @@ describe("a quick pane", () => {
     // finds that git rewrote the file
     await until(
       async () =>
-        !(await textOf(message)).includes("Commit from a quick terminal"),
+        !(await editorText(message)).includes("Commit from a quick terminal"),
       "git's new message template",
     );
     await app.page.keyboard.type("Commit from a tab");
@@ -701,7 +693,7 @@ describe("a quick pane", () => {
     expect(await stripTabs().count()).toBe(3);
     await stripTabs().nth(2).and(selectedTab()).waitFor({ state: "attached" });
     await until(() => editorFocused(editor), "focus in the editor's tab");
-    expect(await textOf(editor)).toContain("Commit from a tab");
+    expect(await editorText(editor)).toContain("Commit from a tab");
     expect(lastCommit()).not.toBe("Commit from a tab");
     await app.page
       .locator("[data-editor-pane-anchor]")

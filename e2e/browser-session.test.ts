@@ -1,9 +1,15 @@
 import fs from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Conduit, inWebview, launch, type Terminal, until } from "./app";
+import {
+  type Conduit,
+  inWebview,
+  launch,
+  type LocalServer,
+  serve,
+  type Terminal,
+  until,
+} from "./app";
 
 // Records the keys a page gets, to tell which page has the keyboard
 const recordKeys = `<script>
@@ -44,7 +50,7 @@ interface Pane {
 }
 
 describe("a page's new tabs and popups", () => {
-  let server: http.Server;
+  let server: LocalServer;
   let origin: string;
   let app: Conduit;
   let terminal: Terminal;
@@ -52,7 +58,7 @@ describe("a page's new tabs and popups", () => {
   const userAgents = new Set<string>();
 
   beforeAll(async () => {
-    server = http.createServer((request, response) => {
+    server = await serve((request, response) => {
       requested.push(request.url!);
       userAgents.add(request.headers["user-agent"]!);
       if (request.url === "/authorize") {
@@ -71,10 +77,7 @@ describe("a page's new tabs and popups", () => {
         pages[request.url!] ?? `<title>${request.url}</title>${recordKeys}`,
       );
     });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
-    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    origin = server.origin;
     app = await launch({
       name: "browser-session",
       // Outlines the active pane, so a test can see which one it is
@@ -85,7 +88,7 @@ describe("a page's new tabs and popups", () => {
 
   afterAll(async () => {
     await app?.close();
-    server?.close();
+    await server?.close();
   });
 
   async function browserPanes(): Promise<Pane[]> {

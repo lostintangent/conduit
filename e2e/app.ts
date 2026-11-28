@@ -3,6 +3,8 @@
 // window over the Chrome DevTools Protocol with Playwright.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -226,6 +228,37 @@ export async function navigateInWebview(
     webview,
     `setTimeout(() => { location.href = ${JSON.stringify(url)} })`,
   );
+}
+
+/** A local server for a test's pages. */
+export interface LocalServer {
+  origin: string;
+  port: number;
+  /** Stops listening, so its port refuses connections once this resolves. */
+  close(): Promise<void>;
+}
+
+/** Serves `handler`'s pages on 127.0.0.1, at `port` if it's given. */
+export async function serve(
+  handler?: http.RequestListener,
+  port = 0,
+): Promise<LocalServer> {
+  const server = http.createServer(handler);
+  await new Promise<void>((resolve) =>
+    server.listen(port, "127.0.0.1", resolve),
+  );
+  const bound = (server.address() as AddressInfo).port;
+  return {
+    origin: `http://127.0.0.1:${bound}`,
+    port: bound,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+/** An editor's rendered lines, joined with newlines. */
+export async function editorText(editor: Locator): Promise<string> {
+  const lines = await editor.locator(".view-line").allTextContents();
+  return lines.map((line) => line.replaceAll("\u00a0", " ")).join("\n");
 }
 
 /** Runs git in `cwd` without your global or system config. */

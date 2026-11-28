@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import type { Dialog } from "playwright-core";
 import {
@@ -17,8 +16,10 @@ import {
   happens,
   inWebview,
   launch,
+  type LocalServer,
   pressInPage,
   runCommand,
+  serve,
   type Terminal,
   until,
 } from "./app";
@@ -40,7 +41,7 @@ interface Pane {
 }
 
 describe("browser automation from the CLI", () => {
-  let server: http.Server;
+  let server: LocalServer;
   let url: string;
   let app: Conduit;
   let terminal: Terminal;
@@ -50,7 +51,7 @@ describe("browser automation from the CLI", () => {
   const stalled: http.ServerResponse[] = [];
 
   beforeAll(async () => {
-    server = http.createServer((request, response) => {
+    server = await serve((request, response) => {
       requested.push(request.url!);
       response.writeHead(200, { "content-type": "text/html" });
       if (request.url === "/stalled") {
@@ -74,10 +75,7 @@ describe("browser automation from the CLI", () => {
         response.end(page);
       }
     });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
-    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    url = `${server.origin}/`;
     app = await launch({
       name: "browser",
       // Outlines the active pane, so a test can see which one it is
@@ -89,7 +87,7 @@ describe("browser automation from the CLI", () => {
   afterAll(async () => {
     for (const response of stalled) response.end();
     await app?.close();
-    server?.close();
+    await server?.close();
   });
 
   /** Runs a conduit command and parses what it printed as JSON. */

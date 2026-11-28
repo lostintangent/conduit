@@ -1,10 +1,15 @@
 import fs from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import type { WorkspaceState } from "@features/workspaces/model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Conduit, inWebview, launch, until } from "./app";
+import {
+  type Conduit,
+  inWebview,
+  launch,
+  type LocalServer,
+  serve,
+  until,
+} from "./app";
 
 const pages: Record<string, string> = {
   "/first": "<!doctype html><title>First</title>",
@@ -14,18 +19,17 @@ const pages: Record<string, string> = {
 <div style="height: 6000px"></div>`,
 };
 
-let server: http.Server;
+let server: LocalServer;
 let origin: string;
 const requested: string[] = [];
 
 beforeAll(async () => {
-  server = http.createServer((request, response) => {
+  server = await serve((request, response) => {
     if (request.url !== "/favicon.ico") requested.push(request.url!);
     response.writeHead(200, { "content-type": "text/html" });
     response.end(pages[request.url!] ?? "");
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  origin = server.origin;
 });
 
 afterAll(() => server?.close());

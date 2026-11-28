@@ -1,16 +1,21 @@
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Conduit, inWebview, launch, type Terminal, until } from "./app";
+import {
+  type Conduit,
+  inWebview,
+  launch,
+  type LocalServer,
+  serve,
+  type Terminal,
+  until,
+} from "./app";
 
 describe("find in a browser page", () => {
-  let server: http.Server;
-  let origin: string;
+  let server: LocalServer;
   let app: Conduit;
   let terminal: Terminal;
 
   beforeAll(async () => {
-    server = http.createServer((request, response) => {
+    server = await serve((request, response) => {
       response.writeHead(200, { "content-type": "text/html" });
       if (request.url === "/own-find") {
         // Like a document editor, which has its own find
@@ -30,17 +35,13 @@ describe("find in a browser page", () => {
         );
       }
     });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
-    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     app = await launch({ name: "browser-find" });
     terminal = await app.terminal();
   });
 
   afterAll(async () => {
     await app?.close();
-    server?.close();
+    await server?.close();
   });
 
   const webview = () => app.page.locator("webview").first();
@@ -54,7 +55,7 @@ describe("find in a browser page", () => {
 
   /** Loads the page at the path, once its title says it's there. */
   async function open(path: string, title: string) {
-    await inPage(`location.href = ${JSON.stringify(origin + path)}`);
+    await inPage(`location.href = ${JSON.stringify(server.origin + path)}`);
     await until(
       () => inPage<boolean>(`document.title === ${JSON.stringify(title)}`),
       `${path} to load`,

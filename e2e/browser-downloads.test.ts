@@ -1,15 +1,22 @@
 import fs from "node:fs";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Conduit, inWebview, launch, type Terminal, until } from "./app";
+import {
+  type Conduit,
+  inWebview,
+  launch,
+  type LocalServer,
+  serve,
+  type Terminal,
+  until,
+} from "./app";
 
 const REPORT = "a,b\n1,2\n";
 const BIG = 1_000_000;
 
 describe("a page's downloads", () => {
-  let server: http.Server;
+  let server: LocalServer;
   let origin: string;
   let app: Conduit;
   let terminal: Terminal;
@@ -17,7 +24,7 @@ describe("a page's downloads", () => {
   const held: http.ServerResponse[] = [];
 
   beforeAll(async () => {
-    server = http.createServer((request, response) => {
+    server = await serve((request, response) => {
       const name = request.url!.slice(1);
       const attachment = {
         "content-type": "application/octet-stream",
@@ -49,10 +56,7 @@ describe("a page's downloads", () => {
 <a id="broken" href="/broken.zip">Broken</a>`);
       }
     });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
-    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    origin = server.origin;
     app = await launch({
       name: "browser-downloads",
       files: { "Downloads/report.csv": "an older report" },
@@ -63,7 +67,7 @@ describe("a page's downloads", () => {
   afterAll(async () => {
     for (const response of held) response.destroy();
     await app?.close();
-    server?.close();
+    await server?.close();
   });
 
   const downloads = () => path.join(app.home, "Downloads");
