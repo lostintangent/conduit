@@ -488,17 +488,17 @@ describe("CommandRegistry", () => {
       const command: CommandDescriptor = {
         id: "test.command",
         title: "Test Command",
-        menu: { id: MenuId.CommandPalette },
+        menu: { id: MenuId.PaneContext },
         run: () => {},
       };
 
       const disposable = registryWithMenus.registerCommand(command);
 
-      expect(menuRegistry.getMenuItems(MenuId.CommandPalette)).toHaveLength(1);
+      expect(menuRegistry.getMenuItems(MenuId.PaneContext)).toHaveLength(1);
 
       disposable.dispose();
 
-      expect(menuRegistry.getMenuItems(MenuId.CommandPalette)).toHaveLength(0);
+      expect(menuRegistry.getMenuItems(MenuId.PaneContext)).toHaveLength(0);
     });
   });
 });

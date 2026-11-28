@@ -6,13 +6,17 @@ import {
 } from "@/commands";
 import { ContextKey } from "@/commands/contextKeys/ContextKey";
 import { parseKeybinding } from "@/commands/keybindings/parser";
-import { updateKeybindingsAtom } from "@/commands/keybindings/updateKeybindingsAtom";
 import { formatKeybindingForDisplay } from "@/commands/keybindings/utils";
 import { useCommands } from "@/commands/hooks/useCommands";
+import { keybindingsAtom } from "@features/workbench/client/atoms";
 import { act, renderHook } from "@testing-library/react";
 import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { commandContext } from "../fixtures";
+
+function updateKeybindingsAtom() {
+  keybindingsAtom.set(getKeybindingRegistry().getAllKeybindings());
+}
 
 describe("useCommands", () => {
   let commandRegistry: ReturnType<typeof getCommandRegistry>;

@@ -57,7 +57,7 @@ describe("menuContextBuilders", () => {
 
   describe("getMenuContextBuilder", () => {
     it("should return undefined for unregistered menu ID", () => {
-      expect(getMenuContextBuilder(MenuId.EditorContext)).toBeUndefined();
+      expect(getMenuContextBuilder(MenuId.QuickPane)).toBeUndefined();
     });
 
     it("should return the registered builder", () => {

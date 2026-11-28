@@ -7,12 +7,11 @@ import {
   type KeybindingRegistry,
 } from "@/commands";
 import { registerApplicationCommands } from "@/commands/applicationCommands";
-import { updateKeybindingsAtom } from "@/commands/keybindings/updateKeybindingsAtom";
 import {
   getUserKeybindingsPath,
   loadUserKeybindings,
+  watchKeybindingsFile,
 } from "@/commands/keybindings/userKeybindings";
-import { watchKeybindingsFile } from "@/commands/keybindings/watchKeybindings";
 import {
   activeTabAtom,
   activeTabIdAtom,
@@ -110,15 +109,13 @@ export function useCommandSystem(
       // Register menu context builders
       registerMenuContextBuilders();
 
-      // Load user keybindings if homeDirectory is available
+      // Populate keybindings atom, with user overrides if homeDirectory is available
       if (homeDirectory) {
         const keybindingsPath = getUserKeybindingsPath(homeDirectory);
         await loadUserKeybindings(keybindingRegistry, keybindingsPath);
+      } else {
+        setKeybindings(keybindingRegistry.getAllKeybindings());
       }
-
-      // Populate keybindings atom with initial bindings (including user overrides)
-      const allKeybindings = keybindingRegistry.getAllKeybindings();
-      setKeybindings(allKeybindings);
 
       // Set up initial context builder immediately so keybinding listener can attach.
       // The context builder will be updated with fresh state in a subsequent effect,
@@ -344,20 +341,9 @@ export function useCommandSystem(
 
     const keybindingsPath = getUserKeybindingsPath(homeDirectory);
 
-    const unwatch = watchKeybindingsFile(keybindingsPath, async () => {
-      try {
-        console.log("Keybindings file changed, reloading...");
-        // Reload keybindings from file
-        await loadUserKeybindings(
-          commandSystem.keybindingRegistry,
-          keybindingsPath,
-        );
-        // Update global atom for reactive components
-        updateKeybindingsAtom();
-      } catch (error) {
-        console.error("Failed to reload keybindings after file change:", error);
-      }
-    });
+    const unwatch = watchKeybindingsFile(keybindingsPath, () =>
+      loadUserKeybindings(commandSystem.keybindingRegistry, keybindingsPath),
+    );
 
     return () => {
       unwatch();

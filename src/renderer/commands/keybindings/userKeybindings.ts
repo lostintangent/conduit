@@ -1,12 +1,7 @@
-import {
-  parseKeybindingsFile,
-  isRemovalBinding,
-  getRemovalCommandId,
-} from "./keybindingsFile";
+import { keybindingsAtom } from "@features/workbench/client/atoms";
 import type { KeybindingRegistry } from "./KeybindingRegistry";
 import type { CommandRegistry } from "../core/CommandRegistryImpl";
 import { USER_KEYBINDING_WEIGHT, type UserKeybinding } from "./types";
-import { updateKeybindingsAtom } from "./updateKeybindingsAtom";
 
 /**
  * Get the path to the user keybindings file
@@ -26,7 +21,7 @@ function getParentDirectory(filePath: string): string {
 
 /**
  * Read user keybindings from file
- * Returns empty array if file doesn't exist
+ * Returns empty array if the file doesn't exist or doesn't parse
  */
 async function readUserKeybindingsFile(
   filePath: string,
@@ -36,16 +31,27 @@ async function readUserKeybindingsFile(
     return [];
   }
 
+  let content: string;
   try {
-    const content = await window.conduit.files.readTextFile(filePath);
-    if (!content) return [];
-    return parseKeybindingsFile(content);
+    content = await window.conduit.files.readTextFile(filePath);
   } catch (error: any) {
     // File doesn't exist yet, that's ok - start with empty array
     if (error?.message?.includes("ENOENT")) {
       return [];
     }
     throw error;
+  }
+  if (!content) return [];
+
+  try {
+    const parsed = JSON.parse(content);
+    if (!Array.isArray(parsed)) {
+      throw new Error("Keybindings file must be an array");
+    }
+    return parsed;
+  } catch (error) {
+    console.error("Failed to parse keybindings file:", error);
+    return [];
   }
 }
 
@@ -67,27 +73,18 @@ async function writeUserKeybindingsFile(
 }
 
 /**
- * Load user keybindings from file
- *
- * Note: window.conduit API is defined globally in src/renderer/global.d.ts
+ * Apply the user keybindings file to the registry, then publish the
+ * registry to the global atom for reactive components
  */
 export async function loadUserKeybindings(
   keybindingRegistry: KeybindingRegistry,
   filePath: string,
 ): Promise<void> {
   try {
-    // Read file using fs API
-    const content = await window.conduit?.files?.readTextFile?.(filePath);
-    if (!content) return;
-
-    const userBindings = parseKeybindingsFile(content);
-
-    // Apply user keybindings with higher weight
-    for (const binding of userBindings) {
-      if (isRemovalBinding(binding.command)) {
-        // Remove keybinding for this command
-        const commandId = getRemovalCommandId(binding.command);
-        keybindingRegistry.unregister(commandId);
+    for (const binding of await readUserKeybindingsFile(filePath)) {
+      // A command prefixed with "-" removes that command's keybindings
+      if (binding.command.startsWith("-")) {
+        keybindingRegistry.unregister(binding.command.substring(1));
       } else {
         // Unregister all existing keybindings for this command first
         // (removes defaults so only the user's binding is active)
@@ -101,12 +98,11 @@ export async function loadUserKeybindings(
         );
       }
     }
-  } catch (error: any) {
-    // Don't log error if file doesn't exist yet - that's expected on first run
-    if (!error?.message?.includes("ENOENT")) {
-      console.error("Failed to load user keybindings:", error);
-    }
+  } catch (error) {
+    console.error("Failed to load user keybindings:", error);
   }
+
+  keybindingsAtom.set(keybindingRegistry.getAllKeybindings());
 }
 
 /**
@@ -153,8 +149,7 @@ export async function saveUserKeybinding(
     USER_KEYBINDING_WEIGHT,
   );
 
-  // Update global atom for reactive components
-  updateKeybindingsAtom();
+  keybindingsAtom.set(keybindingRegistry.getAllKeybindings());
 }
 
 /**
@@ -186,8 +181,7 @@ export async function removeUserKeybinding(
   // Restore defaults
   restoreDefaultKeybindings(commandId, commandRegistry, keybindingRegistry);
 
-  // Update global atom for reactive components
-  updateKeybindingsAtom();
+  keybindingsAtom.set(keybindingRegistry.getAllKeybindings());
 }
 
 /**
@@ -216,4 +210,43 @@ export function restoreDefaultKeybindings(
       keybindingRegistry.register(commandId, binding, 0); // Default weight
     }
   }
+}
+
+/**
+ * Watch the keybindings file for changes using fs subscription API
+ */
+export function watchKeybindingsFile(
+  filePath: string,
+  onChanged: () => void,
+): () => void {
+  if (!window.conduit?.files?.subscribe) {
+    console.warn("window.conduit.files.subscribe is not available");
+    return () => {};
+  }
+
+  let subscriptionId: string | null = null;
+  let ipcCleanup: (() => void) | null = null;
+
+  const cwd = getParentDirectory(filePath);
+
+  window.conduit.files
+    .subscribe(cwd, filePath)
+    .then((subId) => {
+      subscriptionId = subId;
+      ipcCleanup = window.conduit.files.on("fileContentChanged", (payload) => {
+        if (payload.subscriptionId !== subscriptionId) return;
+        console.log("Keybindings file changed, reloading...");
+        onChanged();
+      });
+    })
+    .catch((error) => {
+      console.error("Failed to watch keybindings file:", error);
+    });
+
+  return () => {
+    ipcCleanup?.();
+    if (subscriptionId) {
+      window.conduit?.files?.unsubscribe?.(subscriptionId);
+    }
+  };
 }

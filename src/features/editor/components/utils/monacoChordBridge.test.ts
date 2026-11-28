@@ -23,8 +23,7 @@ vi.mock("monaco-editor", async () => {
 async function bridgeFreshApp() {
   vi.resetModules();
   const commands = await import("@/commands");
-  const { updateKeybindingsAtom } =
-    await import("@/commands/keybindings/updateKeybindingsAtom");
+  const { keybindingsAtom } = await import("@features/workbench/client/atoms");
   const { bridgeAppChords } =
     await import("@features/editor/components/utils/monacoChordBridge");
   const { keybindingLabel } =
@@ -49,7 +48,8 @@ async function bridgeFreshApp() {
   return {
     commandRegistry: commands.getCommandRegistry(),
     keybindingRegistry: commands.getKeybindingRegistry(),
-    updateKeybindingsAtom,
+    updateKeybindingsAtom: () =>
+      keybindingsAtom.set(commands.getKeybindingRegistry().getAllKeybindings()),
     bridgedRules,
     /** The chords Monaco currently has bound to the bridge, by app command */
     bridgedChords: () =>

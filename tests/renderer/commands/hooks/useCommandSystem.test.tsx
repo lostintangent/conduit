@@ -502,6 +502,13 @@ describe("useCommandSystem", () => {
         expect(fileChangedListener).not.toBeNull();
       });
 
+      mockReadTextFile.mockResolvedValue(
+        JSON.stringify([{ key: "Cmd+Shift+9", command: "test.reloaded" }]),
+      );
+      const consoleLogSpy = vi
+        .spyOn(console, "log")
+        .mockImplementation(() => {});
+
       // Trigger file change
       if (fileChangedListener) {
         fileChangedListener({
@@ -510,14 +517,16 @@ describe("useCommandSystem", () => {
         });
       }
 
-      // Should have attempted to read the file
+      // The reload publishes the file's bindings, and says so once
       await waitFor(() => {
-        expect(mockReadTextFile).toHaveBeenCalledWith(
-          "/test/home/.conduit/keybindings.json",
-        );
+        expect(keybindingsAtom.get().has("test.reloaded")).toBe(true);
       });
+      expect(consoleLogSpy.mock.calls).toEqual([
+        ["Keybindings file changed, reloading..."],
+      ]);
 
       // Restore
+      consoleLogSpy.mockRestore();
       window.conduit = originalConduit;
     });
   });

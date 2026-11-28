@@ -5,12 +5,8 @@ import type { LucideIcon } from "lucide-react";
  * Menu location identifiers
  */
 export enum MenuId {
-  CommandPalette = "CommandPalette",
   PaneContext = "PaneContext",
   TabContext = "TabContext",
-  TitleBar = "TitleBar",
-  EditorContext = "EditorContext",
-  TerminalContext = "TerminalContext",
   FileTreeContext = "FileTreeContext",
   /** The buttons over the front quick pane */
   QuickPane = "QuickPane",

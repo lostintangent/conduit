@@ -5,11 +5,12 @@ import {
   removeUserKeybinding,
   restoreDefaultKeybindings,
   getUserKeybindingsPath,
+  watchKeybindingsFile,
 } from "@/commands/keybindings/userKeybindings";
 import { KeybindingRegistry } from "@/commands/keybindings/KeybindingRegistry";
 import { CommandRegistry } from "@/commands/core/CommandRegistryImpl";
 import { ContextKeyService } from "@/commands/contextKeys/ContextKeyServiceImpl";
-import * as updateKeybindingsAtomModule from "@/commands/keybindings/updateKeybindingsAtom";
+import { keybindingsAtom } from "@features/workbench/client/atoms";
 
 // Helper to create a minimal mock of window.conduit
 function createMockConduit(
@@ -17,6 +18,9 @@ function createMockConduit(
     files?: {
       readTextFile?: ReturnType<typeof vi.fn>;
       writeFile?: ReturnType<typeof vi.fn>;
+      subscribe?: ReturnType<typeof vi.fn>;
+      unsubscribe?: ReturnType<typeof vi.fn>;
+      on?: ReturnType<typeof vi.fn>;
     };
   } = {},
 ): typeof window.conduit {
@@ -53,11 +57,12 @@ function createMockConduit(
       delete: vi.fn(),
       rename: vi.fn(),
       createDirectory: vi.fn(),
-      subscribe: vi.fn(),
-      unsubscribe: vi.fn(),
+      subscribe:
+        overrides.files?.subscribe ?? vi.fn().mockResolvedValue("sub-1"),
+      unsubscribe: overrides.files?.unsubscribe ?? vi.fn(),
       writeTempFile: vi.fn(),
       quickOpenFiles: vi.fn(),
-      on: vi.fn(),
+      on: overrides.files?.on ?? vi.fn(() => () => {}),
     },
   } as unknown as typeof window.conduit;
 }
@@ -65,18 +70,24 @@ function createMockConduit(
 describe("loadUserKeybindings", () => {
   let registry: KeybindingRegistry;
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+  let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
   let originalConduit: typeof window.conduit;
 
   beforeEach(() => {
     registry = new KeybindingRegistry();
+    keybindingsAtom.set(new Map());
     consoleErrorSpy = vi
       .spyOn(console, "error")
+      .mockImplementation(() => {}) as any;
+    consoleWarnSpy = vi
+      .spyOn(console, "warn")
       .mockImplementation(() => {}) as any;
     originalConduit = window.conduit;
   });
 
   afterEach(() => {
     consoleErrorSpy.mockRestore();
+    consoleWarnSpy.mockRestore();
     window.conduit = originalConduit;
   });
 
@@ -151,8 +162,9 @@ describe("loadUserKeybindings", () => {
     expect(consoleErrorSpy).toHaveBeenCalled();
   });
 
-  it("should return early when readTextFile returns null", async () => {
-    const mockReadTextFile = vi.fn().mockResolvedValue(null);
+  it("should treat an empty file as no keybindings", async () => {
+    registry.register("test.command", { key: "Ctrl+T" }, 0);
+    const mockReadTextFile = vi.fn().mockResolvedValue("");
 
     window.conduit = createMockConduit({
       files: { readTextFile: mockReadTextFile },
@@ -161,6 +173,9 @@ describe("loadUserKeybindings", () => {
     await loadUserKeybindings(registry, "/path/to/keybindings.json");
 
     expect(mockReadTextFile).toHaveBeenCalled();
+    expect(registry.getKeybindingsForCommand("test.command")).toEqual([
+      expect.objectContaining({ weight: 0 }),
+    ]);
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
@@ -191,8 +206,30 @@ describe("loadUserKeybindings", () => {
 
     await loadUserKeybindings(registry, "/path/to/keybindings.json");
 
-    // parseKeybindingsFile will log error and return empty array
-    expect(consoleErrorSpy).toHaveBeenCalled();
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      "Failed to parse keybindings file:",
+      expect.any(Error),
+    );
+  });
+
+  it("should ignore a file that isn't an array", async () => {
+    const mockReadTextFile = vi
+      .fn()
+      .mockResolvedValue(
+        JSON.stringify({ key: "Ctrl+T", command: "test.command" }),
+      );
+
+    window.conduit = createMockConduit({
+      files: { readTextFile: mockReadTextFile },
+    });
+
+    await loadUserKeybindings(registry, "/path/to/keybindings.json");
+
+    expect(registry.getKeybindingsForCommand("test.command")).toHaveLength(0);
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      "Failed to parse keybindings file:",
+      expect.any(Error),
+    );
   });
 
   it("should handle multiple keybindings including removals", async () => {
@@ -224,6 +261,45 @@ describe("loadUserKeybindings", () => {
     // cmd4 should be added
     expect(registry.getKeybindingsForCommand("cmd4")).toHaveLength(1);
   });
+
+  it("should publish the registry to the keybindings atom", async () => {
+    registry.register("cmd.default", { key: "Ctrl+1" }, 0);
+    const mockReadTextFile = vi
+      .fn()
+      .mockResolvedValue(
+        JSON.stringify([{ key: "Alt+2", command: "cmd.user" }]),
+      );
+
+    window.conduit = createMockConduit({
+      files: { readTextFile: mockReadTextFile },
+    });
+
+    await loadUserKeybindings(registry, "/path/to/keybindings.json");
+
+    expect(keybindingsAtom.get()).toEqual(registry.getAllKeybindings());
+    expect([...keybindingsAtom.get().keys()]).toEqual([
+      "cmd.default",
+      "cmd.user",
+    ]);
+  });
+
+  it("should publish the defaults when there is no keybindings file", async () => {
+    registry.register("cmd.default", { key: "Ctrl+1" }, 0);
+    const mockReadTextFile = vi.fn().mockRejectedValue(
+      Object.assign(new Error("ENOENT"), {
+        message: "ENOENT: file not found",
+      }),
+    );
+
+    window.conduit = createMockConduit({
+      files: { readTextFile: mockReadTextFile },
+    });
+
+    await loadUserKeybindings(registry, "/path/to/keybindings.json");
+
+    expect([...keybindingsAtom.get().keys()]).toEqual(["cmd.default"]);
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe("getUserKeybindingsPath", () => {
@@ -248,19 +324,15 @@ describe("getUserKeybindingsPath", () => {
 describe("saveUserKeybinding", () => {
   let registry: KeybindingRegistry;
   let originalConduit: typeof window.conduit;
-  let updateAtomSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     registry = new KeybindingRegistry();
+    keybindingsAtom.set(new Map());
     originalConduit = window.conduit;
-    updateAtomSpy = vi
-      .spyOn(updateKeybindingsAtomModule, "updateKeybindingsAtom")
-      .mockImplementation(() => {}) as any;
   });
 
   afterEach(() => {
     window.conduit = originalConduit;
-    updateAtomSpy.mockRestore();
   });
 
   it("should save new keybinding to file", async () => {
@@ -330,6 +402,35 @@ describe("saveUserKeybinding", () => {
     );
   });
 
+  it("should keep other properties of existing bindings", async () => {
+    const existingBindings = [
+      { key: "Alt+K", command: "other.command", when: "editorFocus" },
+    ];
+
+    const mockReadTextFile = vi
+      .fn()
+      .mockResolvedValue(JSON.stringify(existingBindings));
+    const mockWriteFile = vi.fn().mockResolvedValue(undefined);
+
+    window.conduit = createMockConduit({
+      files: {
+        readTextFile: mockReadTextFile,
+        writeFile: mockWriteFile,
+      },
+    });
+
+    await saveUserKeybinding(
+      "test.command",
+      "Ctrl+T",
+      "/test/keybindings.json",
+      registry,
+    );
+
+    const writtenData = mockWriteFile.mock.calls[0][2];
+    const parsed = JSON.parse(new TextDecoder().decode(writtenData));
+    expect(parsed).toContainEqual(existingBindings[0]);
+  });
+
   it("should update registry with USER_KEYBINDING_WEIGHT", async () => {
     const mockReadTextFile = vi.fn().mockResolvedValue("[]");
     const mockWriteFile = vi.fn().mockResolvedValue(undefined);
@@ -371,7 +472,9 @@ describe("saveUserKeybinding", () => {
       registry,
     );
 
-    expect(updateAtomSpy).toHaveBeenCalled();
+    expect(keybindingsAtom.get().get("test.command")).toEqual([
+      expect.objectContaining({ weight: 1000 }),
+    ]);
   });
 
   it("should handle file that does not exist (ENOENT)", async () => {
@@ -427,21 +530,17 @@ describe("removeUserKeybinding", () => {
   let registry: KeybindingRegistry;
   let commandRegistry: CommandRegistry;
   let originalConduit: typeof window.conduit;
-  let updateAtomSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     const contextKeyService = new ContextKeyService();
     registry = new KeybindingRegistry();
     commandRegistry = new CommandRegistry(contextKeyService);
+    keybindingsAtom.set(new Map());
     originalConduit = window.conduit;
-    updateAtomSpy = vi
-      .spyOn(updateKeybindingsAtomModule, "updateKeybindingsAtom")
-      .mockImplementation(() => {}) as any;
   });
 
   afterEach(() => {
     window.conduit = originalConduit;
-    updateAtomSpy.mockRestore();
   });
 
   it("should remove binding from file", async () => {
@@ -526,6 +625,14 @@ describe("removeUserKeybinding", () => {
       },
     });
 
+    commandRegistry.registerCommand({
+      id: "test.command",
+      title: "Test Command",
+      keybinding: { key: "Alt+T" },
+      run: () => {},
+    });
+    registry.register("test.command", { key: "Ctrl+T" }, 1000);
+
     await removeUserKeybinding(
       "test.command",
       "/test/keybindings.json",
@@ -533,7 +640,9 @@ describe("removeUserKeybinding", () => {
       registry,
     );
 
-    expect(updateAtomSpy).toHaveBeenCalled();
+    expect(keybindingsAtom.get().get("test.command")).toEqual([
+      expect.objectContaining({ weight: 0 }),
+    ]);
   });
 
   it("should handle file that does not exist", async () => {
@@ -695,5 +804,222 @@ describe("restoreDefaultKeybindings", () => {
 
     const bindings = registry.getKeybindingsForCommand("nonexistent.command");
     expect(bindings).toHaveLength(0);
+  });
+});
+
+describe("watchKeybindingsFile", () => {
+  let consoleLogSpy: ReturnType<typeof vi.spyOn>;
+  let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
+  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+  let originalConduit: typeof window.conduit;
+
+  beforeEach(() => {
+    consoleLogSpy = vi
+      .spyOn(console, "log")
+      .mockImplementation(() => {}) as any;
+    consoleWarnSpy = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => {}) as any;
+    consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {}) as any;
+    originalConduit = window.conduit;
+  });
+
+  afterEach(() => {
+    consoleLogSpy.mockRestore();
+    consoleWarnSpy.mockRestore();
+    consoleErrorSpy.mockRestore();
+    window.conduit = originalConduit;
+  });
+
+  it("should set up file watcher using a files subscription", async () => {
+    const mockSubscribe = vi.fn().mockResolvedValue("sub-1");
+    const mockOn = vi.fn(() => () => {});
+
+    window.conduit = createMockConduit({
+      files: {
+        subscribe: mockSubscribe,
+        on: mockOn,
+      },
+    });
+
+    const callback = vi.fn();
+    watchKeybindingsFile("/path/to/keybindings.json", callback);
+
+    // Wait for async subscription
+    await vi.waitFor(() => {
+      expect(mockSubscribe).toHaveBeenCalledWith(
+        "/path/to",
+        "/path/to/keybindings.json",
+      );
+    });
+  });
+
+  it("should call callback when file changes", async () => {
+    let fileChangedListener = null as
+      ((payload: { subscriptionId: string; path: string }) => void) | null;
+
+    const mockSubscribe = vi.fn().mockResolvedValue("sub-1");
+    const mockOn = vi.fn(
+      (
+        event: string,
+        callback: (payload: { subscriptionId: string; path: string }) => void,
+      ) => {
+        if (event === "fileContentChanged") fileChangedListener = callback;
+        return () => {};
+      },
+    );
+
+    window.conduit = createMockConduit({
+      files: {
+        subscribe: mockSubscribe,
+        on: mockOn,
+      },
+    });
+
+    const callback = vi.fn();
+    watchKeybindingsFile("/path/to/keybindings.json", callback);
+
+    // Wait for async subscription
+    await vi.waitFor(() => {
+      expect(fileChangedListener).not.toBeNull();
+    });
+
+    // Simulate file change
+    fileChangedListener?.({
+      subscriptionId: "sub-1",
+      path: "/path/to/keybindings.json",
+    });
+
+    expect(callback).toHaveBeenCalled();
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      "Keybindings file changed, reloading...",
+    );
+  });
+
+  it("should return cleanup function that unsubscribes", async () => {
+    const mockUnsubscribe = vi.fn();
+    const mockSubscribe = vi.fn().mockResolvedValue("sub-1");
+
+    window.conduit = createMockConduit({
+      files: {
+        subscribe: mockSubscribe,
+        unsubscribe: mockUnsubscribe,
+      },
+    });
+
+    const cleanup = watchKeybindingsFile("/path/to/keybindings.json", vi.fn());
+
+    // Wait for subscription
+    await vi.waitFor(() => {
+      expect(mockSubscribe).toHaveBeenCalled();
+    });
+
+    // Cleanup should unsubscribe
+    cleanup();
+
+    expect(mockUnsubscribe).toHaveBeenCalledWith("sub-1");
+  });
+
+  it("should handle undefined window.conduit", () => {
+    Reflect.deleteProperty(window, "conduit");
+
+    const cleanup = watchKeybindingsFile("/path/to/keybindings.json", vi.fn());
+
+    // Should not throw
+    expect(cleanup).toBeDefined();
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      "window.conduit.files.subscribe is not available",
+    );
+    cleanup(); // Should not throw
+  });
+
+  it("should handle undefined files.subscribe", () => {
+    window.conduit = {
+      files: {},
+    } as unknown as typeof window.conduit;
+
+    const cleanup = watchKeybindingsFile("/path/to/keybindings.json", vi.fn());
+
+    // Should not throw
+    expect(cleanup).toBeDefined();
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      "window.conduit.files.subscribe is not available",
+    );
+    cleanup(); // Should not throw
+  });
+
+  it("should handle subscription error", async () => {
+    const mockSubscribe = vi.fn().mockRejectedValue(new Error("Network error"));
+
+    window.conduit = createMockConduit({
+      files: {
+        subscribe: mockSubscribe,
+      },
+    });
+
+    const cleanup = watchKeybindingsFile("/path/to/keybindings.json", vi.fn());
+
+    // Wait for error to be logged
+    await vi.waitFor(() => {
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        "Failed to watch keybindings file:",
+        expect.any(Error),
+      );
+    });
+
+    // Should not throw
+    expect(cleanup).toBeDefined();
+    cleanup(); // Should not throw
+  });
+
+  it("should only trigger callback for matching subscriptionId", async () => {
+    let fileChangedListener = null as
+      ((payload: { subscriptionId: string; path: string }) => void) | null;
+
+    const mockSubscribe = vi.fn().mockResolvedValue("sub-1");
+    const mockOn = vi.fn(
+      (
+        event: string,
+        callback: (payload: { subscriptionId: string; path: string }) => void,
+      ) => {
+        if (event === "fileContentChanged") fileChangedListener = callback;
+        return () => {};
+      },
+    );
+
+    window.conduit = createMockConduit({
+      files: {
+        subscribe: mockSubscribe,
+        on: mockOn,
+      },
+    });
+
+    const callback = vi.fn();
+    watchKeybindingsFile("/path/to/keybindings.json", callback);
+
+    // Wait for async subscription
+    await vi.waitFor(() => {
+      expect(fileChangedListener).not.toBeNull();
+    });
+
+    // Simulate file change with different subscription ID
+    fileChangedListener?.({
+      subscriptionId: "different-sub",
+      path: "/path/to/keybindings.json",
+    });
+
+    // Should NOT trigger callback
+    expect(callback).not.toHaveBeenCalled();
+
+    // Now trigger with correct subscription ID
+    fileChangedListener?.({
+      subscriptionId: "sub-1",
+      path: "/path/to/keybindings.json",
+    });
+
+    // Should trigger callback
+    expect(callback).toHaveBeenCalled();
   });
 });
