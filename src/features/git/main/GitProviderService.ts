@@ -6,8 +6,9 @@
  * single provider instance.
  *
  * Providers are ref-counted by ProviderPool, which also owns the grace
- * period. This service adds git root discovery and receives file change
- * events from FileSystemProviderService to trigger status refreshes.
+ * period. This service keys them by the repo `findGitRoot` finds, and receives
+ * file change events from FileSystemProviderService to trigger status
+ * refreshes.
  *
  * Usage Pattern:
  * ```typescript
@@ -22,11 +23,10 @@
  * ```
  */
 
-import * as fs from "node:fs";
-import * as path from "node:path";
 import { ProviderPool } from "../../../main/ProviderPool";
 import { createGit } from "./createGit";
 import { DiskGitProvider } from "./DiskGitProvider";
+import { findGitRoot } from "./findGitRoot";
 
 export class GitProviderService {
   private static instance: GitProviderService | null = null;
@@ -62,7 +62,7 @@ export class GitProviderService {
   async getProvider(
     cwd: string,
   ): Promise<{ provider: DiskGitProvider; gitRoot: string }> {
-    const gitRoot = await this.findGitRoot(cwd);
+    const gitRoot = await findGitRoot(cwd);
 
     if (!gitRoot) {
       throw new Error(`Not a git repository: ${cwd}`);
@@ -82,40 +82,6 @@ export class GitProviderService {
   }
 
   /**
-   * Find the git repository root for a given path.
-   *
-   * Walks up the directory tree looking for a .git directory or file.
-   *
-   * @param startPath - The starting directory path
-   * @returns The git root path, or null if not in a git repository
-   */
-  async findGitRoot(startPath: string): Promise<string | null> {
-    let currentPath = path.resolve(startPath);
-    const root = path.parse(currentPath).root;
-
-    while (currentPath !== root) {
-      const gitPath = path.join(currentPath, ".git");
-
-      try {
-        await fs.promises.access(gitPath);
-        return currentPath;
-      } catch {
-        // .git doesn't exist at this level, go up
-        currentPath = path.dirname(currentPath);
-      }
-    }
-
-    // Check root directory as well
-    const rootGitPath = path.join(root, ".git");
-    try {
-      await fs.promises.access(rootGitPath);
-      return root;
-    } catch {
-      return null;
-    }
-  }
-
-  /**
    * Get an existing provider by cwd without incrementing reference count.
    *
    * Finds the git root for the cwd and returns the provider if one exists.
@@ -128,7 +94,7 @@ export class GitProviderService {
   async getExistingProviderByCwd(
     cwd: string,
   ): Promise<{ provider: DiskGitProvider; gitRoot: string } | null> {
-    const gitRoot = await this.findGitRoot(cwd);
+    const gitRoot = await findGitRoot(cwd);
 
     if (!gitRoot) {
       return null;
@@ -148,7 +114,7 @@ export class GitProviderService {
    * @param filePath - The absolute path to the changed file
    */
   async notifyFileChanged(filePath: string): Promise<void> {
-    const gitRoot = await this.findGitRoot(filePath);
+    const gitRoot = await findGitRoot(filePath);
 
     if (!gitRoot) {
       // File is not in a git repository - silently ignore

@@ -2,7 +2,7 @@
  * GitIgnoreCache - Shared cache for gitignore lookups using the `ignore` npm package.
  *
  * Provides efficient gitignore matching with:
- * - Pure JavaScript regex matching (no git process spawning)
+ * - Pure JavaScript matching, with no git process
  * - Cached matchers per git root
  * - Support for nested .gitignore files (discovered during traversal)
  * - Automatic invalidation when .gitignore changes
@@ -10,15 +10,14 @@
  * This is a singleton shared by every DiskFileSystemProvider.
  */
 
+import { findGitRoot } from "@features/git/main/findGitRoot";
 import ignore, { type Ignore } from "ignore";
-import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   isPathOutside,
   normalizePathForComparison,
   safeRelativePath,
-  toCallerPath,
 } from "./pathUtils";
 
 // ============================================================================
@@ -68,8 +67,7 @@ class GitIgnoreCacheImpl {
 
     // Find git root
     const resolved = path.resolve(dirPath);
-    const toplevel = await this.findGitRoot(resolved);
-    const gitRoot = toplevel && (await toCallerPath(toplevel, resolved));
+    const gitRoot = await findGitRoot(resolved);
     this.gitRootCache.set(cacheKey, gitRoot);
 
     // Also cache all parent directories up to git root
@@ -84,37 +82,6 @@ class GitIgnoreCacheImpl {
     }
 
     return gitRoot;
-  }
-
-  private findGitRoot(dirPath: string): Promise<string | null> {
-    return new Promise((resolve) => {
-      try {
-        const child = spawn("git", ["rev-parse", "--show-toplevel"], {
-          cwd: dirPath,
-          stdio: ["ignore", "pipe", "ignore"],
-        });
-
-        let output = "";
-        child.stdout.on("data", (chunk) => {
-          output += chunk.toString();
-        });
-
-        child.once("error", () => {
-          resolve(null);
-        });
-
-        child.once("close", (code) => {
-          if (code === 0 && output.trim()) {
-            resolve(output.trim());
-          } else {
-            resolve(null);
-          }
-        });
-      } catch {
-        // Handle spawn errors (e.g., ENOTDIR when cwd doesn't exist)
-        resolve(null);
-      }
-    });
   }
 
   // -------------------------------------------------------------------------

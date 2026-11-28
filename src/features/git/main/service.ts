@@ -13,6 +13,7 @@
 import type { GetCommitHistoryOptions, GitFileStatus } from "../model";
 import type { DiskGitProvider } from "./DiskGitProvider";
 import { emit } from "./events";
+import { findGitRoot } from "./findGitRoot";
 import { GitProviderService } from "./GitProviderService";
 
 const providers = () => GitProviderService.getInstance();
@@ -66,7 +67,7 @@ const service = {
   },
 
   findRoot(cwd: string) {
-    return providers().findGitRoot(cwd);
+    return findGitRoot(cwd);
   },
 
   /** Changes since `baseBranch`, overlaid with the working tree's. */

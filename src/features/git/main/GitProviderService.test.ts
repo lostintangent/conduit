@@ -38,7 +38,7 @@ vi.mock("./DiskGitProvider", () => {
 });
 
 // Mock fs.promises.access for git root detection
-// Note: GitProviderService imports "node:fs" and uses fs.promises.access
+// Note: findGitRoot imports "node:fs" and uses fs.promises.access
 vi.mock("node:fs", async () => {
   const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
   return {
@@ -116,39 +116,6 @@ describe("GitProviderService", () => {
       const instance2 = GitProviderService.getInstance();
 
       expect(instance1).not.toBe(instance2);
-    });
-  });
-
-  // ===========================================================================
-  // findGitRoot
-  // ===========================================================================
-
-  describe("findGitRoot()", () => {
-    it("should find git root in current directory", async () => {
-      setupGitRootMock(["/test/repo"]);
-
-      const service = GitProviderService.getInstance();
-      const gitRoot = await service.findGitRoot("/test/repo");
-
-      expect(gitRoot).toBe("/test/repo");
-    });
-
-    it("should find git root in parent directory", async () => {
-      setupGitRootMock(["/test/repo"]);
-
-      const service = GitProviderService.getInstance();
-      const gitRoot = await service.findGitRoot("/test/repo/src/components");
-
-      expect(gitRoot).toBe("/test/repo");
-    });
-
-    it("should return null if not in a git repository", async () => {
-      vi.mocked(fs.promises.access).mockRejectedValue(new Error("ENOENT"));
-
-      const service = GitProviderService.getInstance();
-      const gitRoot = await service.findGitRoot("/not/a/repo");
-
-      expect(gitRoot).toBeNull();
     });
   });
 

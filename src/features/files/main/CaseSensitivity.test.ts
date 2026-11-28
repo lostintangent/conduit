@@ -9,11 +9,10 @@
  * case differences correctly on case-insensitive filesystems.
  */
 
-import { EventEmitter } from "node:events";
-import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Create hoisted mock functions
-const mockSpawn = vi.hoisted(() => vi.fn());
+const mockFindGitRoot = vi.hoisted(() => vi.fn());
 const mockExistsSync = vi.hoisted(() => vi.fn());
 const mockReadFileSync = vi.hoisted(() => vi.fn());
 
@@ -27,12 +26,8 @@ vi.mock("node:fs", () => ({
   },
 }));
 
-// Mock child_process.spawn
-vi.mock("node:child_process", () => ({
-  spawn: mockSpawn,
-  default: {
-    spawn: mockSpawn,
-  },
+vi.mock("@features/git/main/findGitRoot", () => ({
+  findGitRoot: mockFindGitRoot,
 }));
 
 // Import after mocking
@@ -51,27 +46,6 @@ const dirEntry = (name: string) => ({
   type: "directory" as const,
   isSymlink: false,
 });
-
-/**
- * Create a mock spawn that returns successful output.
- */
-function setupMockSpawnSuccess(output: string) {
-  mockSpawn.mockImplementation(() => {
-    const mockProcess = new EventEmitter() as EventEmitter & {
-      stdout: EventEmitter;
-      stdin: { write: Mock; end: Mock };
-    };
-    mockProcess.stdout = new EventEmitter();
-    mockProcess.stdin = { write: vi.fn(), end: vi.fn() };
-
-    setTimeout(() => {
-      mockProcess.stdout.emit("data", output);
-      mockProcess.emit("close", 0);
-    }, 0);
-
-    return mockProcess;
-  });
-}
 
 describe("Case Sensitivity", () => {
   beforeEach(() => {
@@ -186,7 +160,7 @@ describe("Case Sensitivity", () => {
     describe("getIgnoredEntries with case differences", () => {
       it("should handle gitRoot with different case than dirPath", async () => {
         // Git returns canonical path with certain casing
-        setupMockSpawnSuccess("/Users/Foo/Project\n");
+        mockFindGitRoot.mockResolvedValue("/Users/Foo/Project");
         mockExistsSync.mockReturnValue(true);
         mockReadFileSync.mockReturnValue("*.log\n");
 
@@ -245,7 +219,7 @@ describe("Case Sensitivity", () => {
     describe("invalidateForGitignore with case differences", () => {
       it("should find gitRoot cache entry with different case", async () => {
         // First, populate the cache with a specific case
-        setupMockSpawnSuccess("/Users/Foo/Project\n");
+        mockFindGitRoot.mockResolvedValue("/Users/Foo/Project");
         mockExistsSync.mockReturnValue(true);
         mockReadFileSync.mockReturnValue("*.log\n");
 
@@ -270,7 +244,7 @@ describe("Case Sensitivity", () => {
 
     describe("getGitRoot caching with case differences", () => {
       it("should return cached result for same path with different case", async () => {
-        setupMockSpawnSuccess("/Users/Foo/Project\n");
+        mockFindGitRoot.mockResolvedValue("/Users/Foo/Project");
 
         // First call with one case
         const result1 = await GitIgnoreCache.getGitRoot(
@@ -283,11 +257,8 @@ describe("Case Sensitivity", () => {
           "/users/foo/project/src",
         );
 
-        // Should ideally return cached result without spawning git again
         expect(result2).toBe("/Users/Foo/Project");
-        // Currently spawns git twice due to case-sensitive cache lookup
-        // This test documents the expected (ideal) behavior
-        // expect(mockSpawn).toHaveBeenCalledTimes(1);
+        expect(mockFindGitRoot).toHaveBeenCalledTimes(1);
       });
     });
   });
@@ -296,10 +267,10 @@ describe("Case Sensitivity", () => {
     it("should refresh all cached directories when gitRoot has different case", async () => {
       // This simulates the real-world scenario:
       // 1. User opens project at /users/foo/project (terminal path)
-      // 2. Git returns /Users/Foo/Project as canonical path
+      // 2. Its git root was found as /Users/Foo/Project, from another pane
       // 3. When .gitignore changes, we need to find all cached dirs
 
-      setupMockSpawnSuccess("/Users/Foo/Project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/Foo/Project");
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue("*.log\n");
 
@@ -313,7 +284,6 @@ describe("Case Sensitivity", () => {
         fileEntry("app.ts"),
       ]);
 
-      // Git returns uppercase path
       const gitRoot = await GitIgnoreCache.getGitRoot("/users/foo/project");
 
       // getPathsUnder should find the cached directories despite case difference

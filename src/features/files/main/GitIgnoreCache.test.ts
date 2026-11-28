@@ -1,11 +1,7 @@
-import { EventEmitter } from "node:events";
-import * as fsp from "node:fs/promises";
-import * as os from "node:os";
-import * as path from "node:path";
-import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Create hoisted mock functions
-const mockSpawn = vi.hoisted(() => vi.fn());
+const mockFindGitRoot = vi.hoisted(() => vi.fn());
 const mockExistsSync = vi.hoisted(() => vi.fn());
 const mockReadFileSync = vi.hoisted(() => vi.fn());
 
@@ -19,12 +15,8 @@ vi.mock("node:fs", () => ({
   },
 }));
 
-// Mock child_process.spawn
-vi.mock("node:child_process", () => ({
-  spawn: mockSpawn,
-  default: {
-    spawn: mockSpawn,
-  },
+vi.mock("@features/git/main/findGitRoot", () => ({
+  findGitRoot: mockFindGitRoot,
 }));
 
 // Import after mocking
@@ -42,50 +34,6 @@ const dirs = (...names: string[]) =>
 const entries = (...items: Array<{ name: string; isDirectory: boolean }>) =>
   items;
 
-/**
- * Create a mock spawn that returns successful output.
- * Creates a new EventEmitter for each call to handle multiple spawns.
- */
-function setupMockSpawnSuccess(output: string) {
-  mockSpawn.mockImplementation(() => {
-    const mockProcess = new EventEmitter() as EventEmitter & {
-      stdout: EventEmitter;
-      stdin: { write: Mock; end: Mock };
-    };
-    mockProcess.stdout = new EventEmitter();
-    mockProcess.stdin = { write: vi.fn(), end: vi.fn() };
-
-    // Simulate async response
-    setTimeout(() => {
-      mockProcess.stdout.emit("data", output);
-      mockProcess.emit("close", 0);
-    }, 0);
-
-    return mockProcess;
-  });
-}
-
-/**
- * Create a mock spawn that fails.
- * Creates a new EventEmitter for each call to handle multiple spawns.
- */
-function setupMockSpawnFailure() {
-  mockSpawn.mockImplementation(() => {
-    const mockProcess = new EventEmitter() as EventEmitter & {
-      stdout: EventEmitter;
-      stdin: { write: Mock; end: Mock };
-    };
-    mockProcess.stdout = new EventEmitter();
-    mockProcess.stdin = { write: vi.fn(), end: vi.fn() };
-
-    setTimeout(() => {
-      mockProcess.emit("close", 1);
-    }, 0);
-
-    return mockProcess;
-  });
-}
-
 describe("GitIgnoreCache", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -95,32 +43,28 @@ describe("GitIgnoreCache", () => {
   describe("getGitRoot()", () => {
     it("should find git root and cache it", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
 
       const result = await cache.getGitRoot("/Users/me/project/src");
 
       expect(result).toBe("/Users/me/project");
-      expect(mockSpawn).toHaveBeenCalledWith(
-        "git",
-        ["rev-parse", "--show-toplevel"],
-        expect.objectContaining({ cwd: "/Users/me/project/src" }),
-      );
+      expect(mockFindGitRoot).toHaveBeenCalledWith("/Users/me/project/src");
     });
 
     it("should return cached git root on subsequent calls", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
 
       await cache.getGitRoot("/Users/me/project/src");
       const result = await cache.getGitRoot("/Users/me/project/src");
 
       expect(result).toBe("/Users/me/project");
-      expect(mockSpawn).toHaveBeenCalledTimes(1);
+      expect(mockFindGitRoot).toHaveBeenCalledTimes(1);
     });
 
     it("should cache parent directories up to git root", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
 
       await cache.getGitRoot("/Users/me/project/src/components");
 
@@ -130,12 +74,12 @@ describe("GitIgnoreCache", () => {
 
       expect(result1).toBe("/Users/me/project");
       expect(result2).toBe("/Users/me/project");
-      expect(mockSpawn).toHaveBeenCalledTimes(1);
+      expect(mockFindGitRoot).toHaveBeenCalledTimes(1);
     });
 
     it("should return null for non-git directories", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnFailure();
+      mockFindGitRoot.mockResolvedValue(null);
 
       const result = await cache.getGitRoot("/tmp/not-a-repo");
 
@@ -144,49 +88,20 @@ describe("GitIgnoreCache", () => {
 
     it("should cache null result for non-git directories", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnFailure();
+      mockFindGitRoot.mockResolvedValue(null);
 
       await cache.getGitRoot("/tmp/not-a-repo");
       const result = await cache.getGitRoot("/tmp/not-a-repo");
 
       expect(result).toBeNull();
-      expect(mockSpawn).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe("symlinked folder", () => {
-    it("should report the git root under the path the caller used", async () => {
-      // git prints realpaths, like /private/tmp/x for a repo opened as /tmp/x.
-      const real = await fsp.realpath(
-        await fsp.mkdtemp(path.join(os.tmpdir(), "gitignore-real-")),
-      );
-      const link = `${real}-link`;
-      await fsp.mkdir(path.join(real, "src"));
-      await fsp.symlink(real, link);
-      try {
-        setupMockSpawnSuccess(`${real}\n`);
-        mockExistsSync.mockReturnValue(true);
-        mockReadFileSync.mockReturnValue("ignored.txt\n");
-
-        expect(await GitIgnoreCache.getGitRoot(path.join(link, "src"))).toBe(
-          link,
-        );
-        const ignored = await GitIgnoreCache.getIgnoredEntries(
-          link,
-          files("ignored.txt", "kept.txt"),
-        );
-        expect([...ignored]).toEqual(["ignored.txt"]);
-      } finally {
-        await fsp.rm(link);
-        await fsp.rm(real, { recursive: true });
-      }
+      expect(mockFindGitRoot).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("getIgnoredEntries()", () => {
     it("should return empty set when not in a git repo", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnFailure();
+      mockFindGitRoot.mockResolvedValue(null);
 
       const result = await cache.getIgnoredEntries(
         "/tmp/not-a-repo",
@@ -198,7 +113,7 @@ describe("GitIgnoreCache", () => {
 
     it("should return empty set when no .gitignore exists", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockReturnValue(false);
 
       const result = await cache.getIgnoredEntries(
@@ -211,7 +126,7 @@ describe("GitIgnoreCache", () => {
 
     it("should identify ignored files and directories based on .gitignore", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockReturnValue(true);
       // Using "dist/" pattern - requires trailing slash in PATH for directories
       mockReadFileSync.mockReturnValue("*.log\ndist/\n");
@@ -242,13 +157,12 @@ describe("GitIgnoreCache", () => {
 
       expect(result.has("debug.log")).toBe(true);
       expect(result.has("index.ts")).toBe(false);
-      // Should not have spawned git for root lookup
-      expect(mockSpawn).not.toHaveBeenCalled();
+      expect(mockFindGitRoot).not.toHaveBeenCalled();
     });
 
     it("should handle subdirectory paths correctly", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue("src/*.test.ts\n");
 
@@ -264,7 +178,7 @@ describe("GitIgnoreCache", () => {
 
     it("should handle negation patterns", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue("*.log\n!important.log\n");
 
@@ -280,7 +194,7 @@ describe("GitIgnoreCache", () => {
 
     it("should skip comments in .gitignore", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue(
         "# This is a comment\n*.log\n# Another comment\n",
@@ -299,7 +213,7 @@ describe("GitIgnoreCache", () => {
   describe("nested .gitignore files", () => {
     it("should load nested .gitignore when reading subdirectory", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockImplementation((path: string) => {
         return (
           path === "/Users/me/project/.gitignore" ||
@@ -332,7 +246,7 @@ describe("GitIgnoreCache", () => {
 
     it("should prefix nested .gitignore rules with relative path", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockImplementation((path: string) => {
         return (
           path === "/Users/me/project/.gitignore" ||
@@ -418,7 +332,7 @@ describe("GitIgnoreCache", () => {
   describe("invalidateForGitignore()", () => {
     it("should clear matcher cache for affected git root", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync
         .mockReturnValueOnce("*.log\n") // First read
@@ -462,7 +376,7 @@ describe("GitIgnoreCache", () => {
   describe("clear()", () => {
     it("should clear all caches", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue("*.log\n");
 
@@ -486,7 +400,7 @@ describe("GitIgnoreCache", () => {
   describe("getStats()", () => {
     it("should return correct statistics", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/Users/me/project\n");
+      mockFindGitRoot.mockResolvedValue("/Users/me/project");
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue("*.log\n");
 
@@ -508,7 +422,7 @@ describe("GitIgnoreCache", () => {
 
     it("should handle wildcard patterns", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/project\n");
+      mockFindGitRoot.mockResolvedValue("/project");
       mockReadFileSync.mockReturnValue("*.log\n*.tmp\n");
 
       const result = await cache.getIgnoredEntries(
@@ -523,7 +437,7 @@ describe("GitIgnoreCache", () => {
 
     it("should handle directory patterns with trailing slash", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/project\n");
+      mockFindGitRoot.mockResolvedValue("/project");
       // Directory patterns with trailing slash now work correctly
       mockReadFileSync.mockReturnValue("node_modules/\ndist/\n");
 
@@ -540,7 +454,7 @@ describe("GitIgnoreCache", () => {
 
     it("should handle double-star patterns", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/project\n");
+      mockFindGitRoot.mockResolvedValue("/project");
       mockReadFileSync.mockReturnValue("**/*.test.ts\n");
 
       const result = await cache.getIgnoredEntries(
@@ -555,7 +469,7 @@ describe("GitIgnoreCache", () => {
 
     it("should handle rooted patterns", async () => {
       const cache = GitIgnoreCache;
-      setupMockSpawnSuccess("/project\n");
+      mockFindGitRoot.mockResolvedValue("/project");
       mockReadFileSync.mockReturnValue("/build\n");
 
       // At root level - build is a directory
