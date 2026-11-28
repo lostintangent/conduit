@@ -1,11 +1,59 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isRunning, until } from "./app";
+import { isRunning, launch, until } from "./app";
+
+/**
+ * Where a click in the middle of each of an app's windows would land: on the
+ * window itself, on one in front of it, or on one behind it. macOS answers
+ * this without any permission, and says "nowhere" when the hit test failed.
+ */
+const whereClicksLand = `ObjC.import("AppKit");
+function run([pid]) {
+  // Connects to the window server, which the hit test needs.
+  $.NSApplication.sharedApplication;
+  // Front to back
+  const windows = ObjC.deepUnwrap(ObjC.castRefToObject(
+    $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0),
+  ));
+  const screenHeight = $.NSScreen.screens.objectAtIndex(0).frame.size.height;
+  return JSON.stringify(windows.flatMap((window, index) => {
+    if (window.kCGWindowOwnerPID !== Number(pid) || window.kCGWindowLayer !== 0) return [];
+    const { X, Y, Width, Height } = window.kCGWindowBounds;
+    // From the bottom left
+    const middle = $.NSMakePoint(X + Width / 2, screenHeight - Y - Height / 2);
+    const hit = Number($.NSWindow.windowNumberAtPointBelowWindowWithWindowNumber(middle, 0));
+    const at = windows.findIndex((other) => other.kCGWindowNumber === hit);
+    return [at === -1 ? "nowhere" : at === index ? "itself" : at < index ? "in front" : "behind"];
+  }));
+}`;
 
 describe("a launch", () => {
+  // Every test's input comes over CDP, and your pointer, or a window opening
+  // under it, would hover things mid-test.
+  it("lets your clicks through its window to what's under it", async () => {
+    const app = await launch({ name: "launch-mouse" });
+    try {
+      const landed = await until(() => {
+        const places: string[] = JSON.parse(
+          execFileSync(
+            "osascript",
+            ["-l", "JavaScript", "-e", whereClicksLand, String(app.pid)],
+            { encoding: "utf8" },
+          ),
+        );
+        // A window in front that takes clicks hides whether this one would.
+        return places.length > 0 && !places.includes("in front") && places;
+      }, "the window to show with nothing that takes clicks over it");
+
+      expect(landed).toEqual(["behind"]);
+    } finally {
+      await app.close();
+    }
+  });
+
   // A run that ends without closing its app, like one where a test timed out
   // or afterAll threw, and one stopped with a Ctrl-C.
   it.each([

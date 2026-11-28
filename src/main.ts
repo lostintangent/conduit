@@ -54,6 +54,15 @@ function hydrateEnvFromLoginShell() {
 
 hydrateEnvFromLoginShell();
 
+// The e2e harness drives its windows over CDP, so it takes them off the real
+// mouse. Otherwise your pointer, and windows opening and closing under it,
+// hover things mid-test.
+if (process.env.CONDUIT_E2E_IGNORE_MOUSE) {
+  app.on("browser-window-created", (_event, window) =>
+    window.setIgnoreMouseEvents(true),
+  );
+}
+
 async function createWindow() {
   const mainWindow = new BrowserWindow({
     // The size for a first launch. After that, Electron reopens the window

@@ -496,6 +496,9 @@ export async function launch(options: LaunchOptions): Promise<Conduit> {
     ELECTRON_ENABLE_LOGGING: "1",
     // The scenarios rely on zsh, which CI runners don't always default to.
     SHELL: "/bin/zsh",
+    // Every test's input comes over CDP, so the windows ignore the real
+    // mouse, which would otherwise hover things mid-test.
+    CONDUIT_E2E_IGNORE_MOUSE: "1",
   };
   for (const name of leakyEnv) delete env[name];
 
