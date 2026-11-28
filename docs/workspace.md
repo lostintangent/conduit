@@ -62,7 +62,7 @@ The workspace system uses three distinct representations optimized for different
 ### Flow Descriptions
 
 - **Renderer → Workspace**: When saving, the renderer's `Tab[]` is serialized to `Workspace` format, capturing terminal commands from live sessions and pages' back/forward history. The sidebar's page saves alongside, as just its URL and whether the sidebar shows it
-- **Workspace → JSON**: The serialized workspace is persisted to `~/.conduit/workspaces.json`
+- **Workspace → JSON**: The serialized workspace is persisted to `~/.conduit/workspaces.json`. It keeps the window's tab and pane IDs, and any other saved workspace that shares one, like the one a duplicate was made from, gets new ones, since the window tells panes apart by ID
 - **Workspace ↔ Template**: Bidirectional conversion for import/export functionality
 
 ## Workspace Formats

@@ -610,3 +610,77 @@ describe("the sidebar's page", () => {
     expect(app.failedRequests).toEqual([]);
   });
 });
+
+describe("a page in a workspace that's duplicated", () => {
+  let app: Conduit;
+
+  beforeAll(async () => {
+    const state = {
+      workspaces: [
+        {
+          name: "Docs",
+          lastModified: 0,
+          activeTabId: "Page",
+          tabs: [tab("Page", { type: "browser", url: `${origin}/first` })],
+        },
+      ],
+      current: "Docs",
+    };
+    app = await launch({
+      name: "duplicated-page",
+      files: { ".conduit/workspaces.json": JSON.stringify(state) },
+    });
+  });
+
+  afterAll(() => app?.close());
+
+  /** The workspace name the title bar shows */
+  const title = () =>
+    app.page.locator(":has(> svg.lucide-cable)").first().textContent();
+
+  async function choose(item: string) {
+    await app.page.getByRole("button", { name: "Workspaces" }).click();
+    await app.page.getByRole("menuitem", { name: item }).click();
+    await app.page.getByRole("menu").waitFor({ state: "detached" });
+  }
+  const opened = (name: string) =>
+    until(
+      async () => (await title()) === `Conduit (${name})`,
+      `${name} to open`,
+    );
+
+  // A workspace's panes can have new IDs when it reopens
+  const page = () => app.page.locator("webview:not(#sidebar-browser)");
+  /** The title of the page the window shows, once it shows one */
+  const shownPage = () =>
+    until(
+      async () =>
+        (await page().count()) === 1 &&
+        ((await page().boundingBox())?.x ?? -1) >= 0 &&
+        inWebview<string>(page(), "document.title"),
+      "a page to show",
+    );
+
+  it("shows in the workspace it was duplicated from, and in the copy", async () => {
+    expect(await shownPage()).toBe("First");
+    await choose("Duplicate Workspace");
+    const dialog = app.page.getByRole("dialog", {
+      name: "Duplicate workspace",
+    });
+    await dialog.getByRole("textbox").fill("Notes");
+    await dialog.getByRole("textbox").press("Enter");
+    await opened("Notes");
+
+    await choose("Docs");
+    await opened("Docs");
+    expect(await shownPage()).toBe("First");
+    await choose("Notes");
+    await opened("Notes");
+    expect(await shownPage()).toBe("First");
+  });
+
+  it("had no uncaught errors or failed loads", () => {
+    expect(app.pageErrors).toEqual([]);
+    expect(app.failedRequests).toEqual([]);
+  });
+});

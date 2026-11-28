@@ -318,13 +318,14 @@ describe("loadWorkspaceState", () => {
 
 describe("the open workspace", () => {
   const file = path.join(home, ".conduit", "workspaces.json");
+  // Its panes are a list, as a workspace saves them, so it can be seeded too
   const tab = (id: string) =>
     ({
       id,
       name: id,
-      panes: { a: { id: "a", type: "editor", cwd: "/tmp" } },
-      layout: { id: "node-a", type: "pane", paneId: "a" },
-      activePaneId: "a",
+      panes: [{ id: `${id}-pane`, type: "editor", cwd: "/tmp" }],
+      layout: { id: `${id}-node`, type: "pane", paneId: `${id}-pane` },
+      activePaneId: `${id}-pane`,
     }) as unknown as Tab;
   const onDisk = (): WorkspaceState => JSON.parse(readFileSync(file, "utf-8"));
   const names = (state: WorkspaceState) =>
@@ -470,6 +471,105 @@ describe("the open workspace", () => {
       name: "Copy",
       tabs: [{ panes: [{ id: "p", navigation: history("https://p.com/") }] }],
     });
+  });
+
+  /** A saved workspace's tab and pane IDs */
+  const idsIn = (workspace: Omit<Workspace, "name"> | undefined) =>
+    workspace?.tabs.flatMap((tab) => [
+      tab.id,
+      ...tab.panes.map((pane) => pane.id),
+    ]) ?? [];
+  /** The IDs two saved workspaces share */
+  const sharedIds = (
+    a: Omit<Workspace, "name"> | undefined,
+    b: Omit<Workspace, "name"> | undefined,
+  ) => idsIn(a).filter((id) => idsIn(b).includes(id));
+
+  it("gives the one a duplicate was made from new IDs, so the two can't share panes", async () => {
+    const page = {
+      id: "page",
+      name: "Docs",
+      activePaneId: "tools",
+      panes: [
+        { id: "site", type: "browser", url: "https://docs.com/" },
+        { id: "tools", type: "browser", devToolsFor: "site" },
+      ],
+      layout: {
+        id: "split",
+        type: "split",
+        direction: "row",
+        children: [
+          { id: "site-node", type: "pane", paneId: "site" },
+          { id: "tools-node", type: "pane", paneId: "tools" },
+        ],
+      },
+    } as unknown as Tab;
+    await service.saveWorkspaceAs("Docs", [page, tab("shell")], "page");
+
+    // Duplicating saves the window's tabs under a new name, which opens
+    const state = await service.saveWorkspaceAs(
+      "Docs copy",
+      [page, tab("shell")],
+      "page",
+    );
+    const [copy, docs] = state.workspaces;
+    expect(copy).toMatchObject({
+      name: "Docs copy",
+      activeTabId: "page",
+      tabs: [{ id: "page" }, { id: "shell" }],
+    });
+    expect(sharedIds(docs, copy)).toEqual([]);
+
+    // Everything that names a tab or pane names its new one
+    const [docsPage] = docs!.tabs;
+    const [site, tools] = docsPage!.panes;
+    expect(docs).toMatchObject({ name: "Docs", activeTabId: docsPage!.id });
+    expect(docsPage).toMatchObject({
+      name: "Docs",
+      activePaneId: tools!.id,
+      layout: {
+        id: "split",
+        children: [
+          { id: "site-node", paneId: site!.id },
+          { id: "tools-node", paneId: tools!.id },
+        ],
+      },
+    });
+    expect(tools).toMatchObject({ devToolsFor: site!.id });
+    expect(site).toMatchObject({ url: "https://docs.com/" });
+    expect(onDisk()).toEqual(state);
+  });
+
+  it("gives saved workspaces that share the open one's IDs new ones as it saves, like a duplicate from before", async () => {
+    const saved = { lastModified: 0, activeTabId: "one", tabs: [tab("one")] };
+    await seed({
+      workspaces: [
+        { name: "Docs", ...saved },
+        { name: "Docs copy", ...saved },
+      ],
+      untitled: saved,
+      current: "Docs",
+    });
+
+    let state = await service.saveWorkspace([tab("one")], "one");
+    const [docs, copy] = state.workspaces;
+    expect(docs).toMatchObject({ name: "Docs", tabs: [{ id: "one" }] });
+    for (const other of [copy, state.untitled]) {
+      expect(sharedIds(other, docs)).toEqual([]);
+      const [otherTab] = other!.tabs;
+      expect(other).toMatchObject({ activeTabId: otherTab!.id });
+      expect(otherTab).toMatchObject({
+        activePaneId: otherTab!.panes[0]!.id,
+        layout: { paneId: otherTab!.panes[0]!.id },
+      });
+    }
+    expect(sharedIds(copy, state.untitled)).toEqual([]);
+
+    // The anonymous workspace keeps its IDs apart from the list's too
+    await service.setCurrentWorkspace(null);
+    state = await service.saveWorkspace([tab("one")], "one");
+    expect(state.untitled).toMatchObject({ tabs: [{ id: "one" }] });
+    expect(idsIn(state.workspaces[0])).not.toContain("one");
   });
 
   it("saves the sidebar's page with it, and keeps it under a new name", async () => {

@@ -5,6 +5,7 @@ import yaml from "yaml";
 import type { Tab } from "@features/workbench/model";
 import type { SidebarPage } from "@features/browser/model";
 import type { BrowserNavigation } from "@shared/types/panes";
+import { generateId } from "@shared/utils";
 import {
   timestampedName,
   type UntitledWorkspace,
@@ -209,6 +210,45 @@ function putWorkspace(workspace: Workspace) {
     (w) => w.name !== workspace.name,
   );
   workspaceState.workspaces.unshift(workspace);
+  keepIdsApart(workspace);
+}
+
+/**
+ * The window tells tabs and panes apart by their IDs, so a workspace that
+ * opened with the open one's would get the panes that closing the open one
+ * disposes, like a page that goes blank. The workspace just saved keeps the
+ * window's IDs, and any other that shares one, like the one a duplicate was
+ * made from, gets new ones.
+ */
+function keepIdsApart(saved: UntitledWorkspace) {
+  const taken = new Set(idsIn(saved));
+  const apart = <T extends UntitledWorkspace>(workspace: T): T =>
+    workspace === saved || !idsIn(workspace).some((id) => taken.has(id))
+      ? workspace
+      : withNewIds(workspace);
+  workspaceState.workspaces = workspaceState.workspaces.map(apart);
+  if (workspaceState.untitled) {
+    workspaceState.untitled = apart(workspaceState.untitled);
+  }
+}
+
+/** A workspace's tab and pane IDs. Its file can be edited by hand. */
+function idsIn(workspace: UntitledWorkspace): string[] {
+  return (workspace.tabs ?? []).flatMap((tab) => [
+    tab.id,
+    ...(tab.panes ?? []).map((pane) => pane.id),
+  ]);
+}
+
+/**
+ * A copy with new tab and pane IDs, and everything that names them with them.
+ * IDs are random, so only what names one matches it.
+ */
+function withNewIds<T extends UntitledWorkspace>(workspace: T): T {
+  const ids = new Map(idsIn(workspace).map((id) => [id, generateId()]));
+  return JSON.parse(JSON.stringify(workspace), (_key, value) =>
+    typeof value === "string" ? (ids.get(value) ?? value) : value,
+  );
 }
 
 /** The name, or the first of "name 2", "name 3" and so on that's free. */
@@ -237,6 +277,7 @@ async function saveWorkspace(
     putWorkspace({ name: current, ...saved });
   } else {
     workspaceState.untitled = saved;
+    keepIdsApart(saved);
   }
   return saveWorkspaceState();
 }
