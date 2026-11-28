@@ -351,13 +351,6 @@ export class EditorPaneRegistry {
   }
 
   /**
-   * Get all pane IDs.
-   */
-  getAllIds(): string[] {
-    return Array.from(this.panes.keys());
-  }
-
-  /**
    * Get the wrapper element for a pane.
    * React should render INTO this element via createPortal().
    * The registry owns this element and can move it freely.

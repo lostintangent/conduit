@@ -5,6 +5,31 @@
  * to ensure consistent behavior across editor types.
  */
 
+import type * as monaco from "monaco-editor";
+
+/** Options every editor and diff editor starts with. */
+export const EDITOR_OPTIONS: monaco.editor.IEditorOptions = {
+  minimap: { enabled: false },
+  smoothScrolling: true,
+  scrollBeyondLastLine: false,
+  automaticLayout: true,
+  fontSize: 13,
+  wordWrap: "on",
+  // Scrollbar options for better scroll behavior in lists
+  scrollbar: {
+    // Allow scroll events to bubble to parent when editor can't scroll
+    alwaysConsumeMouseWheel: false,
+  },
+  // Disable language features that cause issues with file:// URIs
+  occurrencesHighlight: "off",
+  selectionHighlight: false,
+  hover: { enabled: "off" },
+  parameterHints: { enabled: false },
+  quickSuggestions: false,
+  suggestOnTriggerCharacters: false,
+  unicodeHighlight: { ambiguousCharacters: false },
+};
+
 // ============================================================================
 // Auto-Sizing Constants
 // ============================================================================

@@ -20,7 +20,7 @@
  *   editorId="diff-editor"
  *   filePath="/path/to/file.ts"
  *   cwd="/project"
- *   baseBranch="main"
+ *   originalSource="main"
  * />
  * ```
  */
@@ -39,6 +39,7 @@ import { forceTokenizeVisibleLines } from "../utils/tokenization";
 import { replaceModelContent } from "../utils/modelContent";
 import { ReadOnlyBadge } from "../shared/ReadOnlyBadge";
 import { SourceBadge } from "../shared/SourceBadge";
+import { EDITOR_OPTIONS } from "./constants";
 
 export interface DiffEditorWrapperProps {
   /** Unique ID for this diff editor instance */
@@ -70,12 +71,6 @@ export interface DiffEditorWrapperProps {
    * Note: Only 'workingDirectory' is editable. Git sources are read-only.
    */
   modifiedSource?: ContentSource;
-
-  /**
-   * @deprecated Use originalSource instead. Kept for backward compatibility.
-   * If originalSource is not provided, baseBranch is used as the original source.
-   */
-  baseBranch?: string;
 
   /** Monaco theme name */
   theme?: string;
@@ -121,35 +116,8 @@ export interface DiffEditorWrapperProps {
 }
 
 // ============================================================================
-// Default Diff Editor Options
+// Diff Editor Options
 // ============================================================================
-
-/**
- * Default Monaco diff editor options optimized for the application.
- */
-const DEFAULT_DIFF_OPTIONS: monaco.editor.IStandaloneDiffEditorConstructionOptions =
-  {
-    renderSideBySide: true,
-    minimap: { enabled: false },
-    smoothScrolling: true,
-    scrollBeyondLastLine: false,
-    automaticLayout: true,
-    fontSize: 13,
-    wordWrap: "on",
-    // Scrollbar options for better scroll behavior in lists
-    scrollbar: {
-      // Allow scroll events to bubble to parent when editor can't scroll
-      alwaysConsumeMouseWheel: false,
-    },
-    // Disable language features that cause issues
-    occurrencesHighlight: "off",
-    selectionHighlight: false,
-    hover: { enabled: "off" },
-    parameterHints: { enabled: false },
-    quickSuggestions: false,
-    suggestOnTriggerCharacters: false,
-    unicodeHighlight: { ambiguousCharacters: false },
-  };
 
 /**
  * Configuration for hiding unchanged regions in diff view.
@@ -198,9 +166,8 @@ export function DiffEditorWrapper({
   cwd,
   filePath,
   originalFilePath,
-  originalSource: originalSourceProp,
-  modifiedSource: modifiedSourceProp = "workingDirectory",
-  baseBranch,
+  originalSource = "head",
+  modifiedSource = "workingDirectory",
   theme: themeProp,
   readOnly = false,
   onChange,
@@ -210,11 +177,6 @@ export function DiffEditorWrapper({
   showReadOnlyBadge = false,
   labels,
 }: DiffEditorWrapperProps) {
-  // Resolve original source: prefer originalSource prop, fall back to baseBranch for backward compat
-  const originalSource: ContentSource =
-    originalSourceProp ?? baseBranch ?? "head";
-  const modifiedSource: ContentSource = modifiedSourceProp;
-
   // Use provided theme or fall back to user's preferred theme
   const defaultTheme = useEditorTheme();
   const theme = themeProp ?? defaultTheme;
@@ -313,7 +275,8 @@ export function DiffEditorWrapper({
     // Create a fresh diff editor (like v1 does with @monaco-editor/react)
     // Note: readOnly is set via updateOptions below to avoid having it in dependencies
     const diffEditor = monaco.editor.createDiffEditor(container, {
-      ...DEFAULT_DIFF_OPTIONS,
+      ...EDITOR_OPTIONS,
+      renderSideBySide: true,
       theme,
       ...(hideUnchangedRegions && {
         hideUnchangedRegions: HIDE_UNCHANGED_REGIONS_CONFIG,

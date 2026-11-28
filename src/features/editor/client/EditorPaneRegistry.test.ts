@@ -360,15 +360,6 @@ describe("EditorPaneRegistry", () => {
       const ids = registry.getAll().map((entry) => entry.paneId);
       expect(ids.sort()).toEqual(["pane-1", "pane-2"]);
     });
-
-    it("should return all pane IDs from getAllIds()", () => {
-      registry.getOrCreate("pane-1", config("pane-1"));
-      registry.getOrCreate("pane-2", config("pane-2"));
-
-      const ids = registry.getAllIds();
-      expect(ids).toContain("pane-1");
-      expect(ids).toContain("pane-2");
-    });
   });
 
   describe("Update Config", () => {

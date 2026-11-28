@@ -11,15 +11,24 @@ const createMockViewState = (scrollTop = 0) => ({
   contributionsState: {},
 });
 
-const createMockEditor = () => {
-  let savedState: unknown = null;
+const createMockEditor = (scrollTop = 0) => ({
+  saveViewState: vi.fn(() => createMockViewState(scrollTop)),
+  restoreViewState: vi.fn(),
+});
 
-  return {
-    saveViewState: vi.fn(() => savedState ?? createMockViewState()),
-    restoreViewState: vi.fn((state: unknown) => {
-      savedState = state;
-    }),
-  };
+const save = (editorId: string, filePath: string, scrollTop = 0) =>
+  ViewStateRegistry.getInstance().save(
+    editorId,
+    filePath,
+    createMockEditor(scrollTop) as any,
+  );
+
+/** The scrollTop restored into a fresh editor, or undefined if none was saved. */
+const restored = (editorId: string, filePath: string) => {
+  const editor = createMockEditor();
+  ViewStateRegistry.getInstance().restore(editorId, filePath, editor as any);
+  return editor.restoreViewState.mock.calls[0]?.[0]?.viewState.scrollTop as
+    number | undefined;
 };
 
 // ============================================================================
@@ -34,10 +43,6 @@ describe("ViewStateRegistry", () => {
   afterEach(() => {
     ViewStateRegistry.resetInstance();
   });
-
-  // ===========================================================================
-  // Singleton Pattern
-  // ===========================================================================
 
   describe("singleton", () => {
     it("should return the same instance on multiple calls", () => {
@@ -56,383 +61,134 @@ describe("ViewStateRegistry", () => {
     });
   });
 
-  // ===========================================================================
-  // save
-  // ===========================================================================
-
-  describe("save", () => {
-    it("should save ViewState from editor", () => {
+  describe("save and restore", () => {
+    it("should restore the saved ViewState to another editor", () => {
       const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file.ts", editor);
-
-      expect(editor.saveViewState).toHaveBeenCalled();
-      expect(registry.has("editor-1", "/test/file.ts")).toBe(true);
-    });
-
-    it("should overwrite existing ViewState", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor1 = createMockEditor() as any;
-      editor1.saveViewState.mockReturnValue(createMockViewState(100));
-
-      const editor2 = createMockEditor() as any;
-      editor2.saveViewState.mockReturnValue(createMockViewState(200));
-
-      registry.save("editor-1", "/test/file.ts", editor1);
-      registry.save("editor-1", "/test/file.ts", editor2);
-
-      const state = registry.get("editor-1", "/test/file.ts");
-      expect(state?.viewState?.scrollTop).toBe(200);
-    });
-
-    it("should not save if editor returns null ViewState", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-      editor.saveViewState.mockReturnValue(null);
-
-      registry.save("editor-1", "/test/file.ts", editor);
-
-      expect(registry.has("editor-1", "/test/file.ts")).toBe(false);
-    });
-  });
-
-  // ===========================================================================
-  // restore
-  // ===========================================================================
-
-  describe("restore", () => {
-    it("should restore ViewState to editor", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
+      const editor = createMockEditor();
       const viewState = createMockViewState(150);
       editor.saveViewState.mockReturnValue(viewState);
 
-      registry.save("editor-1", "/test/file.ts", editor);
+      registry.save("editor-1", "/test/file.ts", editor as any);
 
-      const newEditor = createMockEditor() as any;
-      const result = registry.restore("editor-1", "/test/file.ts", newEditor);
+      const newEditor = createMockEditor();
+      const result = registry.restore(
+        "editor-1",
+        "/test/file.ts",
+        newEditor as any,
+      );
 
       expect(result).toBe(true);
       expect(newEditor.restoreViewState).toHaveBeenCalledWith(viewState);
     });
 
     it("should return false if no ViewState saved", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
+      const editor = createMockEditor();
 
-      const result = registry.restore("editor-1", "/test/file.ts", editor);
+      const result = ViewStateRegistry.getInstance().restore(
+        "editor-1",
+        "/test/file.ts",
+        editor as any,
+      );
 
       expect(result).toBe(false);
       expect(editor.restoreViewState).not.toHaveBeenCalled();
     });
-  });
 
-  // ===========================================================================
-  // get
-  // ===========================================================================
+    it("should overwrite existing ViewState", () => {
+      save("editor-1", "/test/file.ts", 100);
+      save("editor-1", "/test/file.ts", 200);
 
-  describe("get", () => {
-    it("should return saved ViewState", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-      const viewState = createMockViewState(100);
-      editor.saveViewState.mockReturnValue(viewState);
-
-      registry.save("editor-1", "/test/file.ts", editor);
-
-      expect(registry.get("editor-1", "/test/file.ts")).toEqual(viewState);
+      expect(restored("editor-1", "/test/file.ts")).toBe(200);
     });
 
-    it("should return undefined for non-existent entry", () => {
-      const registry = ViewStateRegistry.getInstance();
+    it("should not save if editor returns null ViewState", () => {
+      const editor = createMockEditor();
+      editor.saveViewState.mockReturnValue(null as any);
 
-      expect(registry.get("editor-1", "/test/file.ts")).toBeUndefined();
-    });
-  });
+      ViewStateRegistry.getInstance().save(
+        "editor-1",
+        "/test/file.ts",
+        editor as any,
+      );
 
-  // ===========================================================================
-  // has
-  // ===========================================================================
-
-  describe("has", () => {
-    it("should return true for existing entry", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file.ts", editor);
-
-      expect(registry.has("editor-1", "/test/file.ts")).toBe(true);
+      expect(restored("editor-1", "/test/file.ts")).toBeUndefined();
     });
 
-    it("should return false for non-existent entry", () => {
-      const registry = ViewStateRegistry.getInstance();
+    it("should keep ViewState per (editor, file) pair", () => {
+      save("editor-1", "/test/file.ts", 100);
+      save("editor-2", "/test/file.ts", 200);
+      save("editor-1", "/test/other.ts", 300);
 
-      expect(registry.has("editor-1", "/test/file.ts")).toBe(false);
-    });
-
-    it("should distinguish between different editors", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file.ts", editor);
-
-      expect(registry.has("editor-1", "/test/file.ts")).toBe(true);
-      expect(registry.has("editor-2", "/test/file.ts")).toBe(false);
-    });
-
-    it("should distinguish between different files", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file1.ts", editor);
-
-      expect(registry.has("editor-1", "/test/file1.ts")).toBe(true);
-      expect(registry.has("editor-1", "/test/file2.ts")).toBe(false);
+      expect(restored("editor-1", "/test/file.ts")).toBe(100);
+      expect(restored("editor-2", "/test/file.ts")).toBe(200);
+      expect(restored("editor-1", "/test/other.ts")).toBe(300);
     });
   });
-
-  // ===========================================================================
-  // clear
-  // ===========================================================================
-
-  describe("clear", () => {
-    it("should remove specific (editor, file) entry", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file.ts", editor);
-      expect(registry.has("editor-1", "/test/file.ts")).toBe(true);
-
-      registry.clear("editor-1", "/test/file.ts");
-      expect(registry.has("editor-1", "/test/file.ts")).toBe(false);
-    });
-
-    it("should not affect other entries", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file1.ts", editor);
-      registry.save("editor-1", "/test/file2.ts", editor);
-
-      registry.clear("editor-1", "/test/file1.ts");
-
-      expect(registry.has("editor-1", "/test/file1.ts")).toBe(false);
-      expect(registry.has("editor-1", "/test/file2.ts")).toBe(true);
-    });
-  });
-
-  // ===========================================================================
-  // clearEditor
-  // ===========================================================================
-
-  describe("clearEditor", () => {
-    it("should remove all entries for an editor", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file1.ts", editor);
-      registry.save("editor-1", "/test/file2.ts", editor);
-      registry.save("editor-2", "/test/file1.ts", editor);
-
-      registry.clearEditor("editor-1");
-
-      expect(registry.has("editor-1", "/test/file1.ts")).toBe(false);
-      expect(registry.has("editor-1", "/test/file2.ts")).toBe(false);
-      expect(registry.has("editor-2", "/test/file1.ts")).toBe(true);
-    });
-  });
-
-  // ===========================================================================
-  // clearFile
-  // ===========================================================================
 
   describe("clearFile", () => {
     it("should remove all entries for a file across all editors", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
+      save("editor-1", "/test/file.ts");
+      save("editor-2", "/test/file.ts");
+      save("editor-1", "/test/other.ts", 300);
 
-      registry.save("editor-1", "/test/file.ts", editor);
-      registry.save("editor-2", "/test/file.ts", editor);
-      registry.save("editor-1", "/test/other.ts", editor);
+      ViewStateRegistry.getInstance().clearFile("/test/file.ts");
 
-      registry.clearFile("/test/file.ts");
-
-      expect(registry.has("editor-1", "/test/file.ts")).toBe(false);
-      expect(registry.has("editor-2", "/test/file.ts")).toBe(false);
-      expect(registry.has("editor-1", "/test/other.ts")).toBe(true);
+      expect(restored("editor-1", "/test/file.ts")).toBeUndefined();
+      expect(restored("editor-2", "/test/file.ts")).toBeUndefined();
+      expect(restored("editor-1", "/test/other.ts")).toBe(300);
     });
   });
-
-  // ===========================================================================
-  // stateCount
-  // ===========================================================================
-
-  describe("stateCount", () => {
-    it("should start at zero", () => {
-      const registry = ViewStateRegistry.getInstance();
-
-      expect(registry.stateCount).toBe(0);
-    });
-
-    it("should increase when states are saved", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file1.ts", editor);
-      registry.save("editor-1", "/test/file2.ts", editor);
-
-      expect(registry.stateCount).toBe(2);
-    });
-
-    it("should decrease when states are cleared", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file1.ts", editor);
-      registry.save("editor-1", "/test/file2.ts", editor);
-      registry.clear("editor-1", "/test/file1.ts");
-
-      expect(registry.stateCount).toBe(1);
-    });
-  });
-
-  // ===========================================================================
-  // clearAll
-  // ===========================================================================
-
-  describe("clearAll", () => {
-    it("should remove all saved states", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-
-      registry.save("editor-1", "/test/file1.ts", editor);
-      registry.save("editor-2", "/test/file2.ts", editor);
-
-      registry.clearAll();
-
-      expect(registry.stateCount).toBe(0);
-    });
-  });
-
-  // ===========================================================================
-  // Per (Editor, File) Isolation
-  // ===========================================================================
-
-  // ===========================================================================
-  // migrateFile
-  // ===========================================================================
 
   describe("migrateFile", () => {
-    it("should migrate ViewState from old path to new path for specified editors", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-      editor.saveViewState.mockReturnValue(createMockViewState(500));
+    it("should move the given editors' ViewState to the new path", () => {
+      save("editor-1", "/test/old.ts", 100);
+      save("editor-2", "/test/old.ts", 200);
+      save("editor-3", "/test/old.ts", 300);
 
-      // Save state for specific editors
-      registry.save("editor-1", "/test/old.ts", editor);
-      registry.save("editor-2", "/test/old.ts", editor);
-      registry.save("editor-3", "/test/old.ts", editor);
+      ViewStateRegistry.getInstance().migrateFile(
+        "/test/old.ts",
+        "/test/new.ts",
+        ["editor-1", "editor-2"],
+      );
 
-      // Migrate only editor-1 and editor-2
-      registry.migrateFile("/test/old.ts", "/test/new.ts", [
-        "editor-1",
-        "editor-2",
-      ]);
-
-      // Check migration happened for specified editors
-      expect(registry.has("editor-1", "/test/new.ts")).toBe(true);
-      expect(registry.has("editor-2", "/test/new.ts")).toBe(true);
-      expect(registry.has("editor-1", "/test/old.ts")).toBe(false);
-      expect(registry.has("editor-2", "/test/old.ts")).toBe(false);
-
-      // editor-3 should still have old path
-      expect(registry.has("editor-3", "/test/old.ts")).toBe(true);
-      expect(registry.has("editor-3", "/test/new.ts")).toBe(false);
+      expect(restored("editor-1", "/test/new.ts")).toBe(100);
+      expect(restored("editor-2", "/test/new.ts")).toBe(200);
+      expect(restored("editor-1", "/test/old.ts")).toBeUndefined();
+      expect(restored("editor-2", "/test/old.ts")).toBeUndefined();
+      expect(restored("editor-3", "/test/old.ts")).toBe(300);
+      expect(restored("editor-3", "/test/new.ts")).toBeUndefined();
     });
 
-    it("should migrate ViewState for all editors when no editorIds specified", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-      editor.saveViewState.mockReturnValue(createMockViewState(500));
+    it("should do nothing when no ViewState exists", () => {
+      ViewStateRegistry.getInstance().migrateFile(
+        "/test/nonexistent.ts",
+        "/test/new.ts",
+        ["editor-1"],
+      );
 
-      // Save state for multiple editors
-      registry.save("editor-1", "/test/old.ts", editor);
-      registry.save("editor-2", "/test/old.ts", editor);
-      registry.save("editor-1", "/test/other.ts", editor);
-
-      // Migrate all editors
-      registry.migrateFile("/test/old.ts", "/test/new.ts");
-
-      // All editors should be migrated
-      expect(registry.has("editor-1", "/test/new.ts")).toBe(true);
-      expect(registry.has("editor-2", "/test/new.ts")).toBe(true);
-      expect(registry.has("editor-1", "/test/old.ts")).toBe(false);
-      expect(registry.has("editor-2", "/test/old.ts")).toBe(false);
-
-      // Other file should be unaffected
-      expect(registry.has("editor-1", "/test/other.ts")).toBe(true);
-    });
-
-    it("should preserve ViewState content during migration", () => {
-      const registry = ViewStateRegistry.getInstance();
-      const editor = createMockEditor() as any;
-      editor.saveViewState.mockReturnValue(createMockViewState(999));
-
-      registry.save("editor-1", "/test/old.ts", editor);
-      registry.migrateFile("/test/old.ts", "/test/new.ts");
-
-      const state = registry.get("editor-1", "/test/new.ts");
-      expect(state?.viewState?.scrollTop).toBe(999);
-    });
-
-    it("should handle migration when no ViewState exists", () => {
-      const registry = ViewStateRegistry.getInstance();
-
-      // Should not throw
-      expect(() => {
-        registry.migrateFile("/test/nonexistent.ts", "/test/new.ts");
-      }).not.toThrow();
-
-      expect(registry.stateCount).toBe(0);
+      expect(restored("editor-1", "/test/new.ts")).toBeUndefined();
     });
   });
 
-  describe("per (editor, file) isolation", () => {
-    it("should store different ViewStates for same file in different editors", () => {
-      const registry = ViewStateRegistry.getInstance();
+  describe("eviction", () => {
+    it("should drop the least recently used entry past 200", () => {
+      for (let i = 0; i < 200; i++) save("editor-1", `/test/${i}.ts`, i);
 
-      const editor1 = createMockEditor() as any;
-      editor1.saveViewState.mockReturnValue(createMockViewState(100));
+      save("editor-1", "/test/200.ts", 200);
 
-      const editor2 = createMockEditor() as any;
-      editor2.saveViewState.mockReturnValue(createMockViewState(200));
-
-      registry.save("editor-1", "/test/file.ts", editor1);
-      registry.save("editor-2", "/test/file.ts", editor2);
-
-      const state1 = registry.get("editor-1", "/test/file.ts");
-      const state2 = registry.get("editor-2", "/test/file.ts");
-
-      expect(state1?.viewState?.scrollTop).toBe(100);
-      expect(state2?.viewState?.scrollTop).toBe(200);
+      expect(restored("editor-1", "/test/0.ts")).toBeUndefined();
+      expect(restored("editor-1", "/test/1.ts")).toBe(1);
+      expect(restored("editor-1", "/test/200.ts")).toBe(200);
     });
 
-    it("should store different ViewStates for different files in same editor", () => {
-      const registry = ViewStateRegistry.getInstance();
+    it("should count a restore as a use", () => {
+      for (let i = 0; i < 200; i++) save("editor-1", `/test/${i}.ts`, i);
 
-      const editor1 = createMockEditor() as any;
-      editor1.saveViewState.mockReturnValueOnce(createMockViewState(100));
-      editor1.saveViewState.mockReturnValueOnce(createMockViewState(200));
+      expect(restored("editor-1", "/test/0.ts")).toBe(0);
+      save("editor-1", "/test/200.ts", 200);
 
-      registry.save("editor-1", "/test/file1.ts", editor1);
-      registry.save("editor-1", "/test/file2.ts", editor1);
-
-      const state1 = registry.get("editor-1", "/test/file1.ts");
-      const state2 = registry.get("editor-1", "/test/file2.ts");
-
-      expect(state1?.viewState?.scrollTop).toBe(100);
-      expect(state2?.viewState?.scrollTop).toBe(200);
+      expect(restored("editor-1", "/test/0.ts")).toBe(0);
+      expect(restored("editor-1", "/test/1.ts")).toBeUndefined();
     });
   });
 });

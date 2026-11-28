@@ -53,6 +53,7 @@ import { replaceModelContent } from "../utils/modelContent";
 import { detectLanguage } from "../utils/languageDetection";
 import { ReadOnlyBadge } from "../shared/ReadOnlyBadge";
 import { SourceBadge } from "../shared/SourceBadge";
+import { EDITOR_OPTIONS } from "./constants";
 
 /** Debounce delay for ViewState saves (ms) */
 const VIEWSTATE_SAVE_DEBOUNCE_MS = 300;
@@ -117,38 +118,6 @@ export interface RegularEditorWrapperProps {
    */
   sourceLabel?: string;
 }
-
-// ============================================================================
-// Default Editor Options
-// ============================================================================
-
-/**
- * Default Monaco editor options optimized for the application.
- *
- * These match the v1 editor configuration for consistency.
- */
-const DEFAULT_EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions =
-  {
-    minimap: { enabled: false },
-    smoothScrolling: true,
-    scrollBeyondLastLine: false,
-    automaticLayout: true,
-    fontSize: 13,
-    wordWrap: "on",
-    // Scrollbar options for better scroll behavior in lists
-    scrollbar: {
-      // Allow scroll events to bubble to parent when editor can't scroll
-      alwaysConsumeMouseWheel: false,
-    },
-    // Disable language features that cause issues with file:// URIs
-    occurrencesHighlight: "off",
-    selectionHighlight: false,
-    hover: { enabled: "off" },
-    parameterHints: { enabled: false },
-    quickSuggestions: false,
-    suggestOnTriggerCharacters: false,
-    unicodeHighlight: { ambiguousCharacters: false },
-  };
 
 /**
  * Monaco editor wrapper with registry integration.
@@ -288,7 +257,7 @@ export function RegularEditorWrapper({
 
     // Create a fresh Monaco editor (like @monaco-editor/react does in v1).
     const editor = monaco.editor.create(container, {
-      ...DEFAULT_EDITOR_OPTIONS,
+      ...EDITOR_OPTIONS,
       theme,
       readOnly: effectiveReadOnly,
     });

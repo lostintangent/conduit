@@ -1,25 +1,15 @@
 /**
  * FileEditor - Unified file editor component.
  *
- * Renders a file with its content and toolbar. Supports two layouts:
- * - "standalone": Full editor view with toolbar (used by EditorPanel)
- * - "inline": Collapsible file in a list (used by ReviewWorkingPane/ReviewCommitPane)
- *
- * And three contexts:
- * - "working": Interactive mode with git actions, editing, dirty tracking
- * - "commit": Read-only mode for viewing historical commits
- * - "normal": Regular file editing without git context
+ * Renders a changed file with its content and toolbar, in one of three ways:
+ * - "inline" and "working": a collapsible file in ReviewWorkingPane, with git
+ *   actions, editing and dirty tracking
+ * - "inline" and "commit": a collapsible, read-only file in ReviewCommitPane
+ * - "standalone" and "commit": a commit's file in its own editor pane, from
+ *   EditorPanel
  *
  * @example
  * ```tsx
- * // Standalone editing
- * <FileEditor
- *   layout="standalone"
- *   context="normal"
- *   filePath="/project/src/index.ts"
- *   cwd="/project"
- * />
- *
  * // Inline in working tree review
  * <FileEditor
  *   layout="inline"
@@ -61,7 +51,7 @@ import {
   MonacoModelRegistry,
   createModelKey,
 } from "../../client/MonacoModelRegistry";
-import { getWorkingDiffSources, type ContentSource } from "../../model";
+import { getWorkingDiffSources } from "../../model";
 import { canStageFile } from "../utils/stagingHelpers";
 import { commitFileToFileChange } from "../utils/gitStatusHelpers";
 import { joinCwdPath } from "../utils/pathUtils";
@@ -163,50 +153,20 @@ interface CommitContextProps {
   isFileDirty?: never;
 }
 
-interface NormalContextProps {
-  /** Normal context - regular file editing */
-  context: "normal";
-
-  /** Optional content source (default: workingDirectory) */
-  source?: ContentSource;
-
-  /** Whether the file is read-only */
-  readOnly?: boolean;
-
-  // Git-specific props not used
-  git?: never;
-  status?: never;
-  baseBranch?: never;
-  isUnseen?: never;
-  timestamp?: never;
-  markSeen?: never;
-  isFileDirty?: never;
-  commitFile?: never;
-  commitId?: never;
-  parentCommitId?: never;
-}
-
 // Combine layout and context props
 type InlineWorkingProps = BaseProps & InlineProps & WorkingContextProps;
 type InlineCommitProps = BaseProps & InlineProps & CommitContextProps;
-type StandaloneNormalProps = BaseProps & StandaloneProps & NormalContextProps;
-type StandaloneWorkingProps = BaseProps & StandaloneProps & WorkingContextProps;
 type StandaloneCommitProps = BaseProps & StandaloneProps & CommitContextProps;
 
 export type FileEditorProps =
-  | InlineWorkingProps
-  | InlineCommitProps
-  | StandaloneNormalProps
-  | StandaloneWorkingProps
-  | StandaloneCommitProps;
+  InlineWorkingProps | InlineCommitProps | StandaloneCommitProps;
 
 // ============================================================================
 // Component
 // ============================================================================
 
 /**
- * Unified file editor component.
- * Handles standalone and inline layouts with working, commit, and normal contexts.
+ * Unified file editor component for working and commit changes.
  */
 export function FileEditor(props: FileEditorProps) {
   const { layout, filePath, cwd, theme, autoSize = EDITOR_MAX_HEIGHT } = props;
@@ -221,7 +181,6 @@ export function FileEditor(props: FileEditorProps) {
   const context = props.context;
   const isWorkingContext = context === "working";
   const isCommitContext = context === "commit";
-  const isNormalContext = context === "normal";
 
   // ---------------------------------------------------------------------------
   // Context-specific extraction
@@ -240,9 +199,6 @@ export function FileEditor(props: FileEditorProps) {
   const commitFile = isCommitContext ? props.commitFile : undefined;
   const commitId = isCommitContext ? props.commitId : undefined;
   const parentCommitId = isCommitContext ? props.parentCommitId : undefined;
-
-  // Normal context props
-  const normalSource = isNormalContext ? props.source : undefined;
 
   // ---------------------------------------------------------------------------
   // Derived values
@@ -275,9 +231,7 @@ export function FileEditor(props: FileEditorProps) {
   const fileIdPart = filePath.replace(/[^a-zA-Z0-9]/g, "-");
   const editorId = isWorkingContext
     ? `file-editor-${fileIdPart}${isStaged ? "-staged" : "-unstaged"}`
-    : isCommitContext
-      ? `file-editor-commit-${commitId?.slice(0, 7)}-${fileIdPart}`
-      : `file-editor-${fileIdPart}`;
+    : `file-editor-commit-${commitId?.slice(0, 7)}-${fileIdPart}`;
 
   // ---------------------------------------------------------------------------
   // Content Source Calculation
@@ -287,27 +241,20 @@ export function FileEditor(props: FileEditorProps) {
   const { originalSource, modifiedSource } =
     parentCommitId !== undefined && commitId !== undefined
       ? { originalSource: parentCommitId, modifiedSource: commitId }
-      : isNormalContext
-        ? {
-            originalSource: "head",
-            modifiedSource: normalSource ?? "workingDirectory",
-          }
-        : getWorkingDiffSources(
-            baseBranch,
-            status?.staged,
-            status?.hasIndexChanges,
-          );
+      : getWorkingDiffSources(
+          baseBranch,
+          status?.staged,
+          status?.hasIndexChanges,
+        );
 
   // ---------------------------------------------------------------------------
   // Read-only Detection
   // ---------------------------------------------------------------------------
 
   // Editor is readonly when the content source is not workingDirectory
-  // This includes: commit context, deleted files, staged files, explicit readonly
+  // This includes: commit context, deleted files and staged files
   const isReadOnly =
-    fileStatus === "deleted" ||
-    (isNormalContext && props.readOnly) ||
-    modifiedSource !== "workingDirectory";
+    fileStatus === "deleted" || modifiedSource !== "workingDirectory";
 
   // ---------------------------------------------------------------------------
   // Editor Controls State
