@@ -435,7 +435,8 @@ describe("editor pane", () => {
   it("puts focus in the file that Quick Open picks from the tree, in either layout", async () => {
     /** Picks the file in Quick Open with focus in the tree, on a folder. */
     async function quickOpenFromTree(file: string) {
-      await fileTree().getByRole("treeitem", { name: /^src/ }).click();
+      // The folder's own row, since the middle of its expanded treeitem is a.ts
+      await fileTree().getByTestId("tree-item-src").click();
       await waitForFocusIn("tree", "clicking a folder");
       await quickOpen(file);
     }
