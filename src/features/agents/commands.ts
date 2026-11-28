@@ -245,7 +245,7 @@ export default [
 
       // Close all panes associated with deleted sessions
       for (const sessionId of agentSessionIds) {
-        closeAgentSessionPanes(targetTabId, sessionId);
+        closeAgentSessionPanes(sessionId);
       }
 
       // Update notification with result

@@ -167,7 +167,6 @@ describe("agentHandlers", () => {
       });
 
       expect(paneActions.completeAgentSession).toHaveBeenCalledWith(
-        "tab-123",
         "agent-789",
       );
 
@@ -389,10 +388,7 @@ describe("agentHandlers", () => {
         persistent: true,
       });
 
-      expect(paneActions.deleteAgentSession).toHaveBeenCalledWith(
-        "tab-123",
-        "agent-789",
-      );
+      expect(paneActions.deleteAgentSession).toHaveBeenCalledWith("agent-789");
 
       expect(notifications.updateNotification).toHaveBeenCalledWith("notif-1", {
         kind: "success",

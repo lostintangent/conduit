@@ -69,10 +69,7 @@ export async function handleMergeAndClose(activeTab: any): Promise<void> {
   });
 
   try {
-    const result = await completeAgentSession(
-      activeTab.id,
-      activePane.agentSessionId,
-    );
+    const result = await completeAgentSession(activePane.agentSessionId);
     if (!result) {
       throw new Error("Unable to finalize agent session");
     }
@@ -134,10 +131,7 @@ export async function handleTerminate(activeTab: any): Promise<void> {
   });
 
   try {
-    const result = await deleteAgentSession(
-      activeTab.id,
-      activePane.agentSessionId,
-    );
+    const result = await deleteAgentSession(activePane.agentSessionId);
     if (!result) {
       throw new Error("Unable to clean up agent session");
     }

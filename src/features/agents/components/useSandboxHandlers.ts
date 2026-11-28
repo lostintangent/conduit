@@ -17,7 +17,7 @@ export async function handleCompleteAgentSessionAction(
   agentSessionId: string,
 ) {
   try {
-    const result = await completeAgentSession(tabId, agentSessionId);
+    const result = await completeAgentSession(agentSessionId);
     if (!result) {
       throw new Error("Failed to complete agent session");
     }
@@ -60,7 +60,7 @@ export async function handleDeleteAgentSessionAction(
   agentSessionId: string,
 ) {
   try {
-    const result = await deleteAgentSession(tabId, agentSessionId);
+    const result = await deleteAgentSession(agentSessionId);
     if (!result) {
       throw new Error("Failed to delete agent session");
     }

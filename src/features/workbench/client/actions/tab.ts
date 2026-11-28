@@ -1,5 +1,4 @@
 import { executeCommand } from "@/commands";
-import { disposeEditorPane } from "@features/editor/components/EditorPaneAnchor";
 import {
   getSessionState,
   markAsIdle,
@@ -10,9 +9,9 @@ import {
   trackSession,
   untrackSession,
 } from "@features/terminal/client/stateTracker";
-import { disposeSession } from "@features/terminal/client/xtermCache";
 import {
   detachPane,
+  disposePanes,
   inheritAgentSession,
   newBrowserPane,
   newCanvasPane,
@@ -30,7 +29,6 @@ import {
   type TabState,
 } from "@features/workbench/client/atoms";
 import {
-  deleteCanvasState,
   EMPTY_HISTORY,
   getCanvasState,
   setCanvasState,
@@ -425,12 +423,6 @@ export function closeTab(tabId: string, options: CloseTabOptions = {}) {
     return;
   }
 
-  const sessionsToClose: string[] = [];
-  const terminalPanesToDispose: string[] = [];
-  const editorPaneIdsToDispose: string[] = [];
-  const canvasPaneIdsToDispose: string[] = [];
-  const paneIdsToCleanup: string[] = [];
-
   // Quick panes aren't in the strip, so closing one leaves its selection alone
   const emptiesStrip = isLastStripTab(tabs, tabId);
   const shouldOpenReplacement = emptiesStrip && openReplacement;
@@ -440,50 +432,13 @@ export function closeTab(tabId: string, options: CloseTabOptions = {}) {
       ? nextStripTabId(tabs, tabId)
       : undefined;
 
-  tabsAtom.set(
-    produce((current) => {
-      const removedTabIndex = current.findIndex((tab) => tab.id === tabId);
-      const [removedTab] = current.splice(removedTabIndex, 1);
-
-      Object.values(removedTab.panes).forEach((pane) => {
-        // Collect pane IDs for DOM cleanup
-        paneIdsToCleanup.push(pane.id);
-
-        if (pane.type === "terminal") {
-          terminalPanesToDispose.push(pane.id);
-          sessionsToClose.push(pane.sessionId);
-        } else if (pane.type === "editor") {
-          editorPaneIdsToDispose.push(pane.id);
-        } else if (pane.type === "canvas") {
-          canvasPaneIdsToDispose.push(pane.id);
-        }
-      });
-    }),
-  );
+  tabsAtom.set((current) => current.filter((tab) => tab.id !== tabId));
 
   if (nextActiveTabId !== undefined) {
     activeTabIdAtom.set(nextActiveTabId);
   }
 
-  // Clean up DOM elements for all panes
-  paneIdsToCleanup.forEach((paneId) => {
-    const paneElement = document.getElementById(paneId);
-    if (paneElement) {
-      paneElement.remove();
-    }
-  });
-
-  // Dispose terminal xterm instances
-  terminalPanesToDispose.forEach((paneId) => disposeSession(paneId));
-
-  // Close terminal sessions
-  sessionsToClose.forEach((sessionId) => api.terminal.close(sessionId));
-
-  // Dispose editor panes from EditorPaneRegistry
-  // This fully removes editors (vs detach which just moves them off-screen)
-  editorPaneIdsToDispose.forEach((paneId) => disposeEditorPane(paneId));
-
-  canvasPaneIdsToDispose.forEach((paneId) => deleteCanvasState(paneId));
+  disposePanes(Object.values(targetTab.panes));
 
   // Clean up tab state tracking for the closed tab
   tabStateAtom.set(
@@ -544,27 +499,7 @@ export function movePaneToTab(
     return null;
   }
 
-  const paneState: Pane = { ...detachResult.pane };
-  const newTabId = generateId();
-  const layout: LayoutNode = {
-    id: generateId(),
-    type: "pane",
-    paneId: paneState.id,
-  };
-
-  const newTab: Tab = {
-    id: newTabId,
-    panes: {
-      [paneState.id]: paneState,
-    },
-    layout,
-    activePaneId: paneState.id,
-  };
-
-  tabsAtom.set(produce((current) => [...current, newTab]));
-  activeTabIdAtom.set(newTabId);
-
-  return { tabId: newTabId, paneId: paneState.id };
+  return createTabWithPane(detachResult.pane);
 }
 
 /**

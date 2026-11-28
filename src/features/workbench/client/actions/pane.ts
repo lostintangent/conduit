@@ -1,4 +1,8 @@
-import { focusPageOnOpen, mutePage } from "@features/browser/client/webview";
+import {
+  focusPageOnOpen,
+  getWebview,
+  mutePage,
+} from "@features/browser/client/webview";
 import { deleteCanvasState } from "@features/canvas/client/canvasStore";
 import { disposeEditorPane } from "@features/editor/components/EditorPaneAnchor";
 import { disposeSession } from "@features/terminal/client/xtermCache";
@@ -953,137 +957,112 @@ type RemovePaneOptions = {
   skipTerminalClose?: boolean;
 };
 
+/**
+ * Lets go of what panes held once they've left `tabsAtom`: a browser's page,
+ * a terminal's xterm, an editor and a canvas. A shell stays open while
+ * another pane still shows it.
+ */
+export function disposePanes(
+  panes: Pane[],
+  { skipTerminalClose = false }: RemovePaneOptions = {},
+) {
+  const shownSessions = new Set(
+    tabsAtom
+      .get()
+      .flatMap((tab) => Object.values(tab.panes))
+      .flatMap((pane) => (pane.type === "terminal" ? [pane.sessionId] : [])),
+  );
+  for (const pane of panes) {
+    switch (pane.type) {
+      case "browser":
+        getWebview(pane.id)?.remove();
+        break;
+      case "terminal":
+        disposeSession(pane.id);
+        if (!skipTerminalClose && !shownSessions.has(pane.sessionId)) {
+          shownSessions.add(pane.sessionId);
+          api.terminal.close(pane.sessionId);
+        }
+        break;
+      case "editor":
+        disposeEditorPane(pane.id);
+        break;
+      case "canvas":
+        deleteCanvasState(pane.id);
+        break;
+    }
+  }
+}
+
 export function removePane(
   tabId: string,
   paneId: string,
   options: RemovePaneOptions = {},
 ) {
-  tabsAtom.set(
-    produce((current) =>
-      current.map((tab) => {
-        if (tab.id !== tabId) {
-          return tab;
-        }
-
-        if (tab.locked) {
-          return tab;
-        }
-
-        const pane = tab.panes[paneId];
-        if (!pane) {
-          return tab;
-        }
-
-        const { node: newLayout, removedPane } = extractPaneNode(
-          tab.layout,
-          paneId,
-        );
-
-        if (!removedPane || !newLayout) {
-          return tab;
-        }
-
-        if (pane.type === "terminal") {
-          // Check if there are other panes across all tabs sharing this session
-          const allTabs = tabsAtom.get();
-          const otherPanesWithSameSession = allTabs.flatMap((t) =>
-            Object.values(t.panes).filter(
-              (p) =>
-                p.id !== paneId &&
-                p.type === "terminal" &&
-                p.sessionId === pane.sessionId,
-            ),
-          );
-
-          // Only close the PTY if this is the last pane using this session
-          if (
-            otherPanesWithSameSession.length === 0 &&
-            !options.skipTerminalClose
-          ) {
-            api.terminal.close(pane.sessionId);
-          }
-          // Always dispose the xterm instance for this specific pane
-          disposeSession(paneId);
-        } else if (pane.type === "editor") {
-          // Dispose the editor pane from EditorPaneRegistry
-          // This fully removes the editor (vs detach which just moves it off-screen)
-          disposeEditorPane(pane.id);
-        } else if (pane.type === "canvas") {
-          // Clean up canvas state (including history) from the global store
-          deleteCanvasState(paneId);
-        }
-
-        const newPanes = { ...tab.panes };
-        delete newPanes[paneId];
-
-        const newActivePaneId =
-          tab.activePaneId === paneId
-            ? findFirstPaneId(newLayout)
-            : tab.activePaneId;
-
-        const removedActivePane = tab.activePaneId === paneId;
-
-        // If we're removing the active pane while in focus mode, exit focus mode
-        if (removedActivePane && isFocusModeActive()) {
-          exitFocusMode();
-        }
-
-        return {
-          ...tab,
-          panes: newPanes,
-          layout: newLayout,
-          activePaneId: newActivePaneId,
-        };
-      }),
-    ),
-  );
-}
-
-export function closeAgentSessionPanes(
-  tabId: string,
-  agentSessionId: string,
-): number {
-  const tabs = tabsAtom.get();
-  const tab = tabs.find((t) => t.id === tabId);
-  if (!tab) {
-    return 0;
+  const tab = tabsAtom.get().find((t) => t.id === tabId);
+  const pane = tab?.panes[paneId];
+  if (!tab || tab.locked || !pane) {
+    return;
   }
 
-  const paneIds = Object.entries(tab.panes)
-    .filter(
-      ([, pane]) =>
-        (pane.type === "terminal" || pane.type === "editor") &&
-        pane.agentSessionId === agentSessionId,
-    )
-    .map(([paneId]) => paneId);
+  const { node: newLayout, removedPane } = extractPaneNode(tab.layout, paneId);
+  if (!removedPane || !newLayout) {
+    return;
+  }
 
-  paneIds.forEach((paneId) => {
+  tabsAtom.set(
+    produce((tabs) => {
+      const draft = tabs.find((t) => t.id === tabId);
+      if (!draft) return;
+      delete draft.panes[paneId];
+      draft.layout = newLayout;
+      if (draft.activePaneId === paneId) {
+        draft.activePaneId = findFirstPaneId(newLayout);
+      }
+    }),
+  );
+
+  // Removing the active pane leaves focus mode
+  if (tab.activePaneId === paneId && isFocusModeActive()) {
+    exitFocusMode();
+  }
+  disposePanes([pane], options);
+}
+
+/** Closes every pane on an agent session, in every tab, once its worktree is gone. */
+export function closeAgentSessionPanes(agentSessionId: string) {
+  const panes = tabsAtom.get().flatMap((tab) =>
+    Object.values(tab.panes)
+      .filter(
+        (pane) =>
+          (pane.type === "terminal" || pane.type === "editor") &&
+          pane.agentSessionId === agentSessionId,
+      )
+      .map((pane) => [tab.id, pane.id] as const),
+  );
+  for (const [tabId, paneId] of panes) {
     closePane(tabId, paneId);
-  });
-
-  return paneIds.length;
+  }
 }
 
 export async function completeAgentSession(
-  tabId: string,
   agentSessionId: string,
 ): Promise<AgentSessionFinalizeResult | null> {
   const result = await api.agents.finalizeSession(agentSessionId);
 
   if (result.status !== "conflict") {
-    closeAgentSessionPanes(tabId, agentSessionId);
+    closeAgentSessionPanes(agentSessionId);
   }
 
   return result;
 }
 
 export async function deleteAgentSession(
-  tabId: string,
   agentSessionId: string,
 ): Promise<AgentSessionCleanupResult | null> {
   const result = await api.agents.cleanupSession(agentSessionId);
 
-  closeAgentSessionPanes(tabId, agentSessionId);
+  closeAgentSessionPanes(agentSessionId);
 
   return result;
 }
@@ -1112,19 +1091,10 @@ export function closePane(tabId: string, paneId: string) {
     return;
   }
 
-  // Clean up any DOM element with the pane's ID (e.g., webview elements)
-  const paneElement = document.getElementById(paneId);
-  if (paneElement) {
-    paneElement.remove();
-
-    // See whether this pane has an associated dev tools pane,
-    // and if so, let's close it as well
-    const devToolsPanes = Object.values(tab.panes).filter(
-      (pane) => pane.type === "browser" && pane.devToolsFor === paneId,
-    );
-
-    for (const devToolsPane of devToolsPanes) {
-      closePane(tabId, devToolsPane.id);
+  // A page's dev tools close with it
+  for (const pane of Object.values(tab.panes)) {
+    if (pane.type === "browser" && pane.devToolsFor === paneId) {
+      closePane(tabId, pane.id);
     }
   }
 

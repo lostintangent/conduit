@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { createTerminal, spawnSession } = vi.hoisted(() => {
+const { createTerminal, closeTerminal, spawnSession } = vi.hoisted(() => {
   const createTerminal = vi.fn();
+  const closeTerminal = vi.fn();
   const spawnSession = vi.fn();
   (window as any).conduit = {
-    terminal: { create: createTerminal },
+    terminal: { create: createTerminal, close: closeTerminal },
     agents: { spawnSession },
   };
-  return { createTerminal, spawnSession };
+  return { createTerminal, closeTerminal, spawnSession };
 });
 
 import {
+  closeAgentSessionPanes,
   detachPane,
   dropPane,
   paneClosed,
@@ -230,6 +232,77 @@ describe("paneClosed", () => {
 
   it("resolves at once for a pane that isn't open", async () => {
     await expect(paneClosed("missing")).resolves.toBeUndefined();
+  });
+});
+
+describe("closing panes", () => {
+  const terminal = (
+    id: string,
+    sessionId: string,
+    agentSessionId?: string,
+  ): Pane => ({ id, type: "terminal", sessionId, cwd: null, agentSessionId });
+
+  const tabWith = (id: string, panes: Pane[]): Tab => ({
+    ...makeTab(
+      id,
+      panes.map((pane) => pane.id),
+    ),
+    panes: Object.fromEntries(panes.map((pane) => [pane.id, pane])),
+  });
+
+  beforeEach(() => {
+    closeTerminal.mockReset();
+    setApplicationMode("normal");
+    activeTabIdAtom.set("other");
+  });
+
+  it("keeps a shell open while a pane in another tab still shows it", () => {
+    tabsAtom.set([
+      tabWith("tab-1", [terminal("a", "shell")]),
+      tabWith("tab-2", [terminal("clone", "shell")]),
+      makeTab("other", ["page"]),
+    ]);
+
+    closeTab("tab-1");
+    expect(closeTerminal).not.toHaveBeenCalled();
+
+    closeTab("tab-2");
+    expect(closeTerminal).toHaveBeenCalledExactlyOnceWith("shell");
+  });
+
+  it("closes a shell once when a tab holding two of its panes closes", () => {
+    tabsAtom.set([
+      tabWith("tab-1", [terminal("a", "shell"), terminal("clone", "shell")]),
+      makeTab("other", ["page"]),
+    ]);
+
+    closeTab("tab-1");
+
+    expect(closeTerminal).toHaveBeenCalledExactlyOnceWith("shell");
+  });
+
+  it("closes an agent session's panes in every tab, including a tab's only pane", () => {
+    const editor: Pane = {
+      id: "editor",
+      type: "editor",
+      cwd: "/worktree",
+      agentSessionId: "agent",
+    };
+    tabsAtom.set([
+      tabWith("tab-1", [editor, browserPane("page")]),
+      tabWith("tab-2", [terminal("agent-shell", "shell", "agent")]),
+      makeTab("other", ["other-page"]),
+    ]);
+
+    closeAgentSessionPanes("agent");
+
+    expect(
+      tabsAtom.get().map((tab) => [tab.id, Object.keys(tab.panes)]),
+    ).toEqual([
+      ["tab-1", ["page"]],
+      ["other", ["other-page"]],
+    ]);
+    expect(closeTerminal).toHaveBeenCalledExactlyOnceWith("shell");
   });
 });
 

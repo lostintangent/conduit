@@ -50,10 +50,7 @@ describe("useSandboxHandlers", () => {
 
       await handleCompleteAgentSessionAction("tab-1", "agent-session-1");
 
-      expect(mockCompleteAgentSession).toHaveBeenCalledWith(
-        "tab-1",
-        "agent-session-1",
-      );
+      expect(mockCompleteAgentSession).toHaveBeenCalledWith("agent-session-1");
       expect(mockEnqueueNotification).toHaveBeenCalledWith({
         kind: "success",
         message: "Agent session completed",
@@ -144,10 +141,7 @@ describe("useSandboxHandlers", () => {
 
       await handleDeleteAgentSessionAction("tab-1", "agent-session-1");
 
-      expect(mockDeleteAgentSession).toHaveBeenCalledWith(
-        "tab-1",
-        "agent-session-1",
-      );
+      expect(mockDeleteAgentSession).toHaveBeenCalledWith("agent-session-1");
       expect(mockEnqueueNotification).toHaveBeenCalledWith({
         kind: "success",
         message: "Agent session deleted",
@@ -208,10 +202,7 @@ describe("useSandboxHandlers", () => {
 
       await result.current.handleCompleteAgentSession("agent-session-1");
 
-      expect(mockCompleteAgentSession).toHaveBeenCalledWith(
-        "tab-1",
-        "agent-session-1",
-      );
+      expect(mockCompleteAgentSession).toHaveBeenCalledWith("agent-session-1");
     });
 
     it("should call handleDeleteAgentSession with correct parameters", async () => {
@@ -226,10 +217,7 @@ describe("useSandboxHandlers", () => {
 
       await result.current.handleDeleteAgentSession("agent-session-1");
 
-      expect(mockDeleteAgentSession).toHaveBeenCalledWith(
-        "tab-1",
-        "agent-session-1",
-      );
+      expect(mockDeleteAgentSession).toHaveBeenCalledWith("agent-session-1");
     });
 
     it("should maintain referential stability when deps don't change", () => {

@@ -42,7 +42,7 @@ import {
   updateNotification,
 } from "@features/workbench/client/actions/notifications";
 import {
-  removePane,
+  closeAgentSessionPanes,
   updatePaneProperty,
 } from "@features/workbench/client/actions/pane";
 import {
@@ -302,16 +302,6 @@ export function App() {
       return false;
     },
   });
-
-  const closeAgentSessionPanes = (sessionId: string) => {
-    tabsAtom.get().forEach((tab) => {
-      Object.entries(tab.panes).forEach(([paneId, pane]) => {
-        if (pane.type === "terminal" && pane.agentSessionId === sessionId) {
-          removePane(tab.id, paneId);
-        }
-      });
-    });
-  };
 
   const handleAgentSessionOpen = async (session: AgentSessionInfo) => {
     await openTabFromExistingAgentSession(session);
