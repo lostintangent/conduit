@@ -18,27 +18,18 @@ import {
 import { render } from "../../../../../tests/renderer/queryRender";
 import { mockFiles } from "../../../../../tests/renderer/files";
 import { mockGitWrites } from "../../../../../tests/renderer/git";
+import { pickFromMenu } from "../../../../../tests/renderer/contextMenu";
 
-// The tree checks git is installed, and its context menu hook subscribes to
-// its commands on mount
+// The tree checks git is installed
 const isGitAvailable = vi.fn(async () => true);
-Object.assign(window, {
-  conduit: {
-    git: { isGitAvailable },
-    workbench: { on: vi.fn(() => () => {}), showContextMenu: vi.fn() },
-  },
-});
+Object.assign(window, { conduit: { git: { isGitAvailable } } });
 
-vi.mock("@features/editor/client/fileTreeCommands", () => ({
-  registerFileTreeChangesCallbacks: vi.fn(() => () => {}),
-  activateFileTreeChangesCallbacks: vi.fn(),
-  registerFileTreeCallbacks: vi.fn(() => () => {}),
-  activateFileTreeCallbacks: vi.fn(),
+vi.mock("@/commands/hooks/useContextMenu", () => ({
+  showActionMenu: vi.fn(),
 }));
 
 import { FileTreeChanges } from "./FileTreeChanges";
 import { FileTreeNormal } from "./FileTreeNormal";
-import { registerFileTreeChangesCallbacks } from "@features/editor/client/fileTreeCommands";
 
 const TEST_CWD = "/project";
 
@@ -723,9 +714,7 @@ describe("FileTreeChanges", () => {
       const changesTree = screen.getByTestId("file-tree-changes");
       const filesTree = await screen.findByTestId("file-tree-normal");
       await within(filesTree).findByTestId("tree-item-index.ts");
-      const commands = vi.mocked(registerFileTreeChangesCallbacks).mock
-        .calls[0][0];
-      return { changesTree, filesTree, commands };
+      return { changesTree, filesTree };
     }
 
     /** Type a name into the tree's inline input, and commit it. */
@@ -736,9 +725,12 @@ describe("FileTreeChanges", () => {
     }
 
     it("shows a rename at once", async () => {
-      const { changesTree, filesTree, commands } = await renderBothTrees();
+      const { changesTree, filesTree } = await renderBothTrees();
 
-      act(() => commands.onRename("/project/src/index.ts"));
+      await pickFromMenu(
+        within(changesTree).getByTestId("nested-file-index.ts"),
+        "Rename",
+      );
       enterName(changesTree, "main.ts");
 
       expect(
@@ -753,9 +745,12 @@ describe("FileTreeChanges", () => {
     });
 
     it("shows a new file at once", async () => {
-      const { changesTree, filesTree, commands } = await renderBothTrees();
+      const { changesTree, filesTree } = await renderBothTrees();
 
-      act(() => commands.onNewFile("/project/src"));
+      await pickFromMenu(
+        within(changesTree).getByTestId("folder-toggle-src"),
+        "New File",
+      );
       enterName(changesTree, "notes.ts");
 
       expect(
@@ -769,9 +764,12 @@ describe("FileTreeChanges", () => {
     });
 
     it("shows a delete at once", async () => {
-      const { filesTree, commands } = await renderBothTrees();
+      const { changesTree, filesTree } = await renderBothTrees();
 
-      act(() => commands.onDelete("/project/src/index.ts"));
+      await pickFromMenu(
+        within(changesTree).getByTestId("nested-file-index.ts"),
+        "Delete",
+      );
       fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
 
       await waitFor(() => {

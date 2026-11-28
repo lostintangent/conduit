@@ -5,31 +5,26 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { render } from "../../../../../tests/renderer/queryRender";
+import {
+  render,
+  seedSettings,
+} from "../../../../../tests/renderer/queryRender";
 import { type ComponentProps, createRef, type Ref } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockFiles } from "../../../../../tests/renderer/files";
+import { pickFromMenu } from "../../../../../tests/renderer/contextMenu";
 import type {
   DirectoryEntry,
   DirectoryListingChangedEvent,
 } from "@features/files/model";
 import type { GitFileStatus } from "@features/git/model";
 
-// The context menu hook subscribes to its commands on mount
-Object.assign(window, {
-  conduit: {
-    workbench: { on: vi.fn(() => () => {}), showContextMenu: vi.fn() },
-  },
-});
-
-vi.mock("@features/editor/client/fileTreeCommands", () => ({
-  registerFileTreeCallbacks: vi.fn(() => () => {}),
-  activateFileTreeCallbacks: vi.fn(),
+vi.mock("@/commands/hooks/useContextMenu", () => ({
+  showActionMenu: vi.fn(),
 }));
 
 import { FileTreeNormal, type FileTreeNormalHandle } from "./FileTreeNormal";
-import { registerFileTreeCallbacks } from "@features/editor/client/fileTreeCommands";
-import { createQueryClient } from "@/query";
+import { createQueryClient, queryClient } from "@/query";
 import { installFilesQueryBridge } from "@features/files/client/queries";
 
 const TEST_CWD = "/project";
@@ -68,6 +63,9 @@ type Props = ComponentProps<typeof FileTreeNormal>;
 describe("FileTreeNormal", () => {
   const mockOnFileSelect = vi.fn();
   let files: ReturnType<typeof mockFiles>;
+
+  // Its menu reads settings outside React
+  beforeAll(() => seedSettings(queryClient));
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -119,9 +117,7 @@ describe("FileTreeNormal", () => {
       expect(screen.getAllByTestId("tree-item-README.md")).toHaveLength(2);
     });
     const [left, right] = screen.getAllByTestId("file-tree-normal");
-    // The left tree mounts first, so it registers first
-    const commands = vi.mocked(registerFileTreeCallbacks).mock.calls[0][0];
-    return { left, right, commands };
+    return { left, right };
   }
 
   const toggleFolder = (name: string) =>
@@ -216,18 +212,21 @@ describe("FileTreeNormal", () => {
 
   describe("shared listings", () => {
     /** Type a name into the tree's inline input, and commit it. */
-    function enterName(tree: HTMLElement, name: string) {
-      const input = within(tree).getByTestId("file-tree-rename-input");
+    async function enterName(tree: HTMLElement, name: string) {
+      const input = await within(tree).findByTestId("file-tree-rename-input");
       fireEvent.change(input, { target: { value: name } });
       fireEvent.keyDown(input, { key: "Enter" });
     }
 
     it("shows a rename in the other tree at once", async () => {
-      const { left, right, commands } = await renderTwoTrees();
+      const { left, right } = await renderTwoTrees();
       const reads = files.readDirectory.mock.calls.length;
 
-      act(() => commands.onRename("/project/README.md"));
-      enterName(left, "GUIDE.md");
+      await pickFromMenu(
+        within(left).getByTestId("tree-item-README.md"),
+        "Rename",
+      );
+      await enterName(left, "GUIDE.md");
 
       expect(
         await within(right).findByTestId("tree-item-GUIDE.md"),
@@ -242,11 +241,11 @@ describe("FileTreeNormal", () => {
     });
 
     it("shows a new file in the other tree at once", async () => {
-      const { left, right, commands } = await renderTwoTrees();
+      const { left, right } = await renderTwoTrees();
       const reads = files.readDirectory.mock.calls.length;
 
-      await act(() => commands.onNewFile(TEST_CWD));
-      enterName(left, "notes.md");
+      await pickFromMenu(left, "New File");
+      await enterName(left, "notes.md");
 
       expect(
         await within(right).findByTestId("tree-item-notes.md"),
@@ -264,10 +263,13 @@ describe("FileTreeNormal", () => {
     });
 
     it("shows a delete in the other tree at once", async () => {
-      const { right, commands } = await renderTwoTrees();
+      const { left, right } = await renderTwoTrees();
       const reads = files.readDirectory.mock.calls.length;
 
-      act(() => commands.onDelete("/project/README.md"));
+      await pickFromMenu(
+        within(left).getByTestId("tree-item-README.md"),
+        "Delete",
+      );
       fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
 
       await waitFor(() => {

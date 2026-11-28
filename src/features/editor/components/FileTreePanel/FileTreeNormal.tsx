@@ -19,8 +19,9 @@
  * ```
  */
 
+import { showActionMenu } from "@/commands/hooks/useContextMenu";
+import { fileTreeMenu } from "@features/editor/client/fileTreeMenu";
 import { filesMutations, filesQueries } from "@features/files/client/queries";
-import { useSettings } from "@features/settings/client/queries";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/utils";
 import { FileText, Folder } from "lucide-react";
@@ -33,7 +34,6 @@ import {
 } from "react";
 import { useExpandedPaths } from "../hooks/useExpandedPaths";
 import { useFilePrefetch } from "../hooks/useFilePrefetch";
-import { useFileTreeContextMenu } from "../hooks/useFileTreeContextMenu";
 import { useScrollPersistence } from "../hooks/useScrollPersistence";
 import {
   getParentPath,
@@ -141,9 +141,6 @@ export function FileTreeNormal({
   onPathRename,
   ref,
 }: FileTreeNormalProps) {
-  // Get user settings for home directory (used for "Add to Dotfiles" context menu)
-  const homeDirectory = useSettings((s) => s.homeDirectory);
-
   // Callback ref for scroll persistence across DOM moves
   const scrollContainerRef = useScrollPersistence(paneId, "fileTree");
   const treeRef = useRef<HTMLElement | null>(null);
@@ -695,17 +692,13 @@ export function FileTreeNormal({
     handleDelete(path);
   };
 
-  /**
-   * Context menu hook - integrates with command system.
-   */
-  const { showContextMenu, setFocusState } = useFileTreeContextMenu({
+  /** What the context menu's items do in this tree */
+  const menuTarget = {
     cwd,
-    homeDirectory,
-    onNewFile: (path) => beginCreate(path, "file"),
-    onNewFolder: (path) => beginCreate(path, "folder"),
-    onRename: handleRenameCommand,
-    onDelete: handleDeleteCommand,
-  });
+    beginCreate,
+    rename: handleRenameCommand,
+    delete: handleDeleteCommand,
+  };
 
   /**
    * File prefetch hook - prefetches file content on hover.
@@ -716,14 +709,18 @@ export function FileTreeNormal({
    * Handle right-click on a file tree item.
    */
   const handleContextMenu = (path: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
     // Also set focus to the right-clicked item
     setFocusedPath(path);
 
     const entry = getEntryForPath(path);
-    const isFile = entry?.type === "file";
-    const isSymlink = entry?.isSymlink ?? false;
-
-    showContextMenu(path, isFile, isSymlink, e);
+    showActionMenu(
+      fileTreeMenu(
+        { path, isFile: entry?.type === "file", isSymlink: entry?.isSymlink },
+        menuTarget,
+      ),
+    );
   };
 
   /**
@@ -748,8 +745,7 @@ export function FileTreeNormal({
     setFocusedPath(null);
 
     // Show context menu for the root directory (cwd)
-    // Pass empty path to indicate empty space click, isFile=false, isSymlink=false
-    showContextMenu("", false, false, e);
+    showActionMenu(fileTreeMenu(null, menuTarget));
   };
 
   /**
@@ -979,15 +975,6 @@ export function FileTreeNormal({
       });
     }
   }, [focusedPath]);
-
-  /**
-   * Sync focus state with context keys for command system.
-   * This enables keybindings and context menu commands to work correctly.
-   */
-  useEffect(() => {
-    const entry = focusedPath ? getEntryForPath(focusedPath) : null;
-    setFocusState(focusedPath !== null, focusedPath, entry?.type ?? null);
-  }, [focusedPath, getEntryForPath, setFocusState]);
 
   // ---------------------------------------------------------------------------
   // Git Status Maps

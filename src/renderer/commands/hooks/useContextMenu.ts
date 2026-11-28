@@ -26,6 +26,15 @@ const api = window.conduit;
 /** What runs for each of the open menu's pane-supplied items, by its id */
 const openMenuActions = new Map<string, () => void>();
 
+/** The actions' items, each of which runs its action when picked */
+function actionItems(actions: ContextMenuAction[]): ContextMenuItemData[] {
+  return actions.map(({ run, enabled = true, ...item }, index) => {
+    const commandId = `contextMenuAction:${index}`;
+    openMenuActions.set(commandId, run);
+    return { ...item, commandId, enabled };
+  });
+}
+
 /**
  * The pane's own items, which run in place, above its usual menu, which
  * moves into a "Pane" submenu
@@ -35,13 +44,19 @@ function withPaneSubmenu(
   paneMenu: ContextMenuItemData[],
 ): ContextMenuItemData[] {
   return [
-    ...actions.map(({ run, enabled = true, ...item }, index) => {
-      const commandId = `contextMenuAction:${index}`;
-      openMenuActions.set(commandId, run);
-      return { ...item, commandId, enabled };
-    }),
+    ...actionItems(actions),
     { title: "Pane", group: "9_pane", submenu: paneMenu },
   ];
+}
+
+/**
+ * Shows a menu of only these actions, like a file tree's. Showing any menu
+ * forgets the last one's actions, so a dismissed menu can't run later.
+ */
+export function showActionMenu(actions: ContextMenuAction[]) {
+  openMenuActions.clear();
+  // Its picks run by their ids, so no tab handles them
+  api.workbench.showContextMenu({ tabId: "", menuItems: actionItems(actions) });
 }
 
 export function useContextMenu({ canChangeTitle }: UseContextMenuParams) {

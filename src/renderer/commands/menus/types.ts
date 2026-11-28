@@ -7,7 +7,6 @@ import type { LucideIcon } from "lucide-react";
 export enum MenuId {
   PaneContext = "PaneContext",
   TabContext = "TabContext",
-  FileTreeContext = "FileTreeContext",
   /** The buttons over the front quick pane */
   QuickPane = "QuickPane",
 }

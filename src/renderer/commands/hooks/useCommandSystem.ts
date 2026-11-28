@@ -33,7 +33,6 @@ export interface CommandSystemState {
 
 export interface UseCommandSystemOptions {
   homeDirectory?: string | null;
-  dotfilesRepo?: string;
   workspaceName?: string | null;
 }
 
@@ -51,7 +50,7 @@ export interface UseCommandSystemOptions {
 export function useCommandSystem(
   options: UseCommandSystemOptions,
 ): CommandSystemState | null {
-  const { homeDirectory, dotfilesRepo, workspaceName } = options;
+  const { homeDirectory, workspaceName } = options;
   const setKeybindings = keybindingsAtom.set;
 
   const [commandSystem, setCommandSystem] = useState<{
@@ -110,8 +109,7 @@ export function useCommandSystem(
 
     const contextKeyService = commandSystem.contextKeyService;
     contextKeyService.setGlobal("hasWorkspace", !!workspaceName);
-    contextKeyService.setGlobal("dotfilesEnabled", !!dotfilesRepo);
-  }, [commandSystem, workspaceName, dotfilesRepo]);
+  }, [commandSystem, workspaceName]);
 
   // Tab and pane keys follow every tab update, through subscriptions so pane
   // title changes don't re-render the app. Re-applying them also puts back the

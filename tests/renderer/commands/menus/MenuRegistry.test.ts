@@ -15,109 +15,109 @@ describe("MenuRegistry", () => {
   describe("register()", () => {
     it("should register a menu item", () => {
       const contribution: MenuContribution = {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
       };
 
       registry.register("test.command", contribution);
 
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items).toHaveLength(1);
       expect(items[0].commandId).toBe("test.command");
     });
 
     it("should register in multiple menus", () => {
-      registry.register("test.command1", { id: MenuId.FileTreeContext });
+      registry.register("test.command1", { id: MenuId.QuickPane });
       registry.register("test.command2", { id: MenuId.PaneContext });
 
-      expect(registry.getMenuItems(MenuId.FileTreeContext)).toHaveLength(1);
+      expect(registry.getMenuItems(MenuId.QuickPane)).toHaveLength(1);
       expect(registry.getMenuItems(MenuId.PaneContext)).toHaveLength(1);
     });
 
     it("should set default group when not specified", () => {
-      registry.register("test.command", { id: MenuId.FileTreeContext });
+      registry.register("test.command", { id: MenuId.QuickPane });
 
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items[0].group).toBe("default");
     });
 
     it("should use specified group", () => {
       registry.register("test.command", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "navigation",
       });
 
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items[0].group).toBe("navigation");
     });
 
     it("should set default order to 0 when not specified", () => {
-      registry.register("test.command", { id: MenuId.FileTreeContext });
+      registry.register("test.command", { id: MenuId.QuickPane });
 
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items[0].order).toBe(0);
     });
 
     it("should use specified order", () => {
       registry.register("test.command", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         order: 10,
       });
 
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items[0].order).toBe(10);
     });
 
     it("should preserve when clause", () => {
       const whenClause = When.always();
       registry.register("test.command", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         when: whenClause,
       });
 
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items[0].when).toBe(whenClause);
     });
 
     it("should preserve icon", () => {
       registry.register("test.command", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         icon: X,
       });
 
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items[0].icon).toBe(X);
     });
 
     it("should allow multiple commands in same menu", () => {
-      registry.register("command1", { id: MenuId.FileTreeContext });
-      registry.register("command2", { id: MenuId.FileTreeContext });
-      registry.register("command3", { id: MenuId.FileTreeContext });
+      registry.register("command1", { id: MenuId.QuickPane });
+      registry.register("command2", { id: MenuId.QuickPane });
+      registry.register("command3", { id: MenuId.QuickPane });
 
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items).toHaveLength(3);
     });
   });
 
   describe("getMenuItems()", () => {
     it("should return empty array for menu with no items", () => {
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items).toEqual([]);
     });
 
     it("should return all items for a menu", () => {
-      registry.register("command1", { id: MenuId.FileTreeContext });
-      registry.register("command2", { id: MenuId.FileTreeContext });
+      registry.register("command1", { id: MenuId.QuickPane });
+      registry.register("command2", { id: MenuId.QuickPane });
       registry.register("command3", { id: MenuId.PaneContext });
 
-      const paletteItems = registry.getMenuItems(MenuId.FileTreeContext);
+      const paletteItems = registry.getMenuItems(MenuId.QuickPane);
       expect(paletteItems).toHaveLength(2);
     });
 
     it("should not affect items when retrieved", () => {
-      registry.register("command1", { id: MenuId.FileTreeContext });
+      registry.register("command1", { id: MenuId.QuickPane });
 
-      const items1 = registry.getMenuItems(MenuId.FileTreeContext);
-      const items2 = registry.getMenuItems(MenuId.FileTreeContext);
+      const items1 = registry.getMenuItems(MenuId.QuickPane);
+      const items2 = registry.getMenuItems(MenuId.QuickPane);
 
       expect(items1).toHaveLength(1);
       expect(items2).toHaveLength(1);
@@ -127,19 +127,19 @@ describe("MenuRegistry", () => {
   describe("getSortedMenuItems()", () => {
     it("should sort by group alphabetically", () => {
       registry.register("command1", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "z_last",
       });
       registry.register("command2", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "a_first",
       });
       registry.register("command3", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "m_middle",
       });
 
-      const items = registry.getSortedMenuItems(MenuId.FileTreeContext);
+      const items = registry.getSortedMenuItems(MenuId.QuickPane);
       expect(items[0].commandId).toBe("command2");
       expect(items[1].commandId).toBe("command3");
       expect(items[2].commandId).toBe("command1");
@@ -147,22 +147,22 @@ describe("MenuRegistry", () => {
 
     it("should sort by order within same group", () => {
       registry.register("command1", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "edit",
         order: 30,
       });
       registry.register("command2", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "edit",
         order: 10,
       });
       registry.register("command3", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "edit",
         order: 20,
       });
 
-      const items = registry.getSortedMenuItems(MenuId.FileTreeContext);
+      const items = registry.getSortedMenuItems(MenuId.QuickPane);
       expect(items[0].commandId).toBe("command2");
       expect(items[1].commandId).toBe("command3");
       expect(items[2].commandId).toBe("command1");
@@ -170,22 +170,22 @@ describe("MenuRegistry", () => {
 
     it("should sort by group first, then order", () => {
       registry.register("command1", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "navigation",
         order: 1,
       });
       registry.register("command2", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "edit",
         order: 100,
       });
       registry.register("command3", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "navigation",
         order: 2,
       });
 
-      const items = registry.getSortedMenuItems(MenuId.FileTreeContext);
+      const items = registry.getSortedMenuItems(MenuId.QuickPane);
       // 'edit' comes before 'navigation' alphabetically
       expect(items[0].commandId).toBe("command2");
       expect(items[1].commandId).toBe("command1");
@@ -194,74 +194,74 @@ describe("MenuRegistry", () => {
 
     it("should handle negative order values", () => {
       registry.register("command1", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "edit",
         order: 10,
       });
       registry.register("command2", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "edit",
         order: -5,
       });
 
-      const items = registry.getSortedMenuItems(MenuId.FileTreeContext);
+      const items = registry.getSortedMenuItems(MenuId.QuickPane);
       expect(items[0].commandId).toBe("command2");
       expect(items[1].commandId).toBe("command1");
     });
 
     it("should return empty array for menu with no items", () => {
-      const items = registry.getSortedMenuItems(MenuId.FileTreeContext);
+      const items = registry.getSortedMenuItems(MenuId.QuickPane);
       expect(items).toEqual([]);
     });
   });
 
   describe("unregister()", () => {
     it("should remove all menu items for a command", () => {
-      registry.register("command1", { id: MenuId.FileTreeContext });
+      registry.register("command1", { id: MenuId.QuickPane });
       registry.register("command1", { id: MenuId.PaneContext });
-      registry.register("command2", { id: MenuId.FileTreeContext });
+      registry.register("command2", { id: MenuId.QuickPane });
 
-      expect(registry.getMenuItems(MenuId.FileTreeContext)).toHaveLength(2);
+      expect(registry.getMenuItems(MenuId.QuickPane)).toHaveLength(2);
       expect(registry.getMenuItems(MenuId.PaneContext)).toHaveLength(1);
 
       registry.unregister("command1");
 
-      expect(registry.getMenuItems(MenuId.FileTreeContext)).toHaveLength(1);
-      expect(registry.getMenuItems(MenuId.FileTreeContext)[0].commandId).toBe(
+      expect(registry.getMenuItems(MenuId.QuickPane)).toHaveLength(1);
+      expect(registry.getMenuItems(MenuId.QuickPane)[0].commandId).toBe(
         "command2",
       );
       expect(registry.getMenuItems(MenuId.PaneContext)).toHaveLength(0);
     });
 
     it("should not affect other commands", () => {
-      registry.register("command1", { id: MenuId.FileTreeContext });
-      registry.register("command2", { id: MenuId.FileTreeContext });
-      registry.register("command3", { id: MenuId.FileTreeContext });
+      registry.register("command1", { id: MenuId.QuickPane });
+      registry.register("command2", { id: MenuId.QuickPane });
+      registry.register("command3", { id: MenuId.QuickPane });
 
       registry.unregister("command2");
 
-      const items = registry.getMenuItems(MenuId.FileTreeContext);
+      const items = registry.getMenuItems(MenuId.QuickPane);
       expect(items).toHaveLength(2);
       expect(items.some((item) => item.commandId === "command1")).toBe(true);
       expect(items.some((item) => item.commandId === "command3")).toBe(true);
     });
 
     it("should handle unregistering non-existent command", () => {
-      registry.register("command1", { id: MenuId.FileTreeContext });
+      registry.register("command1", { id: MenuId.QuickPane });
 
       registry.unregister("nonexistent.command");
 
-      expect(registry.getMenuItems(MenuId.FileTreeContext)).toHaveLength(1);
+      expect(registry.getMenuItems(MenuId.QuickPane)).toHaveLength(1);
     });
 
     it("should remove items from multiple menus", () => {
-      registry.register("command1", { id: MenuId.FileTreeContext });
+      registry.register("command1", { id: MenuId.QuickPane });
       registry.register("command1", { id: MenuId.PaneContext });
       registry.register("command1", { id: MenuId.TabContext });
 
       registry.unregister("command1");
 
-      expect(registry.getMenuItems(MenuId.FileTreeContext)).toHaveLength(0);
+      expect(registry.getMenuItems(MenuId.QuickPane)).toHaveLength(0);
       expect(registry.getMenuItems(MenuId.PaneContext)).toHaveLength(0);
       expect(registry.getMenuItems(MenuId.TabContext)).toHaveLength(0);
     });
@@ -269,13 +269,13 @@ describe("MenuRegistry", () => {
 
   describe("clear()", () => {
     it("should clear all menus", () => {
-      registry.register("command1", { id: MenuId.FileTreeContext });
+      registry.register("command1", { id: MenuId.QuickPane });
       registry.register("command2", { id: MenuId.PaneContext });
       registry.register("command3", { id: MenuId.TabContext });
 
       registry.clear();
 
-      expect(registry.getMenuItems(MenuId.FileTreeContext)).toEqual([]);
+      expect(registry.getMenuItems(MenuId.QuickPane)).toEqual([]);
       expect(registry.getMenuItems(MenuId.PaneContext)).toEqual([]);
       expect(registry.getMenuItems(MenuId.TabContext)).toEqual([]);
     });
@@ -283,12 +283,10 @@ describe("MenuRegistry", () => {
 
   describe("all menu types", () => {
     it("should support all menu IDs", () => {
-      registry.register("cmd1", { id: MenuId.FileTreeContext });
-      registry.register("cmd2", { id: MenuId.PaneContext });
-      registry.register("cmd3", { id: MenuId.TabContext });
-      registry.register("cmd4", { id: MenuId.QuickPane });
+      registry.register("cmd1", { id: MenuId.PaneContext });
+      registry.register("cmd2", { id: MenuId.TabContext });
+      registry.register("cmd3", { id: MenuId.QuickPane });
 
-      expect(registry.getMenuItems(MenuId.FileTreeContext)).toHaveLength(1);
       expect(registry.getMenuItems(MenuId.PaneContext)).toHaveLength(1);
       expect(registry.getMenuItems(MenuId.TabContext)).toHaveLength(1);
       expect(registry.getMenuItems(MenuId.QuickPane)).toHaveLength(1);
@@ -334,19 +332,19 @@ describe("MenuRegistry", () => {
 
     it("should preserve title through sorting", () => {
       registry.register("command1", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "z_last",
         order: 2,
         title: "Command 1 Override",
       });
       registry.register("command2", {
-        id: MenuId.FileTreeContext,
+        id: MenuId.QuickPane,
         group: "a_first",
         order: 1,
         title: "Command 2 Override",
       });
 
-      const items = registry.getSortedMenuItems(MenuId.FileTreeContext);
+      const items = registry.getSortedMenuItems(MenuId.QuickPane);
       expect(items[0].title).toBe("Command 2 Override");
       expect(items[1].title).toBe("Command 1 Override");
     });

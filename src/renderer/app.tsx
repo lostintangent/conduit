@@ -50,21 +50,14 @@ export function App() {
   const applicationMode = useSelector(applicationModeAtom);
   const hyperTerminals = useSelector(hyperTerminalsAtom);
 
-  const {
-    tabPosition,
-    alwaysShowTabs,
-    homeDirectory,
-    theme,
-    themeOverrides,
-    dotfilesRepo,
-  } = useSettings((s) => ({
-    tabPosition: s.tabPosition,
-    alwaysShowTabs: s.alwaysShowTabs,
-    homeDirectory: s.homeDirectory,
-    theme: s.theme,
-    themeOverrides: s.themeOverrides,
-    dotfilesRepo: s.dotfilesRepo,
-  }));
+  const { tabPosition, alwaysShowTabs, homeDirectory, theme, themeOverrides } =
+    useSettings((s) => ({
+      tabPosition: s.tabPosition,
+      alwaysShowTabs: s.alwaysShowTabs,
+      homeDirectory: s.homeDirectory,
+      theme: s.theme,
+      themeOverrides: s.themeOverrides,
+    }));
 
   // Apply theme (and terminal colors) on change, and on system theme
   // changes when in "system" mode
@@ -108,7 +101,6 @@ export function App() {
   // Initialize command system and wire up keyboard dispatch
   const commandSystem = useCommandSystem({
     homeDirectory,
-    dotfilesRepo,
     workspaceName,
   });
 

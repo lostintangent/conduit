@@ -33,11 +33,12 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { showActionMenu } from "@/commands/hooks/useContextMenu";
+import { fileTreeMenu } from "@features/editor/client/fileTreeMenu";
 import { filesMutations } from "@features/files/client/queries";
 import { gitMutations, gitQueries } from "@features/git/client/queries";
 import type { GitSubscription } from "@features/git/client/GitSubscription";
 import { useScrollPersistence } from "../hooks/useScrollPersistence";
-import { useFileTreeChangesContextMenu } from "../hooks/useFileTreeChangesContextMenu";
 import {
   filterDirtyFilesForStaging,
   notifyDirtyFilesSkipped,
@@ -784,23 +785,12 @@ export function FileTreeChanges({
   };
 
   // ---------------------------------------------------------------------------
-  // Context Menu Hook
+  // Context Menu
   // ---------------------------------------------------------------------------
 
-  const { showContextMenu } = useFileTreeChangesContextMenu({
-    cwd,
-    onStage: handleStage,
-    onUnstage: handleUnstage,
-    onRevert: handleRevert,
-    onRename: handleRenameCommand,
-    onDelete: handleDeleteCommand,
-    onNewFile: (path) => beginCreate(path, "file"),
-    onNewFolder: (path) => beginCreate(path, "folder"),
-  });
-
   /**
-   * Handle context menu for files and folders.
-   * Builds the absolute path and shows the context menu with appropriate options.
+   * Handle context menu for files and folders. `mapKey` names the entry in
+   * its section, which differs from its path for a partially staged file.
    */
   const handleContextMenu = (
     mapKey: string,
@@ -809,14 +799,25 @@ export function FileTreeChanges({
     isDirectory: boolean,
     event: React.MouseEvent,
   ) => {
-    const absolutePath = joinCwdPath(cwd, filePath);
-    showContextMenu({
-      path: absolutePath,
-      mapKey,
-      isStaged,
-      isDirectory,
-      event,
-    });
+    event.preventDefault();
+    event.stopPropagation();
+    showActionMenu(
+      fileTreeMenu(
+        { path: joinCwdPath(cwd, filePath), isFile: !isDirectory },
+        {
+          cwd,
+          beginCreate,
+          rename: handleRenameCommand,
+          delete: handleDeleteCommand,
+          changes: {
+            staged: isStaged,
+            stage: () => handleStage(mapKey),
+            unstage: () => handleUnstage(mapKey),
+            revert: () => handleRevert(mapKey),
+          },
+        },
+      ),
+    );
   };
 
   const handleStageAll = () => {
