@@ -28,11 +28,8 @@ const ARROW_HEAD_MIN_LENGTH = 8;
 // Arrow head width as a ratio of head length
 const ARROW_HEAD_WIDTH_RATIO = 0.6;
 
-/**
- * Calculate arrow head dimensions based on stroke width.
- * Used for both canvas rendering and SVG preview.
- */
-export function calculateArrowHead(strokeWidth: number): {
+/** Calculate arrow head dimensions based on stroke width. */
+function calculateArrowHead(strokeWidth: number): {
   length: number;
   width: number;
 } {
@@ -462,7 +459,7 @@ function renderShape(
  * @param element - The element to render
  * @param zoom - Viewport zoom level (1.0 = 100%), used for pattern rendering
  */
-function renderElement(
+export function renderElement(
   ctx: CanvasRenderingContext2D,
   element: CanvasElement,
   zoom = 1,

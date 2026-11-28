@@ -338,4 +338,40 @@ describe("CanvasPane", () => {
       expect(elements()).toHaveLength(51);
     });
   });
+
+  describe("while a shape is dragged out", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("draws it at the size it'll be once dropped", () => {
+      // happy-dom has no 2D context, so record what the canvas is told to draw
+      const drawn: unknown[][] = [];
+      const context = new Proxy({} as Record<PropertyKey, unknown>, {
+        get: (target, key) =>
+          key in target
+            ? target[key]
+            : (...args: unknown[]) => drawn.push([key, ...args]),
+      });
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+        context as never,
+      );
+      const { canvas, pane } = renderInTab();
+      fireEvent.click(
+        pane.querySelector("[class~='lucide-square']")!.closest("button")!,
+      );
+
+      fireEvent.mouseDown(canvas, { button: 0, clientX: 10, clientY: 10 });
+      drawn.length = 0;
+      fireEvent.mouseMove(canvas, { clientX: 50, clientY: 40 });
+
+      expect(drawn).toContainEqual(["translate", 30, 25]);
+      expect(drawn).toContainEqual(["strokeRect", -20, -15, 40, 30]);
+
+      // A release over the canvas reaches the window too, and real input
+      // re-renders between the two, which a synthetic event doesn't
+      fireEvent.mouseUp(window, { button: 0, clientX: 50, clientY: 40 });
+      expect(getCanvasState(paneId).elements).toMatchObject([
+        { transform: { x: 30, y: 25 }, size: { width: 40, height: 30 } },
+      ]);
+    });
+  });
 });

@@ -41,10 +41,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { renderDotGrid } from "./render/dotGrid";
 import {
   applyStrokeStyle,
-  calculateArrowHead,
   calculateElementsBoundingBox,
   getElementBounds,
   renderAllElements,
+  renderElement,
   renderLineEndpointHandles,
   renderSelectionBox,
   renderSelectionHandles,
@@ -348,6 +348,24 @@ export function CanvasPane({
     height: number;
     rotation?: number; // For lines/arrows - angle in degrees
   } | null>(null);
+  // The shape a drag will draw, which is also how it previews
+  const shapeFromPreview = (preview: NonNullable<typeof shapePreview>) => {
+    const isLinear = shapeType === "line" || shapeType === "arrow";
+    return createShapeElement(
+      shapeType,
+      preview.x,
+      preview.y,
+      preview.width,
+      isLinear ? preview.width : preview.height,
+      {
+        color: strokeColor,
+        width: strokeWidth,
+        // Only include fill for fillable shapes (not lines/arrows)
+        fill: isLinear ? undefined : fill,
+      },
+      preview.rotation ?? 0,
+    );
+  };
 
   // Cursor preview for pen/eraser tools. We update the DOM directly (rather than via React
   // state) to avoid triggering expensive re-renders of large canvases on every mouse move.
@@ -502,6 +520,10 @@ export function CanvasPane({
       // Reset composite operation to ensure clean state for any subsequent operations
       ctx.globalCompositeOperation = "source-over";
     }
+
+    if (isDrawingShape && shapePreview && shapePreview.width > 0) {
+      renderElement(ctx, shapeFromPreview(shapePreview), viewport.zoom);
+    }
   };
 
   // ---------------------------------------------------------------------------
@@ -571,22 +593,7 @@ export function CanvasPane({
       shapePreview &&
       shapePreview.width > MIN_SHAPE_COMMIT_SIZE
     ) {
-      const isLinear = shapeType === "line" || shapeType === "arrow";
-      const shape = createShapeElement(
-        shapeType,
-        shapePreview.x,
-        shapePreview.y,
-        shapePreview.width,
-        isLinear ? shapePreview.width : shapePreview.height,
-        {
-          color: strokeColor,
-          width: strokeWidth,
-          // Only include fill for fillable shapes (not lines/arrows)
-          fill: isLinear ? undefined : fill,
-        },
-        shapePreview.rotation ?? 0,
-      );
-      addElements(paneId, [shape]);
+      addElements(paneId, [shapeFromPreview(shapePreview)]);
     }
 
     if (elementsBeforeDragRef.current) {
@@ -1517,93 +1524,6 @@ export function CanvasPane({
           className="absolute pointer-events-none rounded-full border"
           style={{ display: "none" }}
         />
-
-        {/* Shape preview while drawing */}
-        {isDrawingShape && shapePreview && shapePreview.width > 0 && (
-          <svg
-            className="absolute inset-0 pointer-events-none"
-            width={canvasSize.width}
-            height={canvasSize.height}
-          >
-            {(() => {
-              // Convert canvas coords to screen coords for preview
-              const screenX = (shapePreview.x + viewport.panX) * viewport.zoom;
-              const screenY = (shapePreview.y + viewport.panY) * viewport.zoom;
-              const screenW = shapePreview.width * viewport.zoom;
-              const screenH =
-                (shapePreview.height || shapePreview.width) * viewport.zoom;
-
-              const commonProps = {
-                stroke: strokeColor,
-                strokeWidth: strokeWidth * viewport.zoom,
-                fill: "none",
-              };
-
-              switch (shapeType) {
-                case "rectangle":
-                  return (
-                    <rect
-                      x={screenX - screenW / 2}
-                      y={screenY - screenH / 2}
-                      width={screenW}
-                      height={screenH}
-                      {...commonProps}
-                    />
-                  );
-                case "ellipse":
-                  return (
-                    <ellipse
-                      cx={screenX}
-                      cy={screenY}
-                      rx={screenW / 2}
-                      ry={screenH / 2}
-                      {...commonProps}
-                    />
-                  );
-                case "line": {
-                  const rotation = shapePreview.rotation ?? 0;
-                  return (
-                    <line
-                      x1={screenX - screenW / 2}
-                      y1={screenY}
-                      x2={screenX + screenW / 2}
-                      y2={screenY}
-                      transform={`rotate(${rotation} ${screenX} ${screenY})`}
-                      {...commonProps}
-                    />
-                  );
-                }
-                case "arrow": {
-                  // Match the render logic: head size scales with stroke width
-                  const strokeW = strokeWidth * viewport.zoom;
-                  const { length: headLength, width: headWidth } =
-                    calculateArrowHead(strokeW);
-                  const rotation = shapePreview.rotation ?? 0;
-                  const tipX = screenX + screenW / 2;
-                  return (
-                    <g
-                      {...commonProps}
-                      transform={`rotate(${rotation} ${screenX} ${screenY})`}
-                    >
-                      <line
-                        x1={screenX - screenW / 2}
-                        y1={screenY}
-                        x2={tipX}
-                        y2={screenY}
-                      />
-                      <polyline
-                        points={`${tipX - headLength},${screenY - headWidth} ${tipX},${screenY} ${tipX - headLength},${screenY + headWidth}`}
-                        strokeLinejoin="miter"
-                      />
-                    </g>
-                  );
-                }
-                default:
-                  return null;
-              }
-            })()}
-          </svg>
-        )}
 
         {/* Marquee selection rectangle */}
         {isMarqueeSelecting &&
