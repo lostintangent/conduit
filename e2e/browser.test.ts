@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -17,6 +18,7 @@ import {
   inWebview,
   launch,
   type LocalServer,
+  navigateInWebview,
   pressInPage,
   runCommand,
   serve,
@@ -47,7 +49,7 @@ describe("browser automation from the CLI", () => {
   let terminal: Terminal;
   /** The paths the page has requested, e.g. to tell a test it's ready. */
   const requested: string[] = [];
-  /** Responses to /stalled, which stay open until a test ends them. */
+  /** Responses to /stalled and /go, which stay open until a test ends them. */
   const stalled: http.ServerResponse[] = [];
 
   beforeAll(async () => {
@@ -60,6 +62,12 @@ describe("browser automation from the CLI", () => {
           `${page}<script>requestAnimationFrame(() => requestAnimationFrame(() => fetch("/painted")))</script>`,
         );
         stalled.push(response);
+      } else if (request.url === "/go") {
+        // Holds a page that waits for it until the test says go
+        stalled.push(response);
+      } else if (request.url === "/starting") {
+        // Says when its scripts start, which is after its preload's
+        response.end(`${page}<script>fetch("/started")</script>`);
       } else if (request.url === "/dark-ready") {
         // A page that reads well in dark mode too, and says so
         response.end(
@@ -385,6 +393,59 @@ describe("browser automation from the CLI", () => {
     await selectedTab(1).waitFor();
     await app.page.keyboard.press("Meta+1");
     await selectedTab(0).waitFor();
+  });
+
+  /** The window's renderer, the only one main gives the app's features. */
+  function windowRenderer(): number {
+    const renderers = execFileSync("ps", ["-axwwo", "pid=,ppid=,command="], {
+      encoding: "utf8",
+    })
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/))
+      .filter(
+        ([, ppid, ...command]) =>
+          ppid === String(app.pid) &&
+          command.includes("--type=renderer") &&
+          command.some((arg) => arg.startsWith("--features=")),
+      );
+    expect(renderers).toHaveLength(1);
+    return Number(renderers[0]![0]);
+  }
+
+  // A page knows the app's keys from its start, without waiting on the
+  // window, which may be too busy to answer as the page loads
+  it("runs a shortcut pressed as a page starts while the window is busy", async () => {
+    const webview = app.page.locator("webview").first();
+    await focusPage(0);
+    requested.length = 0;
+    await inPage(
+      0,
+      "void fetch('/go').then(() => location.assign('/starting'))",
+    );
+    await until(() => requested.includes("/go"), "the page to wait");
+    try {
+      // The window stops until the key is in, like one busy with a long task
+      const renderer = windowRenderer();
+      process.kill(renderer, "SIGSTOP");
+      try {
+        for (const response of stalled.splice(0)) response.end();
+        await until(() => requested.includes("/started"), "the page to start");
+        await app.page.keyboard.press("Meta+Alt+ArrowLeft");
+      } finally {
+        process.kill(renderer, "SIGCONT");
+      }
+      await expectActivePane("terminal");
+    } finally {
+      for (const response of stalled.splice(0)) response.end();
+      await navigateInWebview(webview, url);
+      await until(
+        async () =>
+          (await webview.evaluate((webview: Electron.WebviewTag) =>
+            webview.getURL(),
+          )) === url,
+        "the page to go back",
+      );
+    }
   });
 
   // A background tab parks its pages off screen rather than closing them, and

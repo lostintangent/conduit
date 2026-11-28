@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import {
   getCommandRegistry,
   getContextKeyService,
@@ -13,8 +21,8 @@ import {
 } from "@/commands/keybindings/parser";
 import { USER_KEYBINDING_WEIGHT } from "@/commands/keybindings/types";
 import type { WhenClause } from "@/commands/whenClauses/WhenClause";
-import type { WebviewTag } from "electron";
-import { getAppKeys, shareAppKeys } from "./appKeys";
+import type { AppKey } from "../model";
+import { getAppKeys, runHandedKey, shareAppKeys } from "./appKeys";
 
 const paneType = new ContextKey<string>("activePaneType", "");
 
@@ -161,81 +169,61 @@ describe("app keys", () => {
   });
 
   describe("shareAppKeys", () => {
-    let webview: EventTarget & { send: ReturnType<typeof vi.fn> };
-    let pane: HTMLElement;
+    const setAppKeys = vi.fn((_keys: AppKey[]) => Promise.resolve());
     let stop: () => void;
 
     beforeEach(() => {
-      webview = Object.assign(new EventTarget(), {
-        send: vi.fn(() => Promise.resolve()),
-      });
-      pane = document.body.appendChild(document.createElement("div"));
+      setAppKeys.mockClear();
+      (window as any).conduit = {
+        ...(window as any).conduit,
+        browser: { setAppKeys },
+      };
     });
 
-    afterEach(() => {
-      stop();
-      pane.remove();
-    });
-
-    const share = () => {
-      stop = shareAppKeys(webview as unknown as WebviewTag, pane);
-    };
+    afterEach(() => stop());
 
     const sentKeys = () =>
-      webview.send.mock.calls.map(([, keys]) =>
-        (keys as { chord: { key: string } }[]).map(({ chord }) => chord.key),
-      );
+      setAppKeys.mock.calls.map(([keys]) => keys.map(({ chord }) => chord.key));
 
-    it("sends a page new keys when their commands turn on, and every page that asks", async () => {
+    it("tells main the keys when their commands turn on, once for context that changes together", async () => {
       command("editor.toggleSidebar", "Cmd+B", paneType.equals("editor"));
-      share();
+      stop = shareAppKeys();
       expect(sentKeys().at(-1)).not.toContain("b");
 
       getContextKeyService().setGlobal(paneType.key, "editor");
-      await Promise.resolve();
-      expect(sentKeys().at(-1)).toContain("b");
-
       getContextKeyService().setGlobal("tabCount", 2);
       await Promise.resolve();
       expect(sentKeys()).toHaveLength(2);
+      expect(sentKeys().at(-1)).toContain("b");
 
-      webview.dispatchEvent(
-        Object.assign(new Event("ipc-message"), {
-          channel: "browser:get-app-keys",
-          args: [],
-        }),
-      );
-      expect(sentKeys()).toHaveLength(3);
+      // Context that runs nothing new
+      getContextKeyService().setGlobal("tabCount", 3);
+      await Promise.resolve();
+      expect(sentKeys()).toHaveLength(2);
     });
+  });
 
-    it("runs a handed key as if it were pressed in its pane", () => {
-      share();
-      const pressed: string[] = [];
-      const listener = (event: KeyboardEvent) => {
-        if (matchesEvent(parseChord("Cmd+Shift+B+Left"), event)) {
-          pressed.push(event.currentTarget === pane ? "pane" : "app");
-        }
-      };
-      pane.addEventListener("keydown", listener);
-      window.addEventListener("keydown", listener);
+  it("runs a handed key as if it were pressed in its pane", () => {
+    const pane = document.body.appendChild(document.createElement("div"));
+    onTestFinished(() => pane.remove());
+    const pressed: string[] = [];
+    const listener = (event: KeyboardEvent) => {
+      if (matchesEvent(parseChord("Cmd+Shift+B+Left"), event)) {
+        pressed.push(event.currentTarget === pane ? "pane" : "app");
+      }
+    };
+    pane.addEventListener("keydown", listener);
+    window.addEventListener("keydown", listener);
 
-      webview.dispatchEvent(
-        Object.assign(new Event("ipc-message"), {
-          channel: "browser:app-key",
-          args: [
-            {
-              init: { key: "ArrowLeft", metaKey: true, shiftKey: true },
-              held: ["b"],
-            },
-          ],
-        }),
-      );
-      pane.removeEventListener("keydown", listener);
-      window.removeEventListener("keydown", listener);
-
-      expect(pressed).toEqual(["pane", "app"]);
-      // Its keys come up in the page, so the app forgets them
-      expect(heldKeys(new KeyboardEvent("keydown", { key: "x" }))).toEqual([]);
+    runHandedKey(pane, {
+      init: { key: "ArrowLeft", metaKey: true, shiftKey: true },
+      held: ["b"],
     });
+    pane.removeEventListener("keydown", listener);
+    window.removeEventListener("keydown", listener);
+
+    expect(pressed).toEqual(["pane", "app"]);
+    // Its keys come up in the page, so the app forgets them
+    expect(heldKeys(new KeyboardEvent("keydown", { key: "x" }))).toEqual([]);
   });
 });

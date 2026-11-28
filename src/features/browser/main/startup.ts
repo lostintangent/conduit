@@ -11,6 +11,7 @@ import {
 import { settings } from "@features/settings/main/settings";
 import { emitter, getAppWindow } from "../../../main/events";
 import type { Download } from "../model";
+import { serveAppKeys } from "./appKeys";
 import { library, moveFromSettings } from "./library";
 import { restorePages } from "./restore";
 
@@ -261,6 +262,8 @@ function availablePath(folder: string, name: string, taken: Set<string>) {
 }
 
 export default async function startBrowserSession() {
+  // First, since a page waits in its preload until this answers
+  serveAppKeys();
   identifyAsChrome();
   const browserSession = session.fromPartition(PARTITION);
   limitPermissions(browserSession);

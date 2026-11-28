@@ -12,11 +12,13 @@ import {
 const ipc = vi.hoisted(() => ({
   on: vi.fn(),
   sendToHost: vi.fn(),
+  sendSync: vi.fn((): AppKey[] => []),
 }));
 vi.mock("electron", () => ({ ipcRenderer: ipc }));
 
 import { clearPressedKeys, parseChord } from "@/commands/keybindings/parser";
-import { type AppKey, handAppKeys } from "./appKeys";
+import type { AppKey } from "../model";
+import { handAppKeys } from "./appKeys";
 
 /** Presses a key in the page, returning whether the page could handle it */
 function press(
@@ -140,5 +142,24 @@ describe("handAppKeys", () => {
     vi.runAllTimers();
 
     expect(handed()).toEqual(["f"]);
+  });
+});
+
+describe("a page as it starts", () => {
+  it("has the keys main has, and listens first so it misses no change", async () => {
+    vi.resetModules();
+    ipc.on.mockReset();
+    ipc.sendSync.mockReset().mockImplementation(() => {
+      expect(ipc.on).toHaveBeenCalledWith(
+        "browser:app-keys",
+        expect.anything(),
+      );
+      return [{ chord: parseChord("Cmd+J"), startsChord: false }];
+    });
+    const { handAppKeys: handStartingPageKeys } = await import("./appKeys");
+    handStartingPageKeys();
+
+    expect(press("j")).toBe(false);
+    expect(handed()).toEqual(["j"]);
   });
 });

@@ -33,7 +33,7 @@ import type {
 } from "electron";
 import { useSelector } from "@tanstack/react-store";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { shareAppKeys } from "./appKeys";
+import { runHandedKey } from "./appKeys";
 import { ErrorPage } from "./ErrorPage";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import {
@@ -596,8 +596,9 @@ export function BrowserPane({
 
     // The webview's focus event misses clicks inside its page, so the page
     // reports them itself
-    const handleIpcMessage = ({ channel }: IpcMessageEvent) => {
+    const handleIpcMessage = ({ channel, args }: IpcMessageEvent) => {
       if (channel === "browser:pointerdown") handleWebViewFocus();
+      if (channel === "browser:app-key") runHandedKey(pane, args[0]);
     };
 
     // Main knows the page only by its web contents
@@ -701,11 +702,8 @@ export function BrowserPane({
 
     webview.addEventListener("console-message", handleConsoleMessage);
 
-    const stopSharingAppKeys = shareAppKeys(webview, pane);
-
     return () => {
       clearTimeout(idTimer);
-      stopSharingAppKeys();
       stopOpeningPages();
 
       webview.removeEventListener("did-attach", handleDidAttach);

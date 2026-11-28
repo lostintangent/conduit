@@ -1,4 +1,5 @@
 import { App } from "@/app";
+import { shareAppKeys } from "@features/browser/components/appKeys";
 import {
   installLibraryQueryBridge,
   libraryQuery,
@@ -27,6 +28,8 @@ installFilesQueryBridge(queryClient);
 installGitQueryBridge(queryClient);
 installSettingsQueryBridge(queryClient);
 installLibraryQueryBridge(queryClient);
+// Pages read the app's keys from main as they start, so main has them first
+shareAppKeys();
 // A blank page's address bar suggests history as soon as it's shown
 void queryClient.prefetchQuery(libraryQuery);
 

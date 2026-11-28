@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { BrowserPage } from "../model";
+import type { AppKey, BrowserPage } from "../model";
+import { setAppKeys } from "./appKeys";
 import { capturePage, getWebContents } from "./capture";
 import { library } from "./library";
 
@@ -78,6 +79,9 @@ const service = {
   removeFavorite: (url: string) => library.removeFavorite(url),
   removeFromHistory: (url: string) => library.removeFromHistory(url),
   clearHistory: () => library.clearHistory(),
+
+  /** The window's keys changed, which its pages hand back to it. */
+  setAppKeys: (keys: AppKey[]) => setAppKeys(keys),
 
   /**
    * The icons a page links to, as data URLs, which the app's own pages can

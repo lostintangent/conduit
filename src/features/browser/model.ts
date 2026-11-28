@@ -83,6 +83,7 @@ export type BrowserCaptureArgs = {
 };
 
 import type { CliCommandArgs, CliCommandResult } from "@shared/cli/types";
+import type { KeyChord } from "@/commands/keybindings/types";
 
 /** The commands that run in the page, through the webview's preload. */
 export const BROWSER_AUTOMATION_ACTIONS = [
@@ -131,6 +132,22 @@ export type BrowserAutomationResponse<
   result?: BrowserAutomationCommandResult<T>;
   error?: string;
 };
+
+/** A key that runs something in the app, which a page hands back to it */
+export interface AppKey {
+  chord: KeyChord;
+  /** Whether it starts a two-part keybinding, like Cmd+K in Cmd+K Cmd+S */
+  startsChord: boolean;
+  /** Whether the page may use it first, which hands it over only if not */
+  pageFirst?: boolean;
+}
+
+/** A key the page handed to the app, for its dispatcher to run */
+export interface HandedKey {
+  init: KeyboardEventInit;
+  /** Keys held down with it, like "b" in Cmd+Shift+B+Left */
+  held: string[];
+}
 
 export type BrowserPage = {
   url: string;

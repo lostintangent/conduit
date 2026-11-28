@@ -12,8 +12,7 @@ import {
 } from "@/commands/keybindings/parser";
 import { isUserKeybinding } from "@/commands/keybindings/types";
 import { keybindingsAtom } from "@features/workbench/client/atoms";
-import type { IpcMessageEvent, WebviewTag } from "electron";
-import type { AppKey, HandedKey } from "../preload/appKeys";
+import type { AppKey, HandedKey } from "../model";
 
 // Keys pages need, which stay with the page unless the user binds the key on
 // its own: select all, copy, cut, paste, undo and redo, moving the caret or
@@ -84,7 +83,7 @@ export function getAppKeys(): AppKey[] {
  * Runs a key a page handed over, as if it had been pressed in its pane. The
  * page's webview isn't in the pane, and a quick pane listens there.
  */
-function runHandedKey(pane: HTMLElement, { init, held }: HandedKey) {
+export function runHandedKey(pane: HTMLElement, { init, held }: HandedKey) {
   clearPressedKeys();
   for (const key of held) {
     trackKeyDown(new KeyboardEvent("keydown", { key }));
@@ -97,24 +96,17 @@ function runHandedKey(pane: HTMLElement, { init, held }: HandedKey) {
 }
 
 /**
- * Keeps a webview's pages up to date on the app's keys, and runs the ones they
- * hand back in its pane. Returns a function that stops.
+ * Keeps main up to date on the app's keys, which every page reads from it as
+ * it starts and hears about as they change. Returns a function that stops.
  */
-export function shareAppKeys(
-  webview: WebviewTag,
-  pane: HTMLElement,
-): () => void {
+export function shareAppKeys(): () => void {
   let sent: string | undefined;
   const send = () => {
     const keys = getAppKeys();
     const json = JSON.stringify(keys);
     if (json === sent) return;
-    try {
-      webview.send("browser:app-keys", keys).catch(() => {});
-      sent = json;
-    } catch {
-      // Not attached yet. Its page asks for them as it starts.
-    }
+    sent = json;
+    void window.conduit.browser.setAppKeys(keys);
   };
 
   // Many context keys change together, so send once they're done
@@ -128,25 +120,12 @@ export function shareAppKeys(
     });
   };
 
-  const handleIpcMessage = ({ channel, args }: IpcMessageEvent) => {
-    // Each page the webview loads asks for them as it starts
-    if (channel === "browser:get-app-keys") {
-      sent = undefined;
-      send();
-    }
-    if (channel === "browser:app-key") {
-      runHandedKey(pane, args[0] as HandedKey);
-    }
-  };
-
-  webview.addEventListener("ipc-message", handleIpcMessage);
   const stopWatchingContext =
     getContextKeyService().onDidChangeContext(scheduleSend);
   const keybindings = keybindingsAtom.subscribe(scheduleSend);
   send();
 
   return () => {
-    webview.removeEventListener("ipc-message", handleIpcMessage);
     stopWatchingContext();
     keybindings.unsubscribe();
   };
