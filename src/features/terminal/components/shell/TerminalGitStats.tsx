@@ -39,7 +39,7 @@ function TerminalGitStatsInner({ cwd }: { cwd: string }) {
     setSidebarState({
       isOpen: true,
       view: "editor",
-      navigation: { cwd, editorTreeMode: "changes" },
+      navigation: { editorTreeMode: "changes" },
     });
   };
 

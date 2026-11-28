@@ -432,19 +432,12 @@ export default [
       group: "1_pane",
       order: 2,
     },
-    run: (context, tabId?: string, paneId?: string) => {
-      const targetTabId = tabId ?? context.activeTab?.id;
-      const targetPaneId = paneId ?? context.activePaneId;
-      if (targetTabId && targetPaneId) {
-        // Get the CWD from the active terminal pane
-        const pane = context.activeTab?.panes?.[targetPaneId];
-        const cwd = pane?.type === "terminal" ? pane.cwd : undefined;
-        sidebarStateAtom.set({
-          isOpen: true,
-          view: "editor",
-          navigation: { cwd, editorTreeMode: "all" },
-        });
-      }
+    run: () => {
+      sidebarStateAtom.set({
+        isOpen: true,
+        view: "editor",
+        navigation: { editorTreeMode: "all" },
+      });
     },
   },
 

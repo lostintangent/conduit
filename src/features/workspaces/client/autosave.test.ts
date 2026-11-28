@@ -174,7 +174,7 @@ describe("autosave", () => {
     sidebarStateAtom.set({
       isOpen: true,
       view: "browser",
-      navigation: { cwd: "/repo" },
+      navigation: { editorTreeMode: "changes" },
     });
     vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
     expect(saveWorkspace).toHaveBeenCalledTimes(2);

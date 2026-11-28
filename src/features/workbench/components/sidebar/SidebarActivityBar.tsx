@@ -4,19 +4,15 @@ import { cn } from "@/utils";
 import {
   FolderTree,
   Globe,
-  Lock,
   Maximize,
   Minimize,
   Palette,
   PanelRightClose,
-  Unlock,
 } from "lucide-react";
 
 interface SidebarActivityBarProps {
   view: SidebarView;
   onViewChange: (view: SidebarView) => void;
-  isLocked: boolean;
-  onLockToggle: () => void;
   isMaximized: boolean;
   onMaximizeToggle: () => void;
   onClose: () => void;
@@ -27,7 +23,6 @@ interface ActivityBarButtonProps {
   tooltip: string;
   active: boolean;
   onClick: () => void;
-  hidden?: boolean;
 }
 
 function ActivityBarButton({
@@ -35,10 +30,7 @@ function ActivityBarButton({
   tooltip,
   active,
   onClick,
-  hidden,
 }: ActivityBarButtonProps) {
-  if (hidden) return null;
-
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -63,8 +55,6 @@ function ActivityBarButton({
 export function SidebarActivityBar({
   view,
   onViewChange,
-  isLocked,
-  onLockToggle,
   isMaximized,
   onMaximizeToggle,
   onClose,
@@ -93,15 +83,6 @@ export function SidebarActivityBar({
       </div>
 
       <div className="flex flex-col items-center gap-3">
-        {/* Lock button - temporarily hidden */}
-        <ActivityBarButton
-          icon={isLocked ? <Lock size={14} /> : <Unlock size={14} />}
-          tooltip={isLocked ? "Unlock from CWD" : "Lock to CWD"}
-          active={isLocked}
-          onClick={onLockToggle}
-          hidden
-        />
-
         <ActivityBarButton
           icon={isMaximized ? <Minimize size={14} /> : <Maximize size={14} />}
           tooltip={isMaximized ? "Restore" : "Maximize"}

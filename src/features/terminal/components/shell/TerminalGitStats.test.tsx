@@ -213,7 +213,7 @@ describe("TerminalGitStats", () => {
       expect(sidebarStateAtom.get()).toEqual({
         isOpen: true,
         view: "editor",
-        navigation: { cwd: "/test/project", editorTreeMode: "changes" },
+        navigation: { editorTreeMode: "changes" },
       });
     });
   });

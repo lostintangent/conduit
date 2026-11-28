@@ -24,13 +24,10 @@ export type SidebarView = "editor" | "canvas" | "browser";
  * One-shot navigation request for deep linking into sidebar views.
  * Each view component consumes only the fields it cares about, then clears.
  *
- * - cwd: Target CWD for this navigation (updates lock target if locked)
  * - editorTreeMode: Set the editor tree to "all" or "changes" mode
  * - editorFile: Open this file in the sidebar editor
  */
 export type SidebarNavigation = {
-  /** Target CWD - if sidebar is locked, updates the lock to this CWD */
-  cwd?: string;
   editorTreeMode?: "all" | "changes";
   editorFile?: string;
 };

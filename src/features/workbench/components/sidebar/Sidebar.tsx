@@ -5,8 +5,7 @@
  * - Slides in/out with animation (toggled via Cmd+E)
  * - Resizable width with drag handle (persisted to localStorage)
  * - Activity bar for switching between editor, browser, and canvas views
- * - CWD synced to active terminal/editor pane (when unlocked)
- * - Lock mode to freeze the sidebar at a specific CWD
+ * - CWD synced to active terminal/editor pane
  */
 
 import { ErrorBoundary } from "@/ui/error-boundary";
@@ -50,10 +49,6 @@ export function Sidebar({ cwd }: SidebarProps) {
   // Maximized state (full width) - not persisted, resets on close
   const [isMaximized, setIsMaximized] = useState(false);
 
-  // Locked state - freezes sidebar at current CWD
-  const [isLocked, setIsLocked] = useState(false);
-  const [lockedCwd, setLockedCwd] = useState<string | null>(null);
-
   // Close sidebar when application mode changes (skip initial mount)
   const prevApplicationModeRef = useRef(applicationMode);
   useEffect(() => {
@@ -63,22 +58,12 @@ export function Sidebar({ cwd }: SidebarProps) {
     }
   }, [applicationMode, setSidebarState]);
 
-  // Reset maximized and locked state when sidebar closes
+  // Reset maximized state when sidebar closes
   useEffect(() => {
     if (!isOpen) {
       setIsMaximized(false);
-      setIsLocked(false);
-      setLockedCwd(null);
     }
   }, [isOpen]);
-
-  // When a navigation with a CWD comes in and we're locked, update the lock target
-  useEffect(() => {
-    const navCwd = sidebarState.navigation?.cwd;
-    if (navCwd && isLocked) {
-      setLockedCwd(navCwd);
-    }
-  }, [sidebarState.navigation, isLocked]);
 
   const setView = (newView: SidebarView) =>
     setSidebarState((prev) => ({ ...prev, view: newView }));
@@ -87,19 +72,6 @@ export function Sidebar({ cwd }: SidebarProps) {
     setSidebarState((prev) => ({ ...prev, isOpen: false }));
 
   const toggleMaximized = () => setIsMaximized((prev) => !prev);
-
-  const toggleLocked = () => {
-    if (isLocked) {
-      setIsLocked(false);
-      setLockedCwd(null);
-    } else {
-      setIsLocked(true);
-      setLockedCwd(cwd);
-    }
-  };
-
-  // The effective CWD: locked CWD if locked, otherwise current CWD
-  const effectiveCwd = isLocked && lockedCwd ? lockedCwd : cwd;
 
   // Content visibility for Activity - coordinates with slide animation:
   // - Opening: show content immediately (visible during slide-in)
@@ -128,8 +100,6 @@ export function Sidebar({ cwd }: SidebarProps) {
           <SidebarActivityBar
             view={view}
             onViewChange={setView}
-            isLocked={isLocked}
-            onLockToggle={toggleLocked}
             isMaximized={isMaximized}
             onMaximizeToggle={toggleMaximized}
             onClose={closeSidebar}
@@ -139,11 +109,11 @@ export function Sidebar({ cwd }: SidebarProps) {
           <div className="flex-1 min-w-0 min-h-0 flex flex-col">
             <ErrorBoundary resetKey={view}>
               {view === "editor" ? (
-                <EditorView cwd={effectiveCwd} />
+                <EditorView cwd={cwd} />
               ) : view === "browser" ? (
                 <BrowserView />
               ) : (
-                <CanvasView cwd={effectiveCwd} isLocked={true} />
+                <CanvasView cwd={cwd} isLocked={true} />
               )}
             </ErrorBoundary>
           </div>

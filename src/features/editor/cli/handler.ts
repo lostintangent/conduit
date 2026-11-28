@@ -37,7 +37,6 @@ export default {
       isOpen: true,
       view: "editor",
       navigation: {
-        cwd: commandArgs.cwd,
         editorTreeMode: "all",
         editorFile: commandArgs.filePath,
       },

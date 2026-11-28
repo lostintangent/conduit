@@ -572,7 +572,6 @@ export function App() {
                   isOpen: true,
                   view: "editor",
                   navigation: {
-                    cwd: activeCwd,
                     editorFile: filePath,
                     editorTreeMode: "all",
                   },

@@ -1,12 +1,8 @@
 /**
  * EditorView - Editor view for the sidebar
  *
- * Renders the EditorPaneAnchor with file tree and editor.
- * Supports locked/unlocked modes:
- * - Unlocked: Tracks CWD changes, shows files for active terminal's directory
- * - Locked: Frozen at lock-time CWD, ignores terminal focus changes
- *
- * The `effectiveCwd` prop is the CWD to use (either current or locked).
+ * Renders the EditorPaneAnchor with file tree and editor, for the active
+ * pane's directory.
  */
 
 import type { FileChangeData } from "@features/editor/components/EditorPane";
