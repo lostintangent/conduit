@@ -171,14 +171,9 @@ describe("a quick pane", () => {
       .waitFor();
     await app.page.keyboard.press("Enter");
     await palette.waitFor({ state: "hidden" });
-    await until(
-      async () => (await editorText(frontEditor())).includes("bravo"),
-      "b.txt in the quick editor",
-    );
-
-    // Showing it redraws the pane while nothing has focus, which leaves focus
-    // on the dialog around the pane, where keys go nowhere
-    await until(focusInPane, "focus back in the quick editor's pane");
+    // Focus used to go back to the tree, and before that to the dialog around
+    // the pane, where keys go nowhere.
+    await quickEditorWith("bravo");
 
     await app.page.keyboard.press("Meta+w");
     await quickPaneCount(0);

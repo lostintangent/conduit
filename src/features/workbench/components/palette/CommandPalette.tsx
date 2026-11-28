@@ -69,6 +69,9 @@ export interface CommandPaletteProps {
   /** Callback when a file is selected */
   onSelectFile: (absolutePath: string) => void;
 
+  /** Callback when the dialog is about to hand focus back, once it's closed */
+  onCloseAutoFocus?: (event: Event) => void;
+
   /** Initial input value (e.g., ">" for command mode) */
   initialValue?: string;
 
@@ -84,6 +87,7 @@ export function CommandPalette({
   cwd,
   onOpenChange,
   onSelectFile,
+  onCloseAutoFocus,
   initialValue = "",
   commands = [],
 }: CommandPaletteProps) {
@@ -452,6 +456,7 @@ export function CommandPalette({
       <DialogContent
         className="max-w-[min(90vw,800px)] max-h-[min(70vh,600px)] p-0 flex flex-col gap-0 [&>button]:top-2.5"
         onOpenAutoFocus={handleOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
         onKeyDown={handleKeyDown}
         data-testid="command-palette"
       >

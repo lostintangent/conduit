@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { findEditorInput, findTreeTabStop } from "../utils/focusTargets";
 
 export type PaneSide = "tree" | "editor";
@@ -23,6 +23,9 @@ const SETTLE_MS = 1000;
  *
  * Focus elsewhere is left alone, like in a terminal where a commit clears the
  * open file, or in another editor pane.
+ *
+ * Something outside the pane that opens a file in it, like Quick Open, moves
+ * focus into it the same way with the function this returns.
  *
  * @param side The only side showing, or null while both are
  * @param editorContent What the editor side shows, or null while it's empty
@@ -78,39 +81,75 @@ export function useFocusFollowsSide(
     const showing = (targetSide === "tree" ? treeRef : editorRef).current;
     if (!left || !showing) return;
 
-    // Focus is held until the side settles, since what it lands on can still
-    // go, like the editor of a diff that's closing
-    const start = performance.now();
-    let frame = 0;
-    let placed: HTMLElement | null = null;
-    const holdFocus = () => {
-      // Stop once focus is anywhere other than where it was put, lost, held
-      // by a side, or in what the side it left no longer shows
-      const current = document.activeElement;
-      const isPending =
-        !current ||
-        current === document.body ||
-        current === showing ||
+    return holdFocus(
+      showing,
+      () =>
+        targetSide === "tree"
+          ? findTreeReturn(showing, lastFocus.current.inTree)
+          : findEditorInput(showing),
+      // Or in what the side it left no longer shows
+      (current) =>
         current === left ||
-        (left.contains(current) && (didSideHide || !current.checkVisibility()));
-      if (!isPending && current !== placed) return;
-
-      if (isPending) {
-        const target =
-          targetSide === "tree"
-            ? findTreeReturn(showing, lastFocus.current.inTree)
-            : findEditorInput(showing);
-        placed = target ?? showing;
-        placed.focus({ preventScroll: true });
-      }
-      if (performance.now() - start < SETTLE_MS) {
-        frame = requestAnimationFrame(holdFocus);
-      }
-    };
-
-    holdFocus();
-    return () => cancelAnimationFrame(frame);
+        (left.contains(current) && (didSideHide || !current.checkVisibility())),
+    );
   }, [side, editorContent, treeRef, editorRef]);
+
+  const stopFocusingEditor = useRef<() => void>(undefined);
+  useEffect(() => () => stopFocusingEditor.current?.(), []);
+  return useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor?.checkVisibility()) return;
+    stopFocusingEditor.current?.();
+    // Focus that's still where it was when this was asked is on its way in,
+    // like on the body once Quick Open has closed
+    const from = document.activeElement;
+    stopFocusingEditor.current = holdFocus(
+      editor,
+      () => findEditorInput(editor),
+      (current) =>
+        current === from ||
+        (editor.contains(current) && !current.checkVisibility()),
+    );
+  }, [editorRef]);
+}
+
+/**
+ * Puts focus on a side, into its target once it has one, and holds it there
+ * until the side settles, since what it lands on can still go, like the
+ * editor of a diff that's closing. It stops once focus is anywhere other than
+ * where it was put, lost, held by the side, or where `isPending` says it's
+ * still on its way from.
+ *
+ * @returns A function that stops holding it
+ */
+function holdFocus(
+  side: HTMLElement,
+  findTarget: () => HTMLElement | null,
+  isPending: (focused: Element) => boolean,
+) {
+  const start = performance.now();
+  let frame = 0;
+  let placed: HTMLElement | null = null;
+  const hold = () => {
+    const current = document.activeElement;
+    const isLost =
+      !current ||
+      current === document.body ||
+      current === side ||
+      isPending(current);
+    if (!isLost && current !== placed) return;
+
+    if (isLost) {
+      placed = findTarget() ?? side;
+      placed.focus({ preventScroll: true });
+    }
+    if (performance.now() - start < SETTLE_MS) {
+      frame = requestAnimationFrame(hold);
+    }
+  };
+
+  hold();
+  return () => cancelAnimationFrame(frame);
 }
 
 // Where focus last was in the tree, or the nearest control around it that's

@@ -1,5 +1,6 @@
 import { getCommandRegistry, getContextKeyService } from "@/commands";
 import { useCommands } from "@/commands/hooks/useCommands";
+import { invokeEditorCommand } from "@features/editor/client/editorCommandHandlers";
 import { updatePaneProperty } from "@features/workbench/client/actions/pane";
 import {
   activeTabAtom,
@@ -7,6 +8,7 @@ import {
 } from "@features/workbench/client/atoms";
 import { sidebarStateAtom } from "@features/workbench/client/sidebarStore";
 import { useSelector } from "@tanstack/react-store";
+import { useRef } from "react";
 import { CommandPalette } from "./CommandPalette";
 
 /** The command palette, open on `commandPaletteAtom`'s text */
@@ -25,6 +27,7 @@ function OpenQuickOpen({
   initialValue: string;
 }) {
   const commands = useCommands(getCommandRegistry(), getContextKeyService());
+  const openedInPaneId = useRef<string>(undefined);
   return (
     <CommandPalette
       open
@@ -34,7 +37,15 @@ function OpenQuickOpen({
       }}
       initialValue={initialValue}
       commands={commands}
-      onSelectFile={openFile}
+      onSelectFile={(filePath) => {
+        openedInPaneId.current = openFile(filePath);
+      }}
+      onCloseAutoFocus={() => {
+        // The picked file takes focus, rather than what had it, like the tree
+        if (openedInPaneId.current) {
+          invokeEditorCommand(openedInPaneId.current, "focusEditor");
+        }
+      }}
     />
   );
 }
@@ -42,6 +53,8 @@ function OpenQuickOpen({
 /**
  * Opens a file in the active editor pane, else in an editor pane with the
  * active terminal's cwd, else in the sidebar
+ *
+ * @returns The active editor pane's ID, when it's the one it opened in
  */
 function openFile(filePath: string) {
   const activeTab = activeTabAtom.get();
@@ -54,7 +67,7 @@ function openFile(filePath: string) {
     updatePaneProperty(activeTab.id, activeTab.activePaneId, {
       file: filePath,
     });
-    return;
+    return activeTab.activePaneId;
   }
 
   const activePaneCwd = activePane?.type === "terminal" ? activePane.cwd : null;

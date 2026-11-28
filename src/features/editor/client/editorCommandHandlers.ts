@@ -37,6 +37,8 @@ export interface EditorCommandHandlers {
   toggleSidebar?: EditorCommandHandler;
   /** Reveal and select the currently active file in the file tree */
   revealActiveFile?: EditorCommandHandler;
+  /** Move focus into the editor, once the file it's opening shows */
+  focusEditor?: EditorCommandHandler;
 }
 
 // ============================================================================

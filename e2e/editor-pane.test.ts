@@ -104,6 +104,19 @@ describe("editor pane", () => {
     }, `"${text}" in the editor`);
   }
 
+  /** Picks the file in Quick Open. */
+  async function quickOpen(file: string) {
+    await app.page.keyboard.press("Meta+p");
+    const palette = app.page.getByTestId("command-palette");
+    await palette.getByRole("textbox").fill(file);
+    await palette
+      .locator('[data-index="0"]')
+      .filter({ hasText: file })
+      .waitFor();
+    await app.page.keyboard.press("Enter");
+    await palette.waitFor({ state: "hidden" });
+  }
+
   /** Waits for a tab's label, which names its pane's file or folder. */
   async function waitForTabLabel(
     ending: string,
@@ -417,6 +430,67 @@ describe("editor pane", () => {
     await tree().waitFor();
     // The changes have no tree tab stop, so focus used to fall to the page.
     await waitForFocusIn("tree", "returning to the tab");
+  });
+
+  it("puts focus in the file that Quick Open picks from the tree, in either layout", async () => {
+    /** Picks the file in Quick Open with focus in the tree, on a folder. */
+    async function quickOpenFromTree(file: string) {
+      await fileTree().getByRole("treeitem", { name: /^src/ }).click();
+      await waitForFocusIn("tree", "clicking a folder");
+      await quickOpen(file);
+    }
+
+    await setWide(true);
+    await setTreeMode("files");
+    await fileTree()
+      .getByRole("treeitem", { name: /^README\.md/ })
+      .click();
+    await waitForTextIn(editor(), "# Readme");
+    // A tree that Cmd+B collapsed hides once there's a file to show instead
+    if (!(await tree().isVisible())) {
+      await app.page.keyboard.press("Meta+b");
+      await tree().waitFor();
+    }
+    await quickOpenFromTree("a.ts");
+    await waitForTextIn(editor(), "export const a");
+    // Closing Quick Open used to put focus back in the tree.
+    await waitForFocusIn("editor", "picking a file in Quick Open");
+
+    await setWide(false);
+    await setTreeMode("files");
+    await quickOpenFromTree("README");
+    await tree().waitFor({ state: "hidden" });
+    await waitForTextIn(editor(), "# Readme");
+    await waitForFocusIn("editor", "picking a file in Quick Open");
+  });
+
+  it("leaves focus in the tree when Quick Open picks a file in a review", async () => {
+    await setWide(true);
+    await setTreeMode("changes");
+    write("src/a.ts", "export const a = 'reviewed';\n");
+    write("src/b.ts", "export const b = 'reviewed';\n");
+    const exit = pane().getByRole("button", { name: "Exit review mode" });
+    try {
+      await changed("a.ts").waitFor();
+      await changed("b.ts").waitFor();
+      // A split layout's tree is narrow enough to tuck the button into a menu.
+      await toolbar().getByRole("button", { name: "More options" }).click();
+      await app.page.getByRole("menuitem", { name: "Review changes" }).click();
+      await pane()
+        .getByTestId("changes-review-toolbar")
+        .getByText("Review Changes (2)")
+        .waitFor();
+      await changed("a.ts").click();
+      await waitForFocusIn("tree", "clicking a changed file");
+
+      await quickOpen("b.ts");
+      // The review only scrolls to the file, while its first file's editor
+      // used to take the keys.
+      await waitForFocusIn("tree", "picking a file in Quick Open");
+    } finally {
+      if (await exit.isVisible()) await exit.click();
+      git(project, "checkout", "--", ".");
+    }
   });
 
   it("had no uncaught errors or failed loads", () => {

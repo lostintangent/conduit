@@ -1216,6 +1216,13 @@ export function EditorPane({
   // Command Registration
   // ---------------------------------------------------------------------------
 
+  const focusEditor = useFocusFollowsSide(
+    showTree && showEditor ? null : showTree ? "tree" : "editor",
+    isEditorSideEmpty ? null : `${viewMode.type} ${selectedFile?.path ?? ""}`,
+    treePanelRef,
+    editorPanelRef,
+  );
+
   /**
    * Register editor command handlers with the command system.
    * This allows keyboard shortcuts (Cmd+B, Cmd+Shift+T) to control this pane.
@@ -1224,10 +1231,18 @@ export function EditorPane({
     const cleanup = registerEditorHandlers(pane.id, {
       toggleSidebar: handleToggleTree,
       revealActiveFile: handleRevealActiveFile,
+      // A review shows every change, and only scrolls to the file it opens
+      focusEditor: isReviewMode ? undefined : focusEditor,
     });
 
     return cleanup;
-  }, [pane.id, handleToggleTree, handleRevealActiveFile]);
+  }, [
+    pane.id,
+    handleToggleTree,
+    handleRevealActiveFile,
+    focusEditor,
+    isReviewMode,
+  ]);
 
   /**
    * A quick pane closes on an Escape nothing used. Unsaved changes keep it,
@@ -1250,13 +1265,6 @@ export function EditorPane({
     container.addEventListener("keydown", keepEscape);
     return () => container.removeEventListener("keydown", keepEscape);
   }, [selectedPath]);
-
-  useFocusFollowsSide(
-    showTree && showEditor ? null : showTree ? "tree" : "editor",
-    isEditorSideEmpty ? null : `${viewMode.type} ${selectedFile?.path ?? ""}`,
-    treePanelRef,
-    editorPanelRef,
-  );
 
   return (
     <FileDiffStatsProvider git={git} fs={fs}>
