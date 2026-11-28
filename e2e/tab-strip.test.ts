@@ -184,18 +184,26 @@ describe("the tab strip", () => {
       app.page.getByRole("tab", { name: new RegExp(`^${name}`) });
 
     /**
-     * Hovers a tab, then moves up into its preview a pixel at a time, as a
-     * hand would, and returns where the pointer ends up.
+     * Hovers a tab, then moves up into its preview as a hand would, and
+     * returns where the pointer ends up. It goes a pixel at a time on the tab
+     * and the preview, but crosses the gap between them in one move, as a
+     * hand does in a few milliseconds. A pixel at a time there can take
+     * longer than the preview waits on a loaded machine, where each move
+     * takes tens of milliseconds.
      */
     async function enterPreview(name: string) {
       await tab(name).hover();
       const from = (await tab(name).boundingBox())!;
       const to = (await preview().boundingBox())!;
       const x = from.x + from.width / 2;
-      const y = to.y + to.height - 10;
-      await app.page.mouse.move(x, y, {
-        steps: Math.ceil(from.y + from.height / 2 - y),
+      const top = Math.ceil(from.y);
+      await app.page.mouse.move(x, top, {
+        steps: Math.ceil(from.y + from.height / 2 - top),
       });
+      const bottom = Math.floor(to.y + to.height - 1);
+      await app.page.mouse.move(x, bottom, { steps: 2 });
+      const y = to.y + to.height - 10;
+      await app.page.mouse.move(x, y, { steps: Math.ceil(bottom - y) });
       return { x, y };
     }
 
