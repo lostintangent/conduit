@@ -9,8 +9,8 @@ import {
   quickPaneOpen,
 } from "@/commands/contextKeys/appContextKeys";
 import type { CommandDescriptor } from "@/commands/core/types";
-import { handleOpenInVSCode } from "@features/terminal/client/terminalHandlers";
 import { movePaneToHyperTerminal } from "@features/workbench/client/actions/hyperTerminal";
+import type { Tab } from "@features/workbench/model";
 import { ApplicationCommands } from "@shared/commands";
 
 export default [
@@ -22,7 +22,14 @@ export default [
     category: "Terminal",
     when: When.and(activePaneType.equals("terminal"), hasCwd.isTrue()),
     run: (context) => {
-      void handleOpenInVSCode(context.activeTab);
+      const tab: Tab | null = context.activeTab;
+      const pane = tab?.panes[tab.activePaneId];
+      if (pane?.type !== "terminal" || !pane.cwd) return;
+      void window.conduit.terminal.runBackgroundCommand({
+        command: "code-insiders",
+        args: [pane.cwd],
+        cwd: pane.cwd,
+      });
     },
   },
 

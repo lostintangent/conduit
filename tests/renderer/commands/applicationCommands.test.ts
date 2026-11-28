@@ -22,7 +22,6 @@ import { useKeybindingDispatch } from "@/commands/hooks/useKeybindingDispatch";
 import { KeybindingRegistry } from "@/commands/keybindings/KeybindingRegistry";
 import * as agentHandlers from "@features/agents/client/agentHandlers";
 import { registerBrowserPaneHandlers } from "@features/browser/client/paneHandlers";
-import * as terminalHandlers from "@features/terminal/client/terminalHandlers";
 import * as focusModeActions from "@features/workbench/client/actions/focusMode";
 import * as hyperTerminalActions from "@features/workbench/client/actions/hyperTerminal";
 import { navigatePane } from "@features/workbench/client/actions/paneNavigation";
@@ -41,7 +40,6 @@ vi.mock("@features/workbench/client/actions/focusMode");
 vi.mock("@features/workbench/client/actions/tab");
 vi.mock("@features/workbench/client/actions/hyperTerminal");
 vi.mock("@features/agents/client/agentHandlers");
-vi.mock("@features/terminal/client/terminalHandlers");
 vi.mock("@features/workbench/client/viewHandlers");
 vi.mock("@features/workspaces/client/actions");
 vi.mock("@features/workspaces/client/autosave");
@@ -420,20 +418,40 @@ describe("applicationCommands", () => {
     });
 
     describe("TERMINAL_OPEN_IN_VSCODE", () => {
-      it("should call handleOpenInVSCode handler with activeTab", () => {
-        const command = registeredCommands.get(
-          ApplicationCommands.TERMINAL_OPEN_IN_VSCODE,
-        )!;
-        const mockActiveTab = { id: "tab-123" };
-        const mockContext = commandContext({
-          activeTab: mockActiveTab,
+      const runBackgroundCommand = vi.fn();
+      const openInVSCode = (pane: object) =>
+        registeredCommands
+          .get(ApplicationCommands.TERMINAL_OPEN_IN_VSCODE)!
+          .run(
+            commandContext({
+              activeTab: { panes: { a: pane }, activePaneId: "a" },
+            }),
+          );
+
+      beforeEach(() => {
+        window.conduit.terminal = { runBackgroundCommand } as any;
+      });
+
+      it("opens the active terminal's folder", () => {
+        openInVSCode({ type: "terminal", cwd: "/repo" });
+
+        expect(runBackgroundCommand).toHaveBeenCalledWith({
+          command: "code-insiders",
+          args: ["/repo"],
+          cwd: "/repo",
         });
+      });
 
-        command.run(mockContext);
+      it("does nothing for a pane that isn't a terminal", () => {
+        openInVSCode({ type: "editor", cwd: "/repo" });
 
-        expect(terminalHandlers.handleOpenInVSCode).toHaveBeenCalledWith(
-          mockActiveTab,
-        );
+        expect(runBackgroundCommand).not.toHaveBeenCalled();
+      });
+
+      it("does nothing for a terminal without a folder", () => {
+        openInVSCode({ type: "terminal", cwd: null });
+
+        expect(runBackgroundCommand).not.toHaveBeenCalled();
       });
     });
 
