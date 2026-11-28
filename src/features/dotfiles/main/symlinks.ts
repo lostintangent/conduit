@@ -234,15 +234,7 @@ export async function createSymlinks(
 
       if (destStats) {
         if (destStats.isSymbolicLink()) {
-          // Replace symlink if it points elsewhere
-          if (!(await isSymlinkTo(dest, source))) {
-            await fs.unlink(dest);
-            await fs.symlink(
-              source,
-              dest,
-              sourceStats.isDirectory() ? "junction" : "file",
-            );
-          }
+          // Ours already, or another tool's, which stays where it points
         } else if (destStats.isDirectory() && sourceStats.isDirectory()) {
           // Both are real directories, recurse to merge
           await createSymlinks(source, dest);
