@@ -8,10 +8,8 @@ import {
 } from "@/commands/contextKeys/appContextKeys";
 import { When } from "@/commands";
 import type { CommandDescriptor } from "@/commands/core/types";
-import {
-  handleCloseWorkspace,
-  handleSaveWorkspace,
-} from "@features/workspaces/client/workspaceHandlers";
+import { closeWorkspace } from "@features/workspaces/client/actions";
+import { flush } from "@features/workspaces/client/autosave";
 import { ApplicationCommands } from "@shared/commands";
 
 export default [
@@ -23,10 +21,9 @@ export default [
     category: "Workspace",
     keybinding: { key: "Cmd+K Cmd+W" },
     run: (context) => {
-      void handleSaveWorkspace(
-        context.activeTab?.id,
-        context.setShowCreateWorkspaceDialog,
-      );
+      if (!context.activeTab) return;
+      if (context.workspaceName) void flush();
+      else context.setShowCreateWorkspaceDialog?.(true);
     },
   },
 
@@ -70,7 +67,7 @@ export default [
     when: When.and(hasWorkspace.isTrue(), quickPaneOpen.isFalse()),
     run: (context) => {
       if (context.workspaceName) {
-        void handleCloseWorkspace();
+        void closeWorkspace();
       }
     },
   },

@@ -496,8 +496,7 @@ src/features/workspaces/
 ├── client/
 │   ├── actions.ts        # Open, close and restore workspaces
 │   ├── autosave.ts       # Saves the open workspace as its tabs change
-│   ├── queries.ts        # The workspaces query, and the mutations that change it
-│   └── workspaceHandlers.ts # Save and Close Workspace commands
+│   └── queries.ts        # The workspaces query, and the mutations that change it
 ├── commands.ts           # Save, Rename, Duplicate and Close Workspace, with their keybindings
 └── components/           # WorkspaceMenu, WorkspacePicker, useWorkspaces
 

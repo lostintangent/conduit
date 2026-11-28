@@ -30,7 +30,8 @@ import * as tabActions from "@features/workbench/client/actions/tab";
 import { notificationsAtom } from "@features/workbench/client/atoms";
 import * as viewHandlers from "@features/workbench/client/viewHandlers";
 import type { Tab, TerminalPane } from "@features/workbench/model";
-import * as workspaceHandlers from "@features/workspaces/client/workspaceHandlers";
+import { closeWorkspace } from "@features/workspaces/client/actions";
+import { flush } from "@features/workspaces/client/autosave";
 import { ApplicationCommands } from "@shared/commands";
 import { renderHook } from "@testing-library/react";
 import { commandContext } from "./fixtures";
@@ -42,7 +43,8 @@ vi.mock("@features/workbench/client/actions/hyperTerminal");
 vi.mock("@features/agents/client/agentHandlers");
 vi.mock("@features/terminal/client/terminalHandlers");
 vi.mock("@features/workbench/client/viewHandlers");
-vi.mock("@features/workspaces/client/workspaceHandlers");
+vi.mock("@features/workspaces/client/actions");
+vi.mock("@features/workspaces/client/autosave");
 vi.mock("@features/workbench/client/actions/paneNavigation");
 
 describe("applicationCommands", () => {
@@ -595,7 +597,23 @@ describe("applicationCommands", () => {
     });
 
     describe("WORKSPACE_SAVE", () => {
-      it("should call handleSaveWorkspace handler", () => {
+      it("saves the open workspace now", () => {
+        const command = registeredCommands.get(
+          ApplicationCommands.WORKSPACE_SAVE,
+        )!;
+        const mockContext = commandContext({
+          activeTab: { id: "tab-123" },
+          workspaceName: "my-workspace",
+          setShowCreateWorkspaceDialog: vi.fn(),
+        });
+
+        command.run(mockContext);
+
+        expect(flush).toHaveBeenCalled();
+        expect(mockContext.setShowCreateWorkspaceDialog).not.toHaveBeenCalled();
+      });
+
+      it("asks for a name for the anonymous workspace", () => {
         const command = registeredCommands.get(
           ApplicationCommands.WORKSPACE_SAVE,
         )!;
@@ -606,9 +624,9 @@ describe("applicationCommands", () => {
 
         command.run(mockContext);
 
-        expect(workspaceHandlers.handleSaveWorkspace).toHaveBeenCalledWith(
-          "tab-123",
-          mockContext.setShowCreateWorkspaceDialog,
+        expect(flush).not.toHaveBeenCalled();
+        expect(mockContext.setShowCreateWorkspaceDialog).toHaveBeenCalledWith(
+          true,
         );
       });
     });
@@ -656,7 +674,7 @@ describe("applicationCommands", () => {
 
         command.run(mockContext);
 
-        expect(workspaceHandlers.handleCloseWorkspace).toHaveBeenCalled();
+        expect(closeWorkspace).toHaveBeenCalled();
       });
     });
 
@@ -792,7 +810,7 @@ describe("applicationCommands", () => {
       registerApplicationCommands(registry);
       const ran = () =>
         setShowWorkspacePicker.mock.calls.length +
-        vi.mocked(workspaceHandlers.handleCloseWorkspace).mock.calls.length;
+        vi.mocked(closeWorkspace).mock.calls.length;
       vi.spyOn(console, "warn").mockImplementation(() => {});
 
       contextKeys.setGlobal(quickPaneOpen.key, true);
