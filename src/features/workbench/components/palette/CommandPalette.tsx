@@ -148,21 +148,27 @@ export function CommandPalette({
     }
   }, [isCommandMode, fileResults, activeIndex]);
 
+  /** The files that match `query`, from only the recent ones before a scan. */
+  const matchFiles = useCallback(
+    (query: string) =>
+      filterFiles(
+        query,
+        fileList.length > 0 ? fileList : recentFiles.recentFiles,
+        {
+          recentFiles: new Set(recentFiles.recentFiles),
+          workspaceRoot: cwd,
+          maxResults: 1000,
+        },
+      ),
+    [fileList, recentFiles.recentFiles, cwd],
+  );
+
   useLayoutEffect(() => {
     if (!open || isCommandMode) return;
 
     const sameQuery = effectiveQuery === filteredQueryRef.current;
     const filter = () => {
-      // If no files yet, show only recent files
-      const filesToFilter =
-        fileList.length > 0 ? fileList : recentFiles.recentFiles;
-
-      const filtered = filterFiles(effectiveQuery, filesToFilter, {
-        recentFiles: new Set(recentFiles.recentFiles),
-        workspaceRoot: cwd,
-        maxResults: 1000,
-      });
-
+      const filtered = matchFiles(effectiveQuery);
       const highlighted = sameQuery
         ? filtered.findIndex(
             (file) => file.absolutePath === highlightedFileRef.current,
@@ -180,14 +186,7 @@ export function CommandPalette({
     }
     const timeoutId = setTimeout(filter, 50);
     return () => clearTimeout(timeoutId);
-  }, [
-    effectiveQuery,
-    fileList,
-    open,
-    recentFiles.recentFiles,
-    cwd,
-    isCommandMode,
-  ]);
+  }, [effectiveQuery, matchFiles, open, isCommandMode]);
 
   // ---------------------------------------------------------------------------
   // Filter commands when query or commands change (command mode only)
@@ -374,7 +373,12 @@ export function CommandPalette({
             handleCommandSelect(command);
           }
         } else {
-          const file = fileResults[activeIndex];
+          // Enter in the pause before typing is filtered takes the top match
+          // for what's typed, not the file highlighted for the query before
+          const file =
+            effectiveQuery === filteredQueryRef.current
+              ? fileResults[activeIndex]
+              : matchFiles(effectiveQuery)[0];
           if (file) {
             handleFileSelect(file);
           }
@@ -387,7 +391,9 @@ export function CommandPalette({
       onOpenChange,
       isCommandMode,
       commandResults,
+      effectiveQuery,
       fileResults,
+      matchFiles,
       handleFileSelect,
       handleCommandSelect,
     ],

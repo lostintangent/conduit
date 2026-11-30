@@ -137,4 +137,17 @@ describe("CommandPalette", () => {
 
     expect(onSelectFile).toHaveBeenCalledWith("/repo/b.ts");
   });
+
+  it("opens the top match for what's typed when Enter comes before the filter", async () => {
+    const scans = stubScans();
+    const { input, onSelectFile } = renderPalette("", { cwd: "/repo" });
+    scans[0](["/repo/README.md", "/repo/a.ts"]);
+    await settle();
+
+    // Filtering waits for a pause in typing, which Enter doesn't give it
+    type("a.ts");
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onSelectFile).toHaveBeenCalledWith("/repo/a.ts");
+  });
 });
