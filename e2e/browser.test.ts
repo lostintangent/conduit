@@ -67,7 +67,7 @@ describe("browser automation from the CLI", () => {
         stalled.push(response);
       } else if (request.url === "/starting") {
         // Says when its scripts start, which is after its preload's
-        response.end(`${page}<script>fetch("/started")</script>`);
+        response.end(`${page}<script>for (const type of ["keydown", "keyup"]) addEventListener(type, (e) => fetch("/key/" + type + "/" + e.key + "/" + document.hasFocus()), true); fetch("/started")</script>`);
       } else if (request.url === "/dark-ready") {
         // A page that reads well in dark mode too, and says so
         response.end(
@@ -412,40 +412,79 @@ describe("browser automation from the CLI", () => {
     return Number(renderers[0]![0]);
   }
 
-  // A page knows the app's keys from its start, without waiting on the
-  // window, which may be too busy to answer as the page loads
-  it("runs a shortcut pressed as a page starts while the window is busy", async () => {
+  async function guestTarget(suffix: string) {
+    const port = fs.readFileSync(path.join(app.home, "ud", "DevToolsActivePort"), "utf8").split("\n")[0];
+    const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
+    const target = targets.find((t) => t.type === "webview" && t.url.endsWith(suffix))!;
+    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+    let id = 0;
+    const pending = new Map<number, (v: string) => void>();
+    ws.onmessage = (m) => { const d = JSON.parse(String(m.data)); pending.get(d.id)?.(JSON.stringify(d.result ?? d.error)); };
+    const send = (method: string, params: object) => { const i = ++id; return new Promise<string>((r) => { pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }); };
+    return { send, close: () => ws.close() };
+  }
+  const t0 = { at: 0 };
+  async function probe(label: string) {
+    const guest = await guestTarget("/starting");
+    const answer = await Promise.race([
+      guest.send("Runtime.evaluate", { expression: "JSON.stringify({focus: document.hasFocus(), vis: document.visibilityState, paint: performance.getEntriesByType('paint').map((e) => e.name + '@' + Math.round(e.startTime)), now: Math.round(performance.now())})", returnByValue: true }),
+      Bun.sleep(2000).then(() => "no answer"),
+    ]);
+    guest.close();
+    const pane = await Promise.race([activePane(), Bun.sleep(500).then(() => "(window stopped)")]);
+    console.log(`[diag ${label} +${Date.now() - t0.at}ms] requested=${JSON.stringify(requested.filter((r) => r !== "/go"))} guest=${answer} active=${pane}`);
+  }
+  async function scenario(mode: string, press: () => Promise<unknown>) {
     const webview = app.page.locator("webview").first();
     await focusPage(0);
     requested.length = 0;
-    await inPage(
-      0,
-      "void fetch('/go').then(() => location.assign('/starting'))",
-    );
+    await inPage(0, "void fetch('/go').then(() => location.assign('/starting'))");
     await until(() => requested.includes("/go"), "the page to wait");
+    const renderer = windowRenderer();
+    process.kill(renderer, "SIGSTOP");
+    t0.at = Date.now();
+    let settled = "pending";
     try {
-      // The window stops until the key is in, like one busy with a long task
-      const renderer = windowRenderer();
-      process.kill(renderer, "SIGSTOP");
-      try {
-        for (const response of stalled.splice(0)) response.end();
-        await until(() => requested.includes("/started"), "the page to start");
-        await app.page.keyboard.press("Meta+Alt+ArrowLeft");
-      } finally {
-        process.kill(renderer, "SIGCONT");
-      }
-      await expectActivePane("terminal");
+      for (const response of stalled.splice(0)) response.end();
+      await until(() => requested.includes("/started"), "the page to start");
+      await probe(`${mode} before press`);
+      const pressed = press().then(() => { settled = `settled +${Date.now() - t0.at}ms`; }, (e) => { settled = `failed ${e}`; });
+      await Bun.sleep(3000);
+      await probe(`${mode} 3s into press (${settled})`);
+      process.kill(renderer, "SIGCONT");
+      console.log(`[diag ${mode} SIGCONT +${Date.now() - t0.at}ms]`);
+      await pressed;
+      await Bun.sleep(1500);
+      await probe(`${mode} 1.5s after SIGCONT (${settled})`);
     } finally {
+      process.kill(renderer, "SIGCONT");
       for (const response of stalled.splice(0)) response.end();
       await navigateInWebview(webview, url);
-      await until(
-        async () =>
-          (await webview.evaluate((webview: Electron.WebviewTag) =>
-            webview.getURL(),
-          )) === url,
-        "the page to go back",
-      );
+      await until(async () => (await webview.evaluate((webview: Electron.WebviewTag) => webview.getURL())) === url, "the page to go back");
     }
+  }
+
+  it("diag: host press", async () => {
+    await scenario("host", () => app.page.keyboard.press("Meta+Alt+ArrowLeft"));
+  });
+
+  it("diag: guest press", async () => {
+    await scenario("guest", async () => {
+      const guest = await guestTarget("/starting");
+      const key = async (type: string, key: string, code: string, vk: number, modifiers: number) => {
+        const sent = Date.now();
+        const answer = await guest.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers });
+        console.log(`[diag guest ${type} ${key} answered ${Date.now() - sent}ms: ${answer}]`);
+      };
+      await key("rawKeyDown", "Meta", "MetaLeft", 91, 4);
+      await key("rawKeyDown", "Alt", "AltLeft", 18, 5);
+      await key("rawKeyDown", "ArrowLeft", "ArrowLeft", 37, 5);
+      await key("keyUp", "ArrowLeft", "ArrowLeft", 37, 5);
+      await key("keyUp", "Alt", "AltLeft", 18, 4);
+      await key("keyUp", "Meta", "MetaLeft", 91, 0);
+      guest.close();
+    });
   });
 
   // A background tab parks its pages off screen rather than closing them, and

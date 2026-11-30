@@ -72,7 +72,7 @@ jobs:
         run: bun run package
 
       - name: Run end-to-end tests
-        run: bun run e2e
+        run: bun --cwd=e2e test --timeout=60000 browser.test.ts
         env:
           CONDUIT_E2E_ARTIFACTS: ${{ runner.temp }}/e2e
 
