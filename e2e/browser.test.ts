@@ -430,7 +430,10 @@ describe("browser automation from the CLI", () => {
       try {
         for (const response of stalled.splice(0)) response.end();
         await until(() => requested.includes("/started"), "the page to start");
-        await app.page.keyboard.press("Meta+Alt+ArrowLeft");
+        await app.pressInBrowserPage(
+          `${server.origin}/starting`,
+          "Meta+Alt+ArrowLeft",
+        );
       } finally {
         process.kill(renderer, "SIGCONT");
       }

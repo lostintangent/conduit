@@ -185,6 +185,92 @@ function answerKeys(keyboard: Keyboard): void {
     );
 }
 
+// Playwright's names for the keys, and what CDP needs to press them
+const cdpKeys: Record<
+  string,
+  { code: string; keyCode: number; flag?: number }
+> = {
+  Alt: { code: "AltLeft", keyCode: 18, flag: 1 },
+  Control: { code: "ControlLeft", keyCode: 17, flag: 2 },
+  Meta: { code: "MetaLeft", keyCode: 91, flag: 4 },
+  Shift: { code: "ShiftLeft", keyCode: 16, flag: 8 },
+  ArrowLeft: { code: "ArrowLeft", keyCode: 37 },
+};
+
+/** Presses `keys` in the page at `url`, over a connection to its own target. */
+async function pressInTarget(
+  port: string,
+  url: string,
+  keys: string,
+): Promise<void> {
+  const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+  const targets = (await response.json()) as {
+    type: string;
+    url: string;
+    webSocketDebuggerUrl: string;
+  }[];
+  const target = targets.find(
+    (target) => target.type === "webview" && target.url === url,
+  );
+  if (!target) throw new Error(`No browser pane page is at ${url}`);
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = () => reject(new Error(`Couldn't connect to ${url}`));
+  });
+  const answers = new Map<number, (error?: string) => void>();
+  socket.onmessage = (message) => {
+    const { id, error } = JSON.parse(String(message.data)) as {
+      id: number;
+      error?: { message: string };
+    };
+    answers.get(id)?.(error?.message);
+  };
+  let lastId = 0;
+  // Each key goes with the modifiers held as it goes, as in Playwright
+  let modifiers = 0;
+  const key = async (type: "rawKeyDown" | "keyUp", name: string) => {
+    const definition = cdpKeys[name];
+    if (!definition) throw new Error(`Add ${name} to cdpKeys to press it`);
+    const id = ++lastId;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const error = await new Promise<string | undefined>((resolve) => {
+      answers.set(id, resolve);
+      timer = setTimeout(
+        () => resolve(`got no answer in ${keyAnswerTimeout}ms`),
+        keyAnswerTimeout,
+      );
+      socket.send(
+        JSON.stringify({
+          id,
+          method: "Input.dispatchKeyEvent",
+          params: {
+            type,
+            key: name,
+            code: definition.code,
+            windowsVirtualKeyCode: definition.keyCode,
+            modifiers,
+          },
+        }),
+      );
+    }).finally(() => clearTimeout(timer));
+    if (error) throw new Error(`Pressing ${name} in ${url} ${error}`);
+  };
+  const names = keys.split("+");
+  try {
+    for (const name of names) {
+      modifiers |= cdpKeys[name]?.flag ?? 0;
+      await key("rawKeyDown", name);
+    }
+    for (const name of names.reverse()) {
+      modifiers &= ~(cdpKeys[name]?.flag ?? 0);
+      await key("keyUp", name);
+    }
+  } finally {
+    socket.close();
+  }
+}
+
 /** Runs the command with the title from the command palette. */
 export async function runCommand(page: Page, title: string): Promise<void> {
   await page.keyboard.press("Meta+Shift+p");
@@ -425,6 +511,12 @@ export interface Conduit {
    * renderer crashed, even once the app has reloaded it.
    */
   reconnect(): Promise<void>;
+  /**
+   * Presses `keys`, like "Meta+Alt+ArrowLeft", straight in the browser pane
+   * page at `url`, as macOS sends a page its keys. A press from `page` goes in
+   * through the window's renderer, which can't pass it on while it's busy.
+   */
+  pressInBrowserPage(url: string, keys: string): Promise<void>;
   /** Uncaught exceptions in the window since launch. */
   pageErrors: string[];
   /** Requests from the window that failed since launch, like a missing asset. */
@@ -734,6 +826,7 @@ export async function launch(options: LaunchOptions): Promise<Conduit> {
       terminal: async (index = 0) =>
         (await Terminal.find(page!, index)).ready(),
       reconnect: connect,
+      pressInBrowserPage: (url, keys) => pressInTarget(port, url, keys),
       pageErrors,
       failedRequests,
       close,
