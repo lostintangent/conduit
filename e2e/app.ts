@@ -238,21 +238,51 @@ export interface LocalServer {
   close(): Promise<void>;
 }
 
-/** Serves `handler`'s pages on 127.0.0.1, at `port` if it's given. */
+/**
+ * Serves `handler`'s pages on 127.0.0.1, at `port` if it's given, and on ::1
+ * at the same port. Chromium tries ::1 first for `localhost`, so without it,
+ * another app there, like a dev server, would answer a test's pages.
+ */
 export async function serve(
   handler?: http.RequestListener,
   port = 0,
 ): Promise<LocalServer> {
-  const server = http.createServer(handler);
-  await new Promise<void>((resolve) =>
-    server.listen(port, "127.0.0.1", resolve),
-  );
-  const bound = (server.address() as AddressInfo).port;
-  return {
-    origin: `http://127.0.0.1:${bound}`,
-    port: bound,
-    close: () => new Promise((resolve) => server.close(() => resolve())),
-  };
+  for (;;) {
+    const servers = [http.createServer(handler), http.createServer(handler)];
+    const [ipv4, ipv6] = servers as [http.Server, http.Server];
+    await listen(ipv4, port, "127.0.0.1");
+    const bound = (ipv4.address() as AddressInfo).port;
+    try {
+      await listen(ipv6, bound, "::1");
+    } catch (error) {
+      await closeServer(ipv4);
+      // The kernel doesn't keep ::1's ports from 127.0.0.1, so try another
+      const taken = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
+      if (port === 0 && taken) continue;
+      throw error;
+    }
+    return {
+      origin: `http://127.0.0.1:${bound}`,
+      port: bound,
+      close: async () => {
+        await Promise.all(servers.map(closeServer));
+      },
+    };
+  }
+}
+
+function listen(server: http.Server, port: number, host: string) {
+  return new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+}
+
+function closeServer(server: http.Server) {
+  return new Promise<void>((resolve) => server.close(() => resolve()));
 }
 
 /** An editor's rendered lines, joined with newlines. */
