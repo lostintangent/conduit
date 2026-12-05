@@ -57,6 +57,7 @@ const views = vi.hoisted(() => {
   };
   class FakeTerminalView {
     written: string[] = [];
+    sizes: [number, number][] = [];
     mounts = 0;
     disposed = false;
     fontFamily = "";
@@ -71,7 +72,9 @@ const views = vi.hoisted(() => {
     mount() {
       this.mounts++;
     }
-    resize() {}
+    resize(cols: number, rows: number) {
+      this.sizes.push([cols, rows]);
+    }
     dispose() {
       this.disposed = true;
     }
@@ -101,13 +104,16 @@ function open(sessionId: string) {
   return view as unknown as InstanceType<typeof views.FakeTerminalView>;
 }
 
-/** Sends output the way main does */
-function output(sessionId: string, data: string) {
+/** Sends an event the way main does */
+function send(event: string, payload: object) {
   const listener = api.terminal.on.mock.calls.find(
-    ([event]) => event === "data",
+    ([subscribed]) => subscribed === event,
   )?.[1];
-  listener?.({ sessionId, data });
+  listener?.(payload);
 }
+
+const output = (sessionId: string, data: string) =>
+  send("data", { sessionId, data });
 
 const terminalPane = (id: string): TerminalPane => ({
   id,
@@ -195,6 +201,17 @@ describe("a session's terminal", () => {
     options.onFit(100, 30);
     expect(api.terminal.resize).toHaveBeenLastCalledWith("session", 100, 30);
     expect(entry.onResize).toHaveBeenCalledExactlyOnceWith(100, 30);
+  });
+
+  // Output main sent before it resized the PTY was written for the old size
+  it("takes a new size once main resized its PTY, rather than as it fits", () => {
+    const view = open("session");
+
+    view.options.onFit(127, 30);
+    expect(view.sizes).toEqual([]);
+
+    send("resized", { sessionId: "session", cols: 127, rows: 30 });
+    expect(view.sizes).toEqual([[127, 30]]);
   });
 
   it("is reported to main as it goes off screen, and on again", () => {

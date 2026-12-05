@@ -98,6 +98,7 @@ const entries = new Map<string, TerminalEntry>();
 // is dispatched here by session, so each chunk crosses contextBridge once
 // however many terminals are open.
 let dataSubscription: (() => void) | undefined;
+let resizeSubscription: (() => void) | undefined;
 
 function subscribeToOutput() {
   dataSubscription ??= api.terminal.on("data", ({ sessionId, data }) => {
@@ -110,6 +111,14 @@ function subscribeToOutput() {
     acknowledge(sessionId, data.length);
     stateTracker.notifyDataReceived(sessionId);
   });
+  // A view takes a new size where its PTY did in the output, so what the shell
+  // wrote for the old size draws at the old size. A prompt zsh laid out on two
+  // rows but drawn on one made its redraw for the new size go up a row too far.
+  resizeSubscription ??= api.terminal.on(
+    "resized",
+    ({ sessionId, cols, rows }) =>
+      entries.get(sessionId)?.view.resize(cols, rows),
+  );
 }
 
 // Main pauses a shell whose output gets too far ahead of what the terminal has
@@ -196,8 +205,8 @@ export function getOrCreate(
     },
     // The first fit sizes the PTY too, which is when main sends the output it
     // kept, and a restored shell starts at its saved size rather than 80x24.
+    // The view takes the size once main says the PTY has.
     onFit: (cols, rows) => {
-      view.resize(cols, rows);
       api.terminal.resize(sessionId, cols, rows);
       if (fitted) entry.onResize?.(cols, rows);
       fitted = true;

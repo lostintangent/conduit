@@ -31,6 +31,8 @@ function fakePty() {
   return {
     pid: 1234,
     process: "zsh",
+    cols: 80,
+    rows: 24,
     onData: vi.fn(),
     onExit: vi.fn(),
     write: vi.fn(),
@@ -209,6 +211,11 @@ describe("a terminal whose folder can't be used", () => {
 
     resizeTerminal(id, 80, 24);
     expect(spawnTerminalProcess).toHaveBeenCalledWith(id, "/Users/me", 80, 24);
+    // Its pane takes the size the shell started at before drawing the notice
+    expect(vi.mocked(emit).mock.calls.map(([event]) => event)).toEqual([
+      "resized",
+      "data",
+    ]);
     expect(emit).toHaveBeenCalledWith("data", {
       sessionId: id,
       data: expect.stringContaining(
@@ -396,11 +403,76 @@ describe("a terminal's output", () => {
     pty.onExit.mock.calls[0][0]({ exitCode: 0 });
 
     expect(vi.mocked(emit).mock.calls.map(([event]) => event)).toEqual([
+      "resized",
       "data",
       "data",
       "exit",
     ]);
     expect(sent()).toEqual(["a", "b"]);
+  });
+
+  // zsh redraws its prompt for a new size from where it drew it for the old
+  // one, so a view that drew that at the new size cleared the line above it.
+  it("sends a new size after what its shell wrote for the old one, without waiting", async () => {
+    const { id } = await createTerminal();
+    resizeTerminal(id, 62, 24);
+    vi.mocked(emit).mockClear();
+
+    output("a");
+    output("b");
+    resizeTerminal(id, 127, 24);
+    expect(pty.resize).toHaveBeenLastCalledWith(127, 24);
+    expect(vi.mocked(emit).mock.calls).toEqual([
+      ["data", { sessionId: id, data: "a" }],
+      ["data", { sessionId: id, data: "b" }],
+      ["resized", { sessionId: id, cols: 127, rows: 24 }],
+    ]);
+
+    // With nothing held, the size doesn't wait for the next 5 ms either
+    resizeTerminal(id, 100, 30);
+    expect(vi.mocked(emit).mock.calls).toHaveLength(4);
+    expect(emit).toHaveBeenLastCalledWith("resized", {
+      sessionId: id,
+      cols: 100,
+      rows: 30,
+    });
+  });
+
+  it("sends what it kept before its pane fit at the size its shell started at", async () => {
+    const { id } = await createTerminal();
+    output("x");
+    vi.mocked(emit).mockClear();
+
+    resizeTerminal(id, 127, 30);
+    expect(vi.mocked(emit).mock.calls).toEqual([
+      ["resized", { sessionId: id, cols: 80, rows: 24 }],
+      ["data", { sessionId: id, data: "x" }],
+      ["resized", { sessionId: id, cols: 127, rows: 30 }],
+    ]);
+  });
+
+  it("still sizes the pane of a shell that exited, or is exiting", async () => {
+    const { id } = await createTerminal();
+    resizeTerminal(id, 80, 24);
+
+    // Its PTY closed before its exit was reported
+    pty.resize.mockImplementation(() => {
+      throw new Error("ioctl(2) failed, EBADF");
+    });
+    expect(() => resizeTerminal(id, 90, 30)).toThrow("EBADF");
+    expect(emit).toHaveBeenLastCalledWith("resized", {
+      sessionId: id,
+      cols: 90,
+      rows: 30,
+    });
+
+    pty.onExit.mock.calls[0][0]({ exitCode: 0 });
+    resizeTerminal(id, 100, 30);
+    expect(emit).toHaveBeenLastCalledWith("resized", {
+      sessionId: id,
+      cols: 100,
+      rows: 30,
+    });
   });
 
   it("pauses its shell 100,000 characters ahead of the renderer until the renderer catches up", async () => {

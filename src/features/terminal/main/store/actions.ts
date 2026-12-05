@@ -345,7 +345,7 @@ export function writeTerminal(terminalId: string, data: string) {
 /**
  * A pane sizes its shell when it first fits, which is also when it can show
  * the shell's output, so what the shell printed before then goes out as one
- * message.
+ * message. The pane's view takes each size where the shell did in the output.
  */
 export function resizeTerminal(terminalId: string, cols: number, rows: number) {
   cols = Math.max(1, Math.floor(cols));
@@ -359,6 +359,7 @@ export function resizeTerminal(terminalId: string, cols: number, rows: number) {
       cols,
       rows,
     });
+    emit("resized", { sessionId: terminalId, cols, rows });
     terminal.isRendererReady = true;
     if (unsized.notice) emitOutput(terminal, unsized.notice);
     if (unsized.input.length > 0) terminal.pty.write(unsized.input.join(""));
@@ -366,15 +367,27 @@ export function resizeTerminal(terminalId: string, cols: number, rows: number) {
   }
 
   const terminal = getTerminal(terminalId);
-  if (!terminal) return;
-  terminal.pty.resize(cols, rows);
-  if (terminal.isRendererReady) return;
-
-  terminal.isRendererReady = true;
-  if (terminal.bufferedOutput) {
-    emitOutput(terminal, terminal.bufferedOutput);
-    terminal.bufferedOutput = "";
+  if (terminal && !terminal.isRendererReady) {
+    terminal.isRendererReady = true;
+    if (terminal.bufferedOutput) {
+      // The shell printed this for the size it started at
+      const { pty } = terminal;
+      emit("resized", {
+        sessionId: terminalId,
+        cols: pty.cols,
+        rows: pty.rows,
+      });
+      emitOutput(terminal, terminal.bufferedOutput);
+      terminal.bufferedOutput = "";
+    }
   }
+  // What the shell wrote for its old size goes out before the new size, rather
+  // than with its next coalesced output. A pane whose shell exited still takes
+  // its new size, as does one whose shell is exiting, whose resize throws once
+  // its PTY closed.
+  terminal?.flushOutput?.();
+  emit("resized", { sessionId: terminalId, cols, rows });
+  terminal?.pty.resize(cols, rows);
 }
 
 export async function killTerminal(terminalId: string) {

@@ -59,6 +59,11 @@ type TerminalPromptStreamChunk = {
 /** Every event is broadcast, so each carries the session it belongs to. */
 type TerminalEvents = {
   data: { sessionId: string; data: string };
+  /**
+   * A pane's fit resized the shell's PTY. It's sent after the output the shell
+   * wrote for the old size, on the same ordered channel to the window.
+   */
+  resized: { sessionId: string; cols: number; rows: number };
   /** The shell printed, but its output waits in main until a pane shows it. */
   activity: { sessionId: string };
   /** The shell retitled its terminal while its output waits in main. */

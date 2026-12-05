@@ -354,6 +354,37 @@ describe("terminal and CLI", () => {
     expect(await pane.locator.count()).toBe(0);
   });
 
+  // zsh redraws its prompt for a new size from where it drew it at the old
+  // one. A view that drew it at the new size erased the line above, like the
+  // output of the command that closed the pane beside it.
+  it("keeps the line above a prompt that wrapped before its pane widened", async () => {
+    const pane = await app.terminal();
+    // One column wider than the shell's pane, whatever its width
+    expect(
+      await pane.run(`setopt prompt_subst; PROMPT='\${(l:COLUMNS-2::w:)} %% '`),
+    ).toBe(0);
+
+    // The race was lost about two times in three
+    for (let i = 0; i < 5; i++) {
+      await pane.locator.click();
+      expect(await pane.run("conduit split right -t browser")).toBe(0);
+      await pane.locator.click();
+      await pane.type(
+        `conduit pane-close -p $(conduit pane-list -t browser | sed -n 's/.*"id": *"\\([^"]*\\)".*/\\1/p' | head -1); echo "kept-$((6 * 7))-${i}"\n`,
+      );
+      await count(
+        app.page.locator("webview"),
+        0,
+        "browser panes after a close",
+      );
+      // The shell redraws for its wider pane before it runs this
+      expect(await pane.run("true")).toBe(0);
+      expect(await pane.text()).toMatch(new RegExp(`^kept-42-${i}$`, "m"));
+    }
+
+    expect(await pane.run("unsetopt prompt_subst; PROMPT='%1~ %# '")).toBe(0);
+  });
+
   it("moves, duplicates and closes tabs from the CLI", async () => {
     const before = await tabs().count();
     const panes = await visibleTerminals().count();
