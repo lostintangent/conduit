@@ -112,6 +112,18 @@ describe("terminal and CLI", () => {
     expect(height / Number(rows)).toBeLessThan(16);
   });
 
+  // Its Match Case button took the pointer there while the bar was hidden
+  it("leaves the place its closed find bar shows in to the terminal", async () => {
+    const box = (await app.page.getByTitle("Match case").boundingBox())!;
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const inTerminal = await app.page.evaluate(
+      ({ x, y }) =>
+        !!document.elementFromPoint(x, y)?.closest(".terminal-view"),
+      point,
+    );
+    expect(inTerminal).toBe(true);
+  });
+
   // Thrush draws the cursor on a canvas, so it shows as the pixels changing
   // while nothing is written
   it("blinks a focused cursor", async () => {

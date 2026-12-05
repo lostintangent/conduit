@@ -133,7 +133,7 @@ export function SearchWidget({ onClosed, ref }: SearchWidgetProps) {
           aria-label="Find in terminal"
           className="w-60 rounded border border-white/20 bg-transparent px-2 py-1.5 pr-9 text-sm text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
         />
-        <div className="pointer-events-auto absolute right-1 top-1 flex items-center gap-1">
+        <div className="absolute right-1 top-1 flex items-center gap-1">
           <button
             type="button"
             onClick={toggleMatchCase}
