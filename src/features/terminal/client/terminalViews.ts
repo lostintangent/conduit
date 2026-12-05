@@ -1,6 +1,11 @@
 import { resolveColor } from "@/utils/theme";
 import { UserSettings } from "@features/settings/model";
-import { TerminalView, type TerminalTheme } from "thrush";
+import { updateTerminalSessionProperty } from "@features/workbench/client/actions/pane";
+import {
+  TerminalView,
+  type TerminalProgress,
+  type TerminalTheme,
+} from "thrush";
 import * as stateTracker from "./stateTracker";
 import { broadcastTerminalInput } from "./synchronizeInput";
 
@@ -42,11 +47,32 @@ export type TerminalEntry = {
   view: TerminalView;
   // The element the view fills, which moves between panes with it
   element: HTMLElement;
-  hasSelection: () => boolean;
   // Called when the terminal refits to a new size, though not on its first fit
   onResize?: (cols: number, rows: number) => void;
+  // Follows a link, which otherwise opens in the default browser
+  onLink?: LinkHandler;
+  // Called with find's match count and current match, counting from the newest
+  onMatches?: (count: number, current: number) => void;
   dispose: () => void;
 };
+
+// The OSC 9;4 states the tab shows, by Thrush's name for them
+const PROGRESS_STATES: Record<TerminalProgress["state"], number> = {
+  normal: 1,
+  error: 2,
+  indeterminate: 3,
+  paused: 4,
+};
+
+/** The path in a shell's OSC 7 URL, such as file://host/Users/me/a%20b */
+function workingDirectory(url: string): string | undefined {
+  try {
+    const { protocol, pathname } = new URL(url);
+    return protocol === "file:" ? decodeURIComponent(pathname) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 // Map of pane IDs to their terminal views, which allows
 // us to reuse terminals when panes are moved around.
@@ -144,6 +170,7 @@ export function getOrCreate(
   element.style.cssText = "width: 100%; height: 100%";
 
   let fitted = false;
+  let cwd: string | undefined;
   const view: TerminalView = new TerminalView({
     element,
     fontFamily: userSettings.terminalFontFamily,
@@ -166,11 +193,32 @@ export function getOrCreate(
       if (fitted) entry.onResize?.(cols, rows);
       fitted = true;
     },
+    // An empty title asks for the app's own, which the pane already shows
+    onTitle: (title) => {
+      if (title) updateTerminalSessionProperty(sessionId, { title });
+    },
+    onWorkingDirectory: (url) => {
+      const path = workingDirectory(url);
+      if (!path || path === cwd) return;
+      cwd = path;
+      updateTerminalSessionProperty(sessionId, { cwd });
+    },
+    onProgress: (progress) =>
+      stateTracker.updateProgressState(
+        sessionId,
+        progress ? PROGRESS_STATES[progress.state] : 0,
+        progress?.percent ?? 0,
+      ),
+    // Thrush only follows a link while Cmd is held, or on a middle click
+    onLink: (url, event) => {
+      if (entry.onLink) entry.onLink(url, event.shiftKey);
+      else api.workbench.openExternal(url);
+    },
+    onMatches: (count, current) => entry.onMatches?.(count, current),
   });
 
   // TODO(thrush): a clone starts blank until Thrush can replay a terminal or
-  // show one in two views. Title, cwd (OSC 7) and progress (OSC 9;4) wait on
-  // Thrush 0.11's events.
+  // show one in two views.
   let sessionPanes = panesBySession.get(sessionId);
   if (!sessionPanes) {
     sessionPanes = new Set();
@@ -189,17 +237,9 @@ export function getOrCreate(
   }
   sessionPanes.add(paneId);
 
-  // TODO(thrush): a selection getter. Until then, the view's copy handler
-  // claims a copy only when there's a selection.
-  const hasSelection = () =>
-    !element
-      .querySelector("textarea")
-      ?.dispatchEvent(new Event("beforecopy", { cancelable: true }));
-
   const entry: TerminalEntry = {
     view,
     element,
-    hasSelection,
     dispose: () => {
       view.dispose();
 
@@ -254,15 +294,17 @@ export function disposeSession(sessionOrPaneId: string) {
 }
 
 /**
- * The text of a terminal session, for the CLI and prompt mode.
- *
- * TODO(thrush): Thrush's view has no text yet.
+ * The last `lines` lines of a terminal session's history and screen as plain
+ * text, for the CLI and prompt mode, or null when no pane shows the session.
  */
-export function serializeSession(
-  _sessionOrPaneId: string,
-  _options?: { scrollback?: number },
+export function readSession(
+  sessionOrPaneId: string,
+  lines = Infinity,
 ): string | null {
-  return null;
+  const paneId =
+    panesBySession.get(sessionOrPaneId)?.values().next().value ??
+    sessionOrPaneId;
+  return entriesByPane.get(paneId)?.view.text(lines) ?? null;
 }
 
 /**
@@ -273,5 +315,13 @@ export function updateTerminalThemes() {
   const theme = getTerminalTheme();
   entriesByPane.forEach((entry) => {
     entry.view.theme = theme;
+  });
+}
+
+/** Applies the user's terminal font to every terminal, as they edit it */
+export function updateTerminalFonts(fontFamily: string, fontSize: number) {
+  entriesByPane.forEach(({ view }) => {
+    view.fontFamily = fontFamily;
+    view.fontSize = fontSize;
   });
 }

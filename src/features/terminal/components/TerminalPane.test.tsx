@@ -2,15 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 
 const getOrCreate = vi.hoisted(() =>
   vi.fn(() => ({
-    view: { focus: () => {} },
+    view: { focus: () => {}, selection: "" },
     element: document.createElement("div"),
-    hasSelection: () => false,
   })),
 );
 vi.mock("../client/terminalViews", () => ({
   attach: () => {},
   getOrCreate,
-  serializeSession: () => "",
+  readSession: () => "",
 }));
 vi.mock("./shell/RepoScriptsMenu", () => ({ RepoScriptsMenu: () => null }));
 vi.mock("./shell/TerminalGitStats", () => ({ TerminalGitStats: () => null }));

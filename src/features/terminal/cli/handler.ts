@@ -1,5 +1,5 @@
 import { waitForIdle } from "@features/terminal/client/stateTracker";
-import { serializeSession } from "@features/terminal/client/terminalViews";
+import { readSession } from "@features/terminal/client/terminalViews";
 import { isHyperTerminal } from "@features/workbench/client/actions/hyperTerminal";
 import type { TerminalPane } from "@features/workbench/model";
 import type { HandlerContext, HandlerMap } from "@/cli/handlers/types";
@@ -58,7 +58,7 @@ export default {
     if (targetSessionIds.length > 1) {
       const results: string[] = [];
       for (const targetSessionId of targetSessionIds) {
-        const serialized = serializeSession(targetSessionId);
+        const serialized = readSession(targetSessionId);
         if (serialized !== null) {
           results.push(serialized);
         }
@@ -71,7 +71,7 @@ export default {
       return results.join("\n---\n");
     }
 
-    const serialized = serializeSession(targetSessionIds[0]);
+    const serialized = readSession(targetSessionIds[0]);
 
     if (serialized === null) {
       throw new Error(

@@ -16,9 +16,10 @@ import { getSettings, useSettings } from "@features/settings/client/queries";
 import type { TerminalPane as TerminalPaneType } from "@features/workbench/model";
 import { useSelector } from "@tanstack/react-store";
 import { Keyboard } from "lucide-react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AgentPanel, type AgentPanelHandle } from "./shell/AgentPanel";
 import { RepoScriptsMenu } from "./shell/RepoScriptsMenu";
+import { SearchWidget, type SearchWidgetHandle } from "./shell/SearchWidget";
 import { TerminalGitStats } from "./shell/TerminalGitStats";
 import {
   attach,
@@ -32,6 +33,7 @@ import { useRuntimeTimer } from "./useRuntimeTimer";
 // The terminal's own keys, which reach it before the terminal sees them
 const handleTerminalKeys = (
   entry: TerminalEntry,
+  showSearchWidget: () => void,
   togglePromptMode: () => void,
 ): (() => void) => {
   const onKeyDown = (event: KeyboardEvent) => {
@@ -47,6 +49,20 @@ const handleTerminalKeys = (
 
     const isCtrlOrMeta = event.ctrlKey || event.metaKey;
 
+    // Cmd+F or Ctrl+F: Show the search widget
+    if (
+      isCtrlOrMeta &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === "f"
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearPressedKeys();
+      showSearchWidget();
+      return;
+    }
+
     // Cmd+/ or Cmd+?: Toggle agent prompt mode
     if (
       isCtrlOrMeta &&
@@ -60,23 +76,33 @@ const handleTerminalKeys = (
       return;
     }
 
-    // TODO(thrush): Cmd+F opens find, once Thrush 0.11 has it.
-
     // Typed like Ctrl+C, so a synchronized tab sends it to every pane.
     if (
       event.metaKey &&
       !event.shiftKey &&
       !event.altKey &&
       event.key.toLowerCase() === "c" &&
-      !entry.hasSelection()
+      !entry.view.selection
     ) {
       event.preventDefault();
       entry.view.sendKey({ key: "c", ctrlKey: true });
     }
   };
 
+  // A Cmd+click on a link is the link's, so the pane doesn't take it for
+  // focus mode. Thrush shows a link's anchor only while it follows a click.
+  const onMouseDown = (event: MouseEvent) => {
+    if (event.metaKey && (event.target as Element).closest("a[href]")) {
+      event.stopPropagation();
+    }
+  };
+
   entry.element.addEventListener("keydown", onKeyDown, true);
-  return () => entry.element.removeEventListener("keydown", onKeyDown, true);
+  entry.element.addEventListener("mousedown", onMouseDown);
+  return () => {
+    entry.element.removeEventListener("keydown", onKeyDown, true);
+    entry.element.removeEventListener("mousedown", onMouseDown);
+  };
 };
 
 /**
@@ -117,6 +143,7 @@ export const TerminalPane = ({
   resolvedSessionId,
   onContextMenu,
   onActivate,
+  onLinkClick,
   showDimensions = true,
   isTabSynchronized = false,
   fontSize,
@@ -138,6 +165,7 @@ export const TerminalPane = ({
   } | null>(null);
 
   const agentPanelRef = useRef<AgentPanelHandle | null>(null);
+  const searchWidgetRef = useRef<SearchWidgetHandle | null>(null);
 
   // Use pre-resolved sessionId from parent (handles clone lookup), fall back to pane's own sessionId
   const sessionId = resolvedSessionId ?? terminalId;
@@ -156,6 +184,16 @@ export const TerminalPane = ({
   const focusTerminal = () =>
     requestAnimationFrame(() => terminalRef.current?.view.focus());
 
+  const showSearchWidget = (entry: TerminalEntry) => {
+    const selection = entry.view.selection.replace(/\s+/g, " ").trim();
+    searchWidgetRef.current?.show(entry, selection);
+  };
+
+  // The terminal is set up once, and the handler changes with the pane's tab
+  const followLink = useEffectEvent((url: string, newPane: boolean) =>
+    onLinkClick?.(url, newPane),
+  );
+
   const handleRunScript = async (scriptName: string) => {
     if (!tabId) return;
 
@@ -170,15 +208,13 @@ export const TerminalPane = ({
     }
   };
 
-  // TODO(thrush): links open through onLinkClick once Thrush 0.11 has onLink.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    // The font size override only applies to a new terminal, as Thrush's view
-    // takes its font when it's created.
     const entry = getOrCreate(sessionId, paneId, getSettings(), fontSize);
     terminalRef.current = entry;
+    if (fontSize !== undefined) entry.view.fontSize = fontSize;
     attach(paneId, container);
 
     let overlayTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -187,13 +223,19 @@ export const TerminalPane = ({
       clearTimeout(overlayTimeout);
       overlayTimeout = setTimeout(() => setDimensions(null), 800);
     };
-    const stopHandlingKeys = handleTerminalKeys(entry, () =>
-      agentPanelRef.current?.toggle(),
+    entry.onLink = onLinkClick
+      ? (url, newPane) => followLink(url, newPane)
+      : undefined;
+    const stopHandlingKeys = handleTerminalKeys(
+      entry,
+      () => showSearchWidget(entry),
+      () => agentPanelRef.current?.toggle(),
     );
 
     return () => {
       stopHandlingKeys();
       entry.onResize = undefined;
+      entry.onLink = undefined;
       clearTimeout(overlayTimeout);
       setDimensions(null);
       terminalRef.current = null;
@@ -264,6 +306,8 @@ export const TerminalPane = ({
 
       {/* Git stats badge (top-right, pinned) - only show when in a tab (not hyper terminal or quick pane) */}
       {tabId && <TerminalGitStats cwd={cwd} />}
+
+      <SearchWidget ref={searchWidgetRef} onClosed={focusTerminal} />
 
       {showDimensions && dimensions && !isHyperTerminal(terminalId) && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30">
