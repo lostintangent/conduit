@@ -54,7 +54,9 @@ export function SearchWidget({ onClosed, ref }: SearchWidgetProps) {
 
   const updateSearchTerm = (value: string) => {
     setSearchTerm(value);
-    find(value, "older");
+    // Thrush takes the same query again as Return, so a space at either end,
+    // which find trims, mustn't move on to the next match
+    if (value.trim() !== searchTerm.trim()) find(value, "older");
   };
 
   const toggleMatchCase = () => {

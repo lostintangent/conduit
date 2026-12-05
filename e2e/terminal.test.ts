@@ -124,6 +124,30 @@ describe("terminal and CLI", () => {
     expect(inTerminal).toBe(true);
   });
 
+  // A space found the same query again, which Thrush takes as Return, so it
+  // scrolled up to the next match and the full query started from there
+  it("finds a query with a space from its newest match", async () => {
+    // Two matches a screen apart, an older line only "comment" finds, and
+    // neither on the command line
+    const lines = 'echo "$w"ent 8; echo "$w"ent 7; seq 100; echo "$w"ent 7';
+    expect(await terminal.run(`w=comm; ${lines}`)).toBe(0);
+    await terminal.type("");
+    await app.page.keyboard.press("Meta+f");
+    const input = app.page.getByRole("textbox", { name: "Find in terminal" });
+    await until(
+      () => input.evaluate((element) => element === document.activeElement),
+      "the find bar to have the keys",
+    );
+    await app.page.keyboard.type("comment 7");
+    const status = app.page.getByText(/^\d+ of 2$/);
+    await status.waitFor();
+    expect(await status.textContent()).toBe("1 of 2");
+
+    await app.page.keyboard.press("Escape");
+    await app.page.keyboard.press("Escape");
+    await until(() => terminal.focused(), "the keys back in the terminal");
+  });
+
   // Thrush draws the cursor on a canvas, so it shows as the pixels changing
   // while nothing is written
   it("blinks a focused cursor", async () => {
