@@ -1,4 +1,8 @@
-import { updateTerminalFonts } from "@features/terminal/client/terminalViews";
+import {
+  drawableFontSize,
+  FONT_SIZES,
+  updateTerminalFonts,
+} from "@features/terminal/client/terminalViews";
 import { useDotfiles } from "@features/dotfiles/components/useDotfiles";
 import { settingsMutations, useSettings } from "../../../client/queries";
 import { openQuickEditor } from "@features/workbench/client/actions/tab";
@@ -291,8 +295,15 @@ export function GeneralTab() {
               updateTerminalFonts(userSettings.terminalFontFamily, fontSize);
             }
           }}
-          min={8}
-          max={32}
+          // Terminals draw at the nearest size they can while it's typed
+          onBlur={() => {
+            const fontSize = drawableFontSize(userSettings.terminalFontSize);
+            if (fontSize !== userSettings.terminalFontSize) {
+              updateSettings({ terminalFontSize: fontSize });
+            }
+          }}
+          min={FONT_SIZES.min}
+          max={FONT_SIZES.max}
         />
 
         <CheckboxSetting

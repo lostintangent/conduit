@@ -87,6 +87,31 @@ describe("terminal and CLI", () => {
     expect(await terminal.text()).toContain(`home is ${app.home}\n`);
   });
 
+  it("starts its text in line with its tab", async () => {
+    // `cat` waits with the cursor in the first column, and the view keeps its
+    // text input on the cursor for input methods
+    await terminal.type("cat\n");
+    const cursor = terminal.locator.locator("textarea");
+    const tab = (await app.page
+      .getByRole("tab", { selected: true })
+      .boundingBox())!;
+    const column = await until(async () => {
+      const { x } = (await cursor.boundingBox())!;
+      return x < tab.x + 7 && x;
+    }, "the cursor in the first column");
+    await app.page.keyboard.press("Control+c");
+    expect(column).toBe(tab.x);
+    expect(await terminal.run("true")).toBe(0);
+  });
+
+  // As xterm set them. Thrush's own are about 17px tall for a 13px font.
+  it("sets its rows as close as the font allows", async () => {
+    expect(await terminal.run('echo "size $(stty size)"')).toBe(0);
+    const [, rows] = (await terminal.text()).match(/^size (\d+) \d+$/m)!;
+    const { height } = (await terminal.locator.boundingBox())!;
+    expect(height / Number(rows)).toBeLessThan(16);
+  });
+
   // Thrush draws the cursor on a canvas, so it shows as the pixels changing
   // while nothing is written
   it("blinks a focused cursor", async () => {

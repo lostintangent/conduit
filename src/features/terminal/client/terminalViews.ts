@@ -28,16 +28,33 @@ const LIGHT_ANSI_COLORS = [
 
 function getTerminalTheme(): TerminalTheme {
   const foreground = resolveColor("foreground");
+  const selection = resolveColor("selection");
   return {
     foreground,
     background: resolveColor("background"),
     cursor: foreground,
-    selection: resolveColor("selection"),
+    selection,
+    match: selection,
+    currentMatch: resolveColor("accent"),
     ansi:
       document.documentElement.dataset.theme === "light"
         ? LIGHT_ANSI_COLORS
         : DARK_ANSI_COLORS,
   };
+}
+
+/** The font sizes a terminal draws at, as Thrush throws outside them */
+export const FONT_SIZES = { min: 6, max: 96 };
+
+/** The font size a terminal draws at for the size asked for */
+export function drawableFontSize(size: number) {
+  return Math.min(FONT_SIZES.max, Math.max(FONT_SIZES.min, size));
+}
+
+/** Draws a terminal at a font size, which remeasures it only if it changed */
+export function setFontSize(view: TerminalView, size: number) {
+  const fontSize = drawableFontSize(size);
+  if (view.fontSize !== fontSize) view.fontSize = fontSize;
 }
 
 /** Follows a terminal's link, in a new pane when `newPane` is set */
@@ -148,7 +165,11 @@ export function getOrCreate(
 
   const element = document.createElement("div");
   element.className = "terminal-view";
-  element.style.cssText = "width: 100%; height: 100%";
+  // The view fits its grid inside this padding. Text starts 8px in on the left,
+  // in line with the tab under it, and the right keeps Thrush's 12px for its
+  // scrollbar.
+  element.style.cssText =
+    "width: 100%; height: 100%; padding: 8px 12px 10px 8px";
   // A key the view sent to the shell stops here, so an Escape for vim doesn't
   // also close a quick pane, and a Ctrl key doesn't also run an app command
   element.addEventListener("keydown", (event) => {
@@ -160,7 +181,9 @@ export function getOrCreate(
   const view: TerminalView = new TerminalView({
     element,
     fontFamily: userSettings.terminalFontFamily,
-    fontSize,
+    fontSize: drawableFontSize(fontSize),
+    // Rows as close as the font allows, as xterm set them
+    lineHeight: 1,
     theme: getTerminalTheme(),
     showsKeyRow: false,
     onInput: (bytes) => {
@@ -260,6 +283,6 @@ export function updateTerminalThemes() {
 export function updateTerminalFonts(fontFamily: string, fontSize: number) {
   entries.forEach(({ view }) => {
     view.fontFamily = fontFamily;
-    view.fontSize = fontSize;
+    setFontSize(view, fontSize);
   });
 }

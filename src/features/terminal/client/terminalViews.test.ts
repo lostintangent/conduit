@@ -49,6 +49,7 @@ const screen = vi.hoisted(() => {
 const views = vi.hoisted(() => {
   type Options = {
     element: HTMLElement;
+    fontSize: number;
     onInput: (bytes: Uint8Array) => void;
     onFit: (cols: number, rows: number) => void;
     onWorkingDirectory: (url: string) => void;
@@ -58,7 +59,10 @@ const views = vi.hoisted(() => {
     written: string[] = [];
     mounts = 0;
     disposed = false;
+    fontFamily = "";
+    fontSize: number;
     constructor(public options: Options) {
+      this.fontSize = options.fontSize;
       views.created.push(this);
     }
     write(bytes: Uint8Array) {
@@ -79,7 +83,12 @@ vi.mock("thrush", () => ({ TerminalView: views.FakeTerminalView }));
 import type { UserSettings } from "@features/settings/model";
 import { activeTabIdAtom, tabsAtom } from "@features/workbench/client/atoms";
 import type { Tab, TerminalPane } from "@features/workbench/model";
-import { attach, disposeSession, getOrCreate } from "./terminalViews";
+import {
+  attach,
+  disposeSession,
+  getOrCreate,
+  updateTerminalFonts,
+} from "./terminalViews";
 
 const settings = {
   terminalFontFamily: "Menlo",
@@ -247,6 +256,21 @@ describe("a session's terminal", () => {
 
     expect(reached).toEqual(["Meta"]);
     pane.remove();
+  });
+});
+
+describe("a terminal's font size", () => {
+  // Thrush throws outside 6 to 96, which settings.json or a half-typed size
+  // can ask for
+  it("is the nearest one Thrush draws, as it's set and as it changes", () => {
+    const { view } = getOrCreate("session", {
+      ...settings,
+      terminalFontSize: 200,
+    });
+    expect(view.fontSize).toBe(96);
+
+    updateTerminalFonts("Menlo", 2);
+    expect(view.fontSize).toBe(6);
   });
 });
 

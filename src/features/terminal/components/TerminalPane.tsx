@@ -24,6 +24,7 @@ import { TerminalGitStats } from "./shell/TerminalGitStats";
 import {
   attach,
   getOrCreate,
+  setFontSize,
   type LinkHandler,
   type TerminalEntry,
 } from "../client/terminalViews";
@@ -194,8 +195,7 @@ export const TerminalPane = ({
     const entry = getOrCreate(sessionId, settings, fontSize);
     terminalRef.current = entry;
     // A hyper terminal's smaller font doesn't follow it into a tab
-    const size = fontSize ?? settings.terminalFontSize;
-    if (entry.view.fontSize !== size) entry.view.fontSize = size;
+    setFontSize(entry.view, fontSize ?? settings.terminalFontSize);
     attach(sessionId, container);
 
     let overlayTimeout: ReturnType<typeof setTimeout> | undefined;

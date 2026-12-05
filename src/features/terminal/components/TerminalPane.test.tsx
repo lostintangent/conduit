@@ -10,6 +10,7 @@ vi.mock("../client/terminalViews", () => ({
   attach: () => {},
   getOrCreate,
   readSession: () => "",
+  setFontSize: () => {},
 }));
 vi.mock("./shell/RepoScriptsMenu", () => ({ RepoScriptsMenu: () => null }));
 vi.mock("./shell/TerminalGitStats", () => ({ TerminalGitStats: () => null }));
