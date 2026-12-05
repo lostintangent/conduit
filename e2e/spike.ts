@@ -26,10 +26,15 @@ const sample = Array.from(
     `function line${i}(value) { return value * ${i} + "text"; } // comment ${i}`,
 ).join("\n");
 
-// Streams for 12 seconds as fast as the terminal takes it, then writes how many
-// lines it printed to ~/.n-$P
+// Streams for 12 seconds, then writes how many lines it printed to ~/.n-$P. It
+// pauses 1 ms every 10 lines, unless SPIKE_STREAM=flat lets it go as fast as
+// the pane takes it.
+const pause =
+  process.env.SPIKE_STREAM === "flat"
+    ? ""
+    : "select(undef, undef, undef, 0.001) unless $i % 10;";
 const stream = `$| = 1; my $end = time + 12; my $i = 0;
-while (time < $end) { print "stream $i ", "x" x 50, "\\n"; $i++; select(undef, undef, undef, 0.001) unless $i % 10; }
+while (time < $end) { print "stream $i ", "x" x 50, "\\n"; $i++; ${pause} }
 open my $f, ">", "$ENV{HOME}/.n-$ENV{P}"; print $f $i;`;
 
 const app = await launch({
