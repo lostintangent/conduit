@@ -16,62 +16,36 @@ import { getSettings, useSettings } from "@features/settings/client/queries";
 import type { TerminalPane as TerminalPaneType } from "@features/workbench/model";
 import { useSelector } from "@tanstack/react-store";
 import { Keyboard } from "lucide-react";
-import React, { useEffect, useEffectEvent, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AgentPanel, type AgentPanelHandle } from "./shell/AgentPanel";
 import { RepoScriptsMenu } from "./shell/RepoScriptsMenu";
-import { SearchWidget, type SearchWidgetHandle } from "./shell/SearchWidget";
 import { TerminalGitStats } from "./shell/TerminalGitStats";
-import { createFitController } from "../client/fitController";
-import type { LinkHandler } from "../client/links";
-import { attach, getOrCreate, showRuler } from "../client/xtermCache";
+import {
+  attach,
+  getOrCreate,
+  type LinkHandler,
+  type TerminalEntry,
+} from "../client/terminalViews";
 import { pasteImage } from "./pasteImage";
 import { useRuntimeTimer } from "./useRuntimeTimer";
 
-import "@xterm/xterm/css/xterm.css";
-
-type TerminalInstance = ReturnType<typeof getOrCreate>;
-
-const registerTerminalKeyHandler = ({
-  entry,
-  showSearchWidget,
-  togglePromptMode,
-}: {
-  entry: TerminalInstance;
-  showSearchWidget: () => void;
-  togglePromptMode: () => void;
-}): (() => void) => {
-  const terminal = entry.terminal;
-
-  const keyHandler = (event: KeyboardEvent) => {
-    if (event.type !== "keydown") {
-      return true;
-    }
-
+// The terminal's own keys, which reach it before the terminal sees them
+const handleTerminalKeys = (
+  entry: TerminalEntry,
+  togglePromptMode: () => void,
+): (() => void) => {
+  const onKeyDown = (event: KeyboardEvent) => {
     // While an app chord is pending, its next key goes to the app instead of
     // the shell, as in VS Code. That's how Cmd+K F works from a terminal.
     if (isChordPending()) {
-      event.preventDefault();
-      return false;
-    }
-
-    if (!terminal) {
-      return true;
+      event.stopPropagation();
+      entry.element.parentElement?.dispatchEvent(
+        new KeyboardEvent(event.type, event),
+      );
+      return;
     }
 
     const isCtrlOrMeta = event.ctrlKey || event.metaKey;
-
-    // Cmd+f / Ctrl+f: Show search widget
-    if (
-      isCtrlOrMeta &&
-      !event.shiftKey &&
-      !event.altKey &&
-      event.key.toLowerCase() === "f"
-    ) {
-      event.preventDefault();
-      clearPressedKeys();
-      showSearchWidget();
-      return false;
-    }
 
     // Cmd+/ or Cmd+?: Toggle agent prompt mode
     if (
@@ -80,48 +54,41 @@ const registerTerminalKeyHandler = ({
       (event.key === "/" || event.key === "?")
     ) {
       event.preventDefault();
+      event.stopPropagation();
       clearPressedKeys();
       togglePromptMode();
-      return false;
+      return;
     }
 
+    // TODO(thrush): Cmd+F opens find, once Thrush 0.11 has it.
+
+    // Typed like Ctrl+C, so a synchronized tab sends it to every pane.
     if (
-      isCtrlOrMeta &&
+      event.metaKey &&
       !event.shiftKey &&
       !event.altKey &&
-      event.key.toLowerCase() === "c"
+      event.key.toLowerCase() === "c" &&
+      !entry.hasSelection()
     ) {
-      if (terminal.hasSelection()) {
-        return true;
-      }
-
-      // Typed like Ctrl+C, so a synchronized tab sends it to every pane.
-      terminal.input("\u0003");
-      return false;
+      event.preventDefault();
+      entry.view.sendKey({ key: "c", ctrlKey: true });
     }
-
-    return true;
   };
 
-  terminal.attachCustomKeyEventHandler(keyHandler);
-
-  return () => {
-    // xterm does not expose a direct detach API; the next attach will replace it.
-  };
+  entry.element.addEventListener("keydown", onKeyDown, true);
+  return () => entry.element.removeEventListener("keydown", onKeyDown, true);
 };
 
 /**
  * Terminal lifecycle overview:
  *
  * 1. React renders <TerminalPane/>.
- * 2. We call getOrCreate(sessionId, paneId) to reuse or construct an xterm instance and its addons
- *    (fit/search/weblinks).
- * 3. attach(paneId, container) mounts the xterm DOM into the pane.
- * 4. The fit controller owns a ResizeObserver and a single RAF-driven loop. It fits the terminal DOM
- *    to the container and resizes the PTY on its first fit and whenever cols/rows change. The first
- *    resize also tells the main process it can send the PTY output it kept.
+ * 2. We call getOrCreate(sessionId, paneId) to reuse or construct a Thrush terminal view.
+ * 3. attach(paneId, container) mounts the view into the pane.
+ * 4. The view fits itself to the pane, and resizes the PTY on its first fit and whenever cols/rows
+ *    change. The first resize also tells the main process it can send the PTY output it kept.
  * 5. As the terminal receives data it renders inside the pane; keypresses send input to the PTY via IPC.
- * 6. When the pane unmounts we dispose, removing event listeners and releasing the xterm instance.
+ * 6. When the pane's session closes we dispose the view.
  */
 
 type TerminalPaneProps = {
@@ -150,13 +117,11 @@ export const TerminalPane = ({
   resolvedSessionId,
   onContextMenu,
   onActivate,
-  onLinkClick,
   showDimensions = true,
   isTabSynchronized = false,
   fontSize,
 }: TerminalPaneProps) => {
   const { id: paneId, sessionId: terminalId, cwd } = pane;
-  const showTerminalRuler = useSettings((s) => s.showTerminalRuler);
   const playButtonTarget = useSettings((s) => s.playButtonTarget);
   const applicationMode = useSelector(applicationModeAtom);
 
@@ -164,7 +129,7 @@ export const TerminalPane = ({
 
   const paneRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const terminalRef = useRef<TerminalInstance | null>(null);
+  const terminalRef = useRef<TerminalEntry | null>(null);
   const previousApplicationModeRef = useRef<ApplicationMode>(applicationMode);
 
   const [dimensions, setDimensions] = useState<{
@@ -172,7 +137,6 @@ export const TerminalPane = ({
     height: number;
   } | null>(null);
 
-  const searchWidgetRef = useRef<SearchWidgetHandle | null>(null);
   const agentPanelRef = useRef<AgentPanelHandle | null>(null);
 
   // Use pre-resolved sessionId from parent (handles clone lookup), fall back to pane's own sessionId
@@ -190,21 +154,7 @@ export const TerminalPane = ({
     });
 
   const focusTerminal = () =>
-    requestAnimationFrame(() => terminalRef.current?.terminal.focus());
-
-  const showSearchWidget = () => {
-    const entry = terminalRef.current;
-    if (!entry) return;
-    const selection = entry.terminal.hasSelection()
-      ? entry.terminal.getSelection().replace(/\s+/g, " ").trim()
-      : "";
-    searchWidgetRef.current?.show(entry, selection);
-  };
-
-  // The terminal is set up once, and the handler changes with the pane's tab
-  const followLink = useEffectEvent((url: string, newPane: boolean) =>
-    onLinkClick?.(url, newPane),
-  );
+    requestAnimationFrame(() => terminalRef.current?.view.focus());
 
   const handleRunScript = async (scriptName: string) => {
     if (!tabId) return;
@@ -220,50 +170,38 @@ export const TerminalPane = ({
     }
   };
 
+  // TODO(thrush): links open through onLinkClick once Thrush 0.11 has onLink.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    let controller: ReturnType<typeof createFitController> | null = null;
-    let detachKeyHandler: (() => void) | null = null;
-
-    const terminal = getOrCreate(sessionId, paneId, getSettings());
-
-    terminalRef.current = terminal;
-
-    // Apply custom font size if provided
-    if (fontSize !== undefined) {
-      terminal.terminal.options.fontSize = fontSize;
-    }
-
+    // The font size override only applies to a new terminal, as Thrush's view
+    // takes its font when it's created.
+    const entry = getOrCreate(sessionId, paneId, getSettings(), fontSize);
+    terminalRef.current = entry;
     attach(paneId, container);
 
-    controller = createFitController({
-      container,
-      entry: terminal,
-      setDimensions,
-    });
-
-    detachKeyHandler = registerTerminalKeyHandler({
-      entry: terminal,
-      showSearchWidget,
-      togglePromptMode: () => agentPanelRef.current?.toggle(),
-    });
-
-    terminalRef.current?.setLinkHandler(
-      onLinkClick ? (url, newPane) => followLink(url, newPane) : null,
+    let overlayTimeout: ReturnType<typeof setTimeout> | undefined;
+    entry.onResize = (width, height) => {
+      setDimensions({ width, height });
+      clearTimeout(overlayTimeout);
+      overlayTimeout = setTimeout(() => setDimensions(null), 800);
+    };
+    const stopHandlingKeys = handleTerminalKeys(entry, () =>
+      agentPanelRef.current?.toggle(),
     );
 
     return () => {
-      detachKeyHandler?.();
-      controller?.dispose();
+      stopHandlingKeys();
+      entry.onResize = undefined;
+      clearTimeout(overlayTimeout);
+      setDimensions(null);
       terminalRef.current = null;
-      searchWidgetRef.current = null;
     };
-  }, [showSearchWidget, sessionId, fontSize]);
+  }, [sessionId, fontSize]);
 
   useFocusWhenActive(isActive, paneRef, () =>
-    terminalRef.current?.terminal.focus(),
+    terminalRef.current?.view.focus(),
   );
 
   useEffect(() => {
@@ -283,11 +221,6 @@ export const TerminalPane = ({
     }
   }, [applicationMode, isActive, focusTerminal]);
 
-  // The setting can change at any time, including in settings.json.
-  useEffect(() => {
-    showRuler(paneId, showTerminalRuler);
-  }, [paneId, showTerminalRuler]);
-
   return (
     <div
       ref={paneRef}
@@ -301,25 +234,7 @@ export const TerminalPane = ({
         <div className="pointer-events-none absolute inset-0 z-[35] bg-accent/40" />
       )}
 
-      {/** xTerm.js container (which can't have padding applied directly to it) */}
-      <div
-        className="w-full h-full pl-2 pt-2"
-        // A press on the padding, or below the last row, is one on the
-        // terminal, rather than one that takes focus out of it
-        onMouseDown={(event) => {
-          if (
-            event.button !== 0 ||
-            (event.target !== event.currentTarget &&
-              event.target !== containerRef.current)
-          ) {
-            return;
-          }
-          event.preventDefault();
-          terminalRef.current?.terminal.focus();
-        }}
-      >
-        <div className="w-full h-full" ref={containerRef} />
-      </div>
+      <div className="w-full h-full" ref={containerRef} />
 
       {isTabSynchronized && (
         <div className="absolute top-2 right-3 z-20">
@@ -349,8 +264,6 @@ export const TerminalPane = ({
 
       {/* Git stats badge (top-right, pinned) - only show when in a tab (not hyper terminal or quick pane) */}
       {tabId && <TerminalGitStats cwd={cwd} />}
-
-      <SearchWidget ref={searchWidgetRef} onClosed={focusTerminal} />
 
       {showDimensions && dimensions && !isHyperTerminal(terminalId) && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30">

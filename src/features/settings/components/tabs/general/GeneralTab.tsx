@@ -1,4 +1,3 @@
-import { updateTerminalFonts } from "@features/terminal/client/xtermCache";
 import { useDotfiles } from "@features/dotfiles/components/useDotfiles";
 import { settingsMutations, useSettings } from "../../../client/queries";
 import { openQuickEditor } from "@features/workbench/client/actions/tab";
@@ -268,10 +267,9 @@ export function GeneralTab() {
           id="terminalFontFamily"
           label="Font Family"
           value={terminalFontFamily}
-          onChange={(value) => {
-            setTerminalFontFamily(value);
-            updateTerminalFonts(value, userSettings.terminalFontSize);
-          }}
+          // TODO(thrush): fonts apply to new terminals until Thrush's view can
+          // change its font
+          onChange={setTerminalFontFamily}
           onBlur={() => {
             if (terminalFontFamily !== userSettings.terminalFontFamily) {
               updateSettings({ terminalFontFamily });
@@ -288,7 +286,6 @@ export function GeneralTab() {
             const fontSize = parseInt(value, 10);
             if (!isNaN(fontSize) && fontSize > 0) {
               updateSettings({ terminalFontSize: fontSize });
-              updateTerminalFonts(userSettings.terminalFontFamily, fontSize);
             }
           }}
           min={8}

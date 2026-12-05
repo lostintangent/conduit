@@ -20,7 +20,7 @@ const promptStream = vi.hoisted(() => {
       ),
   };
 });
-vi.mock("../../client/xtermCache", () => ({ serializeSession: () => "" }));
+vi.mock("../../client/terminalViews", () => ({ serializeSession: () => "" }));
 
 import { queryClient } from "@/query";
 import {

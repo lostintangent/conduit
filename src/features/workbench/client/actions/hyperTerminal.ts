@@ -1,4 +1,4 @@
-import { disposeSession } from "@features/terminal/client/xtermCache";
+import { disposeSession } from "@features/terminal/client/terminalViews";
 import { detachPane } from "@features/workbench/client/actions/pane";
 import { openTabFromExistingSession } from "@features/workbench/client/actions/tab";
 import { hyperTerminalsAtom, tabsAtom } from "@features/workbench/client/atoms";

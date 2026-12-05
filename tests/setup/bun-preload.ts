@@ -24,6 +24,18 @@ plugin({
   },
 });
 
+// Thrush fetches its wasm as it loads, which happy-dom can't, and nothing
+// renders a terminal in a unit test.
+plugin({
+  name: "thrush-mock",
+  setup(build) {
+    build.module("thrush", () => ({
+      exports: { TerminalView: class {} },
+      loader: "object",
+    }));
+  },
+});
+
 // happy-dom doesn't load stylesheets, and by default it fails each one with an
 // `error` event, which React reports as uncaught for the stylesheets it manages
 // (MarkdownPreview's KaTeX CSS). Electron loads them, so count them as loaded.

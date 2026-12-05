@@ -1,5 +1,5 @@
 import { waitForIdle } from "@features/terminal/client/stateTracker";
-import { serializeSession } from "@features/terminal/client/xtermCache";
+import { serializeSession } from "@features/terminal/client/terminalViews";
 import { isHyperTerminal } from "@features/workbench/client/actions/hyperTerminal";
 import type { TerminalPane } from "@features/workbench/model";
 import type { HandlerContext, HandlerMap } from "@/cli/handlers/types";

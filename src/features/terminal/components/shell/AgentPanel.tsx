@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { constructPrompt } from "../../client/prompt";
-import { serializeSession } from "../../client/xtermCache";
+import { serializeSession } from "../../client/terminalViews";
 
 const api = window.conduit;
 

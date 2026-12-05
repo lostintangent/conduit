@@ -9,7 +9,7 @@
  * dist/renderer/. main.ts, the CLI launcher and forge.config.ts depend on
  * this layout.
  */
-import type { BuildArtifact, BuildConfig, BuildOutput } from "bun";
+import type { BuildArtifact, BuildConfig, BuildOutput, BunPlugin } from "bun";
 import tailwind from "./bun.tailwind";
 import { cp, rm } from "node:fs/promises";
 import path from "node:path";
@@ -139,6 +139,34 @@ export async function copyKatex() {
   });
 }
 
+// TODO(thrush): Thrush fetches its wasm from beside its module, which file://
+// can't serve, so it's inlined until Thrush 0.11 takes the wasm from us.
+const thrushWasm: BunPlugin = {
+  name: "thrush-wasm",
+  setup(build) {
+    build.onLoad(
+      { filter: /node_modules\/thrush\/index\.js$/ },
+      async (args) => {
+        let contents = await Bun.file(args.path).text();
+        for (const name of ["thrush.wasm", "session.wasm"]) {
+          const fetchWasm = `fetch(new URL("./${name}",import.meta.url))`;
+          if (!contents.includes(fetchWasm))
+            throw new Error(`No ${name} fetch`);
+          const wasm = await Bun.file(
+            path.join(path.dirname(args.path), name),
+          ).bytes();
+          const base64 = Buffer.from(wasm).toString("base64");
+          contents = contents.replace(
+            fetchWasm,
+            `new Response(Uint8Array.from(atob("${base64}"),(c)=>c.charCodeAt(0)),{headers:{"content-type":"application/wasm"}})`,
+          );
+        }
+        return { contents, loader: "js" };
+      },
+    );
+  },
+};
+
 export async function buildRenderer() {
   const result = await run("renderer", {
     entrypoints: [path.join(root, "src/renderer/index.html")],
@@ -153,7 +181,7 @@ export async function buildRenderer() {
       chunk: "assets/[name]-[hash].[ext]",
       asset: "assets/[name]-[hash].[ext]",
     },
-    plugins: [tailwind],
+    plugins: [tailwind, thrushWasm],
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     // Bun only compiles .tsx and .jsx files. Its dev server can't compile
     // yet, so build/bun.dev-react-compiler.ts does it for `bun start`.

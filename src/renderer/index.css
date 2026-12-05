@@ -2,8 +2,6 @@
 @import "tw-animate-css";
 @import "tailwind-scrollbar-hide/v4";
 
-@import "@xterm/xterm/css/xterm.css";
-
 /* Include Streamdown's Tailwind classes */
 @source "../../node_modules/streamdown/dist/*.js";
 
@@ -225,20 +223,6 @@
 
 @custom-variant light (&:is([data-theme="light"] *));
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
-
-/* A terminal's links only look clickable while Cmd is down (links.ts) */
-.xterm.xterm-link-needs-cmd .xterm-cursor-pointer {
-  cursor: inherit;
-}
-
-/* A focused cursor holds a keyframe of xterm's blink, flipped by a timer
-   rather than animated every frame (cursorBlink.ts) */
-.xterm .xterm-cursor.xterm-cursor-blink {
-  animation-play-state: paused !important;
-}
-.xterm.xterm-cursor-blink-hidden .xterm-cursor.xterm-cursor-blink {
-  animation-delay: -0.75s !important;
-}
 
 /* Base styles */
 

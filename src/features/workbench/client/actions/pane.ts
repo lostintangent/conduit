@@ -5,7 +5,7 @@ import {
 } from "@features/browser/client/webview";
 import { deleteCanvasState } from "@features/canvas/client/canvasStore";
 import { disposeEditorPane } from "@features/editor/components/EditorPaneAnchor";
-import { disposeSession } from "@features/terminal/client/xtermCache";
+import { disposeSession } from "@features/terminal/client/terminalViews";
 import {
   exitFocusMode,
   isFocusModeActive,

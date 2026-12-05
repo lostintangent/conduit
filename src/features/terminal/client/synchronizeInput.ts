@@ -33,7 +33,7 @@ export function broadcastTerminalInput(sourcePaneId: string, input: string) {
     }
 
     // Suppress echo detection for broadcast targets' upcoming output.
-    // The source pane handles its own suppression in xtermCache.ts.
+    // The source pane handles its own suppression in terminalViews.ts.
     notifyUserInput(pane.sessionId);
     api.terminal.input(pane.sessionId, input);
   });
