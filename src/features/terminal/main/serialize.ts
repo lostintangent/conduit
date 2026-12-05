@@ -5,16 +5,13 @@ import { getTerminal } from "./store";
 
 /**
  * A terminal pane as a workspace saves it, with the command its shell is
- * running and its PTY's size, so both start again as they were. A clone only
- * saves which pane it shows. The session and the shell's title only last while
- * the app runs.
+ * running and its PTY's size, so both start again as they were. The session
+ * and the shell's title only last while the app runs.
  */
 export async function serializeTerminalPane(
   pane: TerminalPane,
 ): Promise<SavedTerminalPane> {
   const { sessionId, title: _title, ...saved } = pane;
-  if (pane.cloneOf) return saved;
-
   const terminal = getTerminal(sessionId);
   return {
     ...saved,

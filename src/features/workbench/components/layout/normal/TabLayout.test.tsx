@@ -32,6 +32,7 @@ vi.mock("@features/terminal/components/TerminalPane", async () => {
       tabId: string;
       pane: { id: string };
       onLinkClick: (url: string, newPane?: boolean) => void;
+      onActivate: (event: React.MouseEvent) => void;
     }) => {
       if (crashingPanes.has(props.pane.id)) {
         throw new Error("Terminal broke");
@@ -43,7 +44,11 @@ vi.mock("@features/terminal/components/TerminalPane", async () => {
         <div
           data-testid={`terminal-${props.tabId}`}
           data-pane={props.pane.id}
-        />
+          onMouseDown={props.onActivate}
+        >
+          {/* As a terminal shows the link under the pointer while Cmd is down */}
+          <a href="https://example.com">link</a>
+        </div>
       );
     },
   };
@@ -64,6 +69,7 @@ import { TabPreviewItem } from "@features/workbench/components/layout/overview/T
 import { createQueryClient } from "@/query";
 import {
   activeTabIdAtom,
+  applicationModeAtom,
   setApplicationMode,
   tabsAtom,
 } from "@features/workbench/client/atoms";
@@ -176,6 +182,34 @@ describe("TabLayout terminal links", () => {
     act(() => terminalProps!.onLinkClick("https://example.com"));
 
     expect(tabsAtom.get()[0].activePaneId).toBe("term");
+  });
+
+  it("activates the terminal on a Cmd-click on its link, without entering focus mode", () => {
+    tabsAtom.set([
+      {
+        ...tab,
+        panes: {
+          ...tab.panes,
+          page: { id: "page", type: "browser", url: "https://page.com" },
+        },
+        layout: {
+          id: "split",
+          type: "split",
+          direction: "row",
+          children: [
+            tab.layout,
+            { id: "node-page", type: "pane", paneId: "page" },
+          ],
+        },
+        activePaneId: "page",
+      },
+    ]);
+    renderTabLayout();
+
+    fireEvent.mouseDown(screen.getByRole("link"), { metaKey: true });
+
+    expect(tabsAtom.get()[0].activePaneId).toBe("term");
+    expect(applicationModeAtom.get()).toBe("normal");
   });
 
   it("follows a link target change made while the terminal is open", async () => {

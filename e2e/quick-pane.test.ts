@@ -122,14 +122,14 @@ describe("a quick pane", () => {
       .click();
     await app.page.getByRole("menuitem", { name: "Quick Terminal" }).click();
     await quickPaneCount(before + 1);
-    const xterm = front().locator(".xterm");
+    const view = front().locator(".terminal-view");
     const tag = `quick-${++quickTerminals}`;
-    await xterm.evaluate((element, tag) => {
+    await view.evaluate((element, tag) => {
       (element as HTMLElement).dataset.e2eTerminal = tag;
     }, tag);
     return new Terminal(
       app.page,
-      app.page.locator(`.xterm[data-e2e-terminal="${tag}"]`),
+      app.page.locator(`.terminal-view[data-e2e-terminal="${tag}"]`),
     ).ready();
   }
 
@@ -209,17 +209,17 @@ describe("a quick pane", () => {
   });
 
   it("keeps the keyboard in a quick terminal on a click just off it", async () => {
-    const quick = new Terminal(app.page, front().locator(".xterm"));
+    const quick = new Terminal(app.page, front().locator(".terminal-view"));
     const dialog = (await front().boundingBox())!;
     const toolbar = (await front()
       .getByRole("toolbar", { name: "Quick Pane" })
       .boundingBox())!;
-    const xterm = (await quick.locator.boundingBox())!;
+    const view = (await quick.locator.boundingBox())!;
     const misses = [
-      // The terminal's padding, and below its last row
-      { x: xterm.x - 4, y: xterm.y + 100 },
-      { x: xterm.x + 100, y: xterm.y - 4 },
-      { x: xterm.x + 100, y: dialog.y + dialog.height - 3 },
+      // The padding the terminal draws, and below its last row
+      { x: view.x + 4, y: view.y + 100 },
+      { x: view.x + 100, y: view.y + 4 },
+      { x: view.x + 100, y: dialog.y + dialog.height - 3 },
       // The strip beside the toolbar, and the gap under it
       { x: dialog.x + 100, y: toolbar.y + toolbar.height / 2 },
       { x: dialog.x + 100, y: toolbar.y + toolbar.height + 4 },
@@ -238,7 +238,7 @@ describe("a quick pane", () => {
   });
 
   it("keeps a quick terminal open on Esc and on a click in it", async () => {
-    const quick = new Terminal(app.page, front().locator(".xterm"));
+    const quick = new Terminal(app.page, front().locator(".terminal-view"));
     await app.page.keyboard.press("Escape");
     await quick.locator.click();
     expect(
@@ -251,7 +251,7 @@ describe("a quick pane", () => {
   });
 
   it("stacks a Quick Browser over a quick terminal with ⌘L, which Esc closes back to the terminal", async () => {
-    const quick = new Terminal(app.page, front().locator(".xterm"));
+    const quick = new Terminal(app.page, front().locator(".terminal-view"));
     await app.page.keyboard.press("Meta+l");
     await quickPaneCount(2);
     expect(await stripTabs().count()).toBe(2);
@@ -295,7 +295,7 @@ describe("a quick pane", () => {
     const hyper = app.page
       .locator(".fixed")
       .filter({ has: app.page.getByRole("button", { name: "Maximize" }) });
-    const moved = new Terminal(app.page, hyper.locator(".xterm"));
+    const moved = new Terminal(app.page, hyper.locator(".terminal-view"));
     expect(await moved.run('echo "kept is $kept"')).toBe(0);
     expect(await moved.text()).toContain("kept is moved");
 

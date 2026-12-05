@@ -1062,14 +1062,11 @@ describe("a tab with a collapsed pane", () => {
     cwd: "/repo",
     title: "zsh",
   });
-  const splitTab = ({
-    sessionB = "session-b",
-    collapsed = false,
-  } = {}): Tab => ({
+  const splitTab = ({ collapsed = false } = {}): Tab => ({
     id: "split-tab",
     name: "split-tab",
     activePaneId: "a",
-    panes: { a: terminal("a", "session-a"), b: terminal("b", sessionB) },
+    panes: { a: terminal("a", "session-a"), b: terminal("b", "session-b") },
     layout: {
       id: "split",
       type: "split",
@@ -1140,14 +1137,6 @@ describe("a tab with a collapsed pane", () => {
 
     print(3_000, "session-b");
     expect(state()).toBe("idle-unseen");
-  });
-
-  it("shows a session running while one of its clones is collapsed", () => {
-    tabsAtom.set([splitTab({ sessionB: "session-a" }), shownTab]);
-    collapsePaneB();
-
-    print(4_000, "session-a");
-    expect(state()).toBe("running");
   });
 
   it("ignores a restored collapsed pane's output until it's expanded", () => {

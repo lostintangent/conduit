@@ -160,6 +160,13 @@ export async function buildRenderer() {
     reactCompiler: true,
   });
   await pruneUnlinkedCss(result);
+  // Thrush fetches its wasm from beside its module, which lands in assets/
+  for (const wasm of ["thrush.wasm", "session.wasm"]) {
+    await cp(
+      path.join(root, "node_modules/thrush", wasm),
+      path.join(rendererDir, "assets", wasm),
+    );
+  }
   return result;
 }
 

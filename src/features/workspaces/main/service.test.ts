@@ -117,14 +117,6 @@ describe("workspaces.saveWorkspaceAs", () => {
             title: "npm start",
             cwd: "/tmp",
           },
-          b: {
-            id: "b",
-            type: "terminal",
-            sessionId: "session-1",
-            title: "npm start",
-            cwd: "/tmp",
-            cloneOf: "a",
-          },
         },
         layout: { id: "node-a", type: "pane", paneId: "a" },
         activePaneId: "a",
@@ -141,7 +133,6 @@ describe("workspaces.saveWorkspaceAs", () => {
           cols: 132,
           rows: 41,
         },
-        { id: "b", type: "terminal", cwd: "/tmp", cloneOf: "a" },
       ]);
     } finally {
       removeTerminal("session-1");

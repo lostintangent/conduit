@@ -3,15 +3,16 @@ import { activeTabAtom } from "@features/workbench/client/atoms";
 
 const api = window.conduit;
 
-export function broadcastTerminalInput(sourcePaneId: string, input: string) {
+/** Sends what's typed in a synchronized tab's active pane to its other shells */
+export function broadcastTerminalInput(sourceSessionId: string, input: string) {
   const activeTab = activeTabAtom.get();
   if (!activeTab || !activeTab.synchronized) {
     return;
   }
 
-  if (activeTab.activePaneId !== sourcePaneId) {
-    return;
-  }
+  const activePane = activeTab.panes[activeTab.activePaneId];
+  if (activePane?.type !== "terminal") return;
+  if (activePane.sessionId !== sourceSessionId) return;
 
   // Filter out terminal responses that shouldn't be broadcast:
   // - \x1b[O = focus lost
@@ -28,12 +29,12 @@ export function broadcastTerminalInput(sourcePaneId: string, input: string) {
   }
 
   Object.values(activeTab.panes).forEach((pane) => {
-    if (pane.type !== "terminal" || pane.id === sourcePaneId) {
+    if (pane.type !== "terminal" || pane.sessionId === sourceSessionId) {
       return;
     }
 
     // Suppress echo detection for broadcast targets' upcoming output.
-    // The source pane handles its own suppression in xtermCache.ts.
+    // The source pane handles its own suppression in terminalViews.ts.
     notifyUserInput(pane.sessionId);
     api.terminal.input(pane.sessionId, input);
   });

@@ -34,13 +34,6 @@ export default function TerminalLayoutPane({
       isActive={isActive}
       onActivate={onActivate}
       onContextMenu={onContextMenu}
-      // Resolve cloned terminal's sessionId here to avoid TerminalPane subscribing to all tabs
-      resolvedSessionId={
-        pane.cloneOf
-          ? ((tab.panes[pane.cloneOf] as typeof pane)?.sessionId ??
-            pane.sessionId)
-          : pane.sessionId
-      }
       onLinkClick={(url, newPane) =>
         followLink(url, newPane, tab, pane, terminalLinkTarget)
       }

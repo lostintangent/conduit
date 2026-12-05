@@ -52,8 +52,16 @@ describe("the window", () => {
 
   /** Moves and resizes the window, then quits and relaunches Conduit. */
   async function leaveAt(left: Bounds, name: string) {
-    const rows = () => app.page.locator(".xterm-rows > div").count();
-    const rowsBefore = await rows();
+    const terminal = await app.terminal();
+    let asked = 0;
+    /** The rows and columns the terminal last sized its shell to */
+    const shellSize = async () => {
+      const id = ++asked;
+      expect(await terminal.run(`echo "size-${id} $(stty size)"`)).toBe(0);
+      const marker = new RegExp(`^size-${id} (\\d+ \\d+)$`, "m");
+      return (await terminal.text()).match(marker)![1];
+    };
+    const sizeBefore = await shellSize();
     await app.page.evaluate((target) => {
       // Chromium keeps a move from taking any of the window off the screen, so
       // it resizes first to fit where it's going.
@@ -64,7 +72,7 @@ describe("the window", () => {
     // The terminal sizes its shell as it fits, so the size its workspace saves
     // on quit is the new one, which it restarts at.
     await until(
-      async () => (await rows()) !== rowsBefore,
+      async () => (await shellSize()) !== sizeBefore,
       "the terminal to fit the window",
     );
     await app.quit();

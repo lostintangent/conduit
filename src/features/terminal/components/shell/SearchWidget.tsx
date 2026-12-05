@@ -1,28 +1,10 @@
 import { clearPressedKeys } from "@/commands/keybindings/parser";
-import { resolveColor } from "@/utils/theme";
-import type { ISearchOptions } from "@xterm/addon-search";
-import {
-  ArrowDown,
-  ArrowUp,
-  CaseSensitive,
-  Regex,
-  WholeWord,
-  X,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, CaseSensitive, X } from "lucide-react";
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
-import type { xtermInstance } from "../../client/xtermCache";
-
-const buildSearchDecorations = (): NonNullable<
-  ISearchOptions["decorations"]
-> => ({
-  matchBackground: resolveColor("selection"),
-  matchOverviewRuler: resolveColor("selection"),
-  activeMatchBackground: resolveColor("accent"),
-  activeMatchColorOverviewRuler: resolveColor("accent"),
-});
+import type { TerminalEntry } from "../../client/terminalViews";
 
 export type SearchWidgetHandle = {
-  show: (terminal: xtermInstance, selection: string) => void;
+  show: (terminal: TerminalEntry, selection: string) => void;
 };
 
 type SearchWidgetProps = {
@@ -30,157 +12,75 @@ type SearchWidgetProps = {
   ref?: React.Ref<SearchWidgetHandle>;
 };
 
-type SearchResults = {
-  index: number;
-  count: number;
-};
+// Find's matches, where current counts from the newest at 1, or 0 for none
+type Matches = { count: number; current: number };
 
+/**
+ * Finds in a terminal's history and screen. As in VS Code's terminal, Enter
+ * and the up arrow go to the next older match, up the screen, and Shift+Enter
+ * and the down arrow to the next newer one.
+ */
 export function SearchWidget({ onClosed, ref }: SearchWidgetProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   // The terminal it searches, from when it was last shown.
-  const [terminal, setTerminal] = useState<xtermInstance | null>(null);
-
+  const terminalRef = useRef<TerminalEntry | null>(null);
   const [isVisible, setIsVisible] = useState(false);
-
   const [searchTerm, setSearchTerm] = useState("");
   const [matchCase, setMatchCase] = useState(false);
-  const [matchWholeWord, setMatchWholeWord] = useState(false);
-  const [useRegex, setUseRegex] = useState(false);
+  const [matches, setMatches] = useState<Matches>({ count: 0, current: 0 });
 
-  const [searchResults, setSearchResults] = useState<SearchResults>({
-    index: -1,
-    count: 0,
-  });
-
-  const searchAddon = terminal?.search ?? null;
-  const xterm = terminal?.terminal ?? null;
   const hasSearchTerm = searchTerm.trim().length > 0;
-  const searchDecorations = buildSearchDecorations();
 
-  const buildSearchOptions = (
-    overrides?: Partial<ISearchOptions>,
-    flags?: {
-      caseSensitive?: boolean;
-      wholeWord?: boolean;
-      regex?: boolean;
+  useEffect(
+    () => () => {
+      if (terminalRef.current) terminalRef.current.onMatches = undefined;
     },
-  ): ISearchOptions => {
-    const options: ISearchOptions = {
-      caseSensitive: flags?.caseSensitive ?? matchCase,
-      wholeWord: flags?.wholeWord ?? matchWholeWord,
-      regex: flags?.regex ?? useRegex,
-      ...(overrides ?? {}),
-    };
+    [],
+  );
 
-    options.decorations = searchDecorations;
-    return options;
-  };
-
-  const clearSearchArtifacts = () => {
-    searchAddon?.clearActiveDecoration();
-    searchAddon?.clearDecorations();
-    setSearchResults({ index: -1, count: 0 });
-  };
-
-  const runSearch = (direction: "next" | "previous") => {
-    const trimmed = searchTerm.trim();
-    if (!searchAddon || !trimmed) {
-      return;
-    }
-
-    if (direction === "next") {
-      searchAddon.findNext(trimmed, buildSearchOptions());
-    } else {
-      searchAddon.findPrevious(trimmed, buildSearchOptions());
-    }
-  };
-
-  const applySearchFlags = (
-    nextCase: boolean,
-    nextWholeWord: boolean,
-    nextRegex: boolean,
+  const find = (
+    term: string,
+    direction: "older" | "newer",
+    caseSensitive = matchCase,
   ) => {
-    const trimmed = searchTerm.trim();
-    if (!searchAddon || !trimmed) {
-      if (!trimmed) {
-        clearSearchArtifacts();
-      }
-      return;
-    }
+    // An empty query finds nothing, which clears the highlights
+    const query = term.trim();
+    const options = { matchCase: caseSensitive };
+    const view = terminalRef.current?.view;
+    if (direction === "older") view?.findNext(query, options);
+    else view?.findPrevious(query, options);
+  };
 
-    setSearchResults({ index: -1, count: -1 });
-    searchAddon.findNext(
-      trimmed,
-      buildSearchOptions(
-        { incremental: true },
-        {
-          caseSensitive: nextCase,
-          wholeWord: nextWholeWord,
-          regex: nextRegex,
-        },
-      ),
-    );
+  const updateSearchTerm = (value: string) => {
+    setSearchTerm(value);
+    find(value, "older");
   };
 
   const toggleMatchCase = () => {
     const next = !matchCase;
     setMatchCase(next);
-    applySearchFlags(next, matchWholeWord, useRegex);
+    find(searchTerm, "older", next);
   };
 
-  const toggleMatchWholeWord = () => {
-    const next = !matchWholeWord;
-    setMatchWholeWord(next);
-    applySearchFlags(matchCase, next, useRegex);
-  };
-
-  const toggleUseRegex = () => {
-    const next = !useRegex;
-    setUseRegex(next);
-    applySearchFlags(matchCase, matchWholeWord, next);
-  };
-
-  const updateSearchTerm = (value: string) => {
-    setSearchTerm(value);
-    if (!searchAddon) {
-      return;
-    }
-
-    const trimmed = value.trim();
-    if (!trimmed) {
-      clearSearchArtifacts();
-      xterm?.clearSelection();
-      return;
-    }
-
-    setSearchResults({ index: -1, count: -1 });
-    searchAddon.findNext(
-      trimmed,
-      buildSearchOptions({
-        incremental: true,
-      }),
-    );
-  };
-
-  const show = (entry: xtermInstance, selection: string) => {
-    setTerminal(entry);
-    const trimmed = selection.trim();
+  const show = (entry: TerminalEntry, selection: string) => {
+    terminalRef.current = entry;
+    entry.onMatches = (count, current) => setMatches({ count, current });
     setIsVisible(true);
     requestAnimationFrame(() => inputRef.current?.focus());
 
-    if (!trimmed) {
-      setSearchTerm("");
-      clearSearchArtifacts();
-      return;
-    }
+    const term = selection.trim();
+    setSearchTerm(term);
+    if (term) find(term, "older");
+  };
 
-    setSearchTerm(trimmed);
-    setSearchResults({ index: -1, count: -1 });
-
-    requestAnimationFrame(() => {
-      entry.search.findNext(trimmed, buildSearchOptions({ incremental: true }));
-    });
+  const handleClose = () => {
+    setIsVisible(false);
+    // The current match becomes the selection, as a browser's find leaves it
+    terminalRef.current?.view.endFind();
+    // Clear any stale pressed keys to ensure global keybindings work after closing
+    clearPressedKeys();
+    onClosed?.();
   };
 
   const handleSearchKeyDown = (
@@ -188,65 +88,30 @@ export function SearchWidget({ onClosed, ref }: SearchWidgetProps) {
   ) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      runSearch(event.shiftKey ? "previous" : "next");
+      find(searchTerm, event.shiftKey ? "newer" : "older");
       return;
     }
 
     if (event.key === "Escape") {
       event.preventDefault();
-      if (searchTerm.trim().length > 0) {
-        updateSearchTerm("");
-        requestAnimationFrame(() => inputRef.current?.focus());
-      } else {
-        handleClose();
-      }
+      if (hasSearchTerm) updateSearchTerm("");
+      else handleClose();
     }
   };
 
-  const handleClose = () => {
-    setIsVisible(false);
-    xterm?.clearSelection();
-    setSearchTerm("");
-    clearSearchArtifacts();
-    // Clear any stale pressed keys to ensure global keybindings work after closing
-    clearPressedKeys();
-    onClosed?.();
-  };
-
-  useEffect(() => {
-    if (!searchAddon) {
-      return;
-    }
-
-    const disposable = searchAddon.onDidChangeResults(
-      ({ resultIndex, resultCount }) => {
-        setSearchResults({ index: resultIndex, count: resultCount });
-      },
-    );
-
-    return () => disposable.dispose();
-  }, [searchAddon]);
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      show,
-    }),
-    [show],
-  );
+  useImperativeHandle(ref, () => ({ show }), [show]);
 
   const searchStatusLabel =
-    searchResults.count <= 0
+    matches.count === 0
       ? "No results"
-      : searchResults.index >= 0
-        ? `${searchResults.index + 1} of ${searchResults.count}`
-        : `${searchResults.count} results`;
+      : matches.current > 0
+        ? `${matches.current} of ${matches.count}`
+        : `${matches.count} results`;
 
   const searchStatusClass =
-    hasSearchTerm && searchResults.count === 0 ? "text-red-400" : "text-white";
+    hasSearchTerm && matches.count === 0 ? "text-red-400" : "text-white";
 
-  const searchNavigationDisabled =
-    !hasSearchTerm || searchResults.count <= 0 || !searchAddon;
+  const searchNavigationDisabled = !hasSearchTerm || matches.count === 0;
 
   return (
     <div
@@ -265,7 +130,8 @@ export function SearchWidget({ onClosed, ref }: SearchWidgetProps) {
           onChange={(event) => updateSearchTerm(event.target.value)}
           onKeyDown={handleSearchKeyDown}
           placeholder="Find..."
-          className="w-60 rounded border border-white/20 bg-transparent px-2 py-1.5 pr-24 text-sm text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+          aria-label="Find in terminal"
+          className="w-60 rounded border border-white/20 bg-transparent px-2 py-1.5 pr-9 text-sm text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
         />
         <div className="pointer-events-auto absolute right-1 top-1 flex items-center gap-1">
           <button
@@ -281,32 +147,6 @@ export function SearchWidget({ onClosed, ref }: SearchWidgetProps) {
           >
             <CaseSensitive className="h-4 w-4" />
           </button>
-          <button
-            type="button"
-            onClick={toggleMatchWholeWord}
-            className={`cursor-pointer rounded-sm p-1 text-white/70 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
-              matchWholeWord
-                ? "bg-blue-500 text-white hover:bg-blue-500"
-                : "hover:bg-gray-700 hover:text-white"
-            }`}
-            aria-pressed={matchWholeWord}
-            title="Match whole word"
-          >
-            <WholeWord className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={toggleUseRegex}
-            className={`cursor-pointer rounded-sm p-1 text-white/70 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
-              useRegex
-                ? "bg-blue-500 text-white hover:bg-blue-500"
-                : "hover:bg-gray-700 hover:text-white"
-            }`}
-            aria-pressed={useRegex}
-            title="Use regular expression"
-          >
-            <Regex className="h-4 w-4" />
-          </button>
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -315,7 +155,7 @@ export function SearchWidget({ onClosed, ref }: SearchWidgetProps) {
         </span>
         <button
           type="button"
-          onClick={() => runSearch("previous")}
+          onClick={() => find(searchTerm, "older")}
           className="cursor-pointer rounded border border-transparent p-1 text-white/80 hover:bg-gray-700 hover:text-white focus:outline-none focus-visible:border-white/30 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-white/80"
           aria-label="Previous match"
           title="Previous match"
@@ -325,7 +165,7 @@ export function SearchWidget({ onClosed, ref }: SearchWidgetProps) {
         </button>
         <button
           type="button"
-          onClick={() => runSearch("next")}
+          onClick={() => find(searchTerm, "newer")}
           className="cursor-pointer rounded border border-transparent p-1 text-white/80 hover:bg-gray-700 hover:text-white focus:outline-none focus-visible:border-white/30 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-white/80"
           aria-label="Next match"
           title="Next match"

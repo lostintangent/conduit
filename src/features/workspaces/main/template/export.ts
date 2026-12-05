@@ -17,8 +17,7 @@ import { getPaneCwd } from "./utils";
 export function convertWorkspaceToTemplate(
   workspace: Workspace,
 ): WorkspaceTemplate {
-  // Maps for resolving references - prefer command/URL over generated IDs
-  const paneIdToCommand = new Map<string, string>();
+  // Maps for resolving references - prefer URLs over generated IDs
   const paneIdToUrl = new Map<string, string>();
   const paneIdToGeneratedId = new Map<string, string>();
   const referencedPaneIds = new Set<string>();
@@ -27,14 +26,6 @@ export function convertWorkspaceToTemplate(
   const allPaneCwds: string[] = [];
   for (const tab of workspace.tabs) {
     for (const pane of tab.panes) {
-      if (pane.type === "terminal") {
-        if (pane.command) {
-          paneIdToCommand.set(pane.id, pane.command);
-        }
-        if (pane.cloneOf) {
-          referencedPaneIds.add(pane.cloneOf);
-        }
-      }
       if (pane.type === "browser") {
         if (pane.url) {
           paneIdToUrl.set(pane.id, pane.url);
@@ -56,22 +47,11 @@ export function convertWorkspaceToTemplate(
       ? allPaneCwds[0]
       : undefined;
 
-  // Generate IDs only for referenced panes that don't have command/URL
+  // Generate IDs only for referenced browsers that don't have a URL
   let idCounter = 1;
-  function getTemplateReference(
-    paneId: string,
-    type: "terminal" | "browser",
-  ): string | undefined {
-    // For terminals, prefer command string
-    if (type === "terminal") {
-      const command = paneIdToCommand.get(paneId);
-      if (command) return command;
-    }
-    // For browsers, prefer URL string
-    if (type === "browser") {
-      const url = paneIdToUrl.get(paneId);
-      if (url) return url;
-    }
+  function getTemplateReference(paneId: string): string | undefined {
+    const url = paneIdToUrl.get(paneId);
+    if (url) return url;
     // Fall back to generated ID
     if (!paneIdToGeneratedId.has(paneId) && referencedPaneIds.has(paneId)) {
       paneIdToGeneratedId.set(paneId, `pane-${idCounter++}`);
@@ -79,15 +59,9 @@ export function convertWorkspaceToTemplate(
     return paneIdToGeneratedId.get(paneId);
   }
 
-  // Check if a pane needs an explicit ID (referenced but has no command/URL)
-  function needsExplicitId(
-    paneId: string,
-    type: "terminal" | "browser",
-  ): boolean {
-    if (!referencedPaneIds.has(paneId)) return false;
-    if (type === "terminal" && paneIdToCommand.has(paneId)) return false;
-    if (type === "browser" && paneIdToUrl.has(paneId)) return false;
-    return true;
+  // Check if a browser needs an explicit ID (referenced but has no URL)
+  function needsExplicitId(paneId: string): boolean {
+    return referencedPaneIds.has(paneId) && !paneIdToUrl.has(paneId);
   }
 
   const templateTabs: TemplateTab[] = workspace.tabs.map((tab, tabIndex) => {
@@ -144,11 +118,7 @@ export function convertWorkspaceToTemplate(
       // Check if we can use string shorthand (or null for empty terminal)
       if (pane.type === "terminal") {
         const canUseShorthand =
-          !pane.cloneOf &&
-          !needsActiveMarker &&
-          !isCollapsed &&
-          !hasDifferentCwd &&
-          !needsExplicitId(pane.id, "terminal");
+          !needsActiveMarker && !isCollapsed && !hasDifferentCwd;
 
         if (canUseShorthand) {
           // Return command string, or null for empty terminal
@@ -163,7 +133,7 @@ export function convertWorkspaceToTemplate(
           !pane.chromeless &&
           !needsActiveMarker &&
           !isCollapsed &&
-          !needsExplicitId(pane.id, "browser");
+          !needsExplicitId(pane.id);
 
         if (canUseShorthand) {
           return pane.url as string;
@@ -188,11 +158,8 @@ export function convertWorkspaceToTemplate(
       let explicitTypeRequired = false;
 
       // Add explicit ID only if needed
-      if (pane.type === "terminal" && needsExplicitId(pane.id, "terminal")) {
-        basePane.id = getTemplateReference(pane.id, "terminal");
-      }
-      if (pane.type === "browser" && needsExplicitId(pane.id, "browser")) {
-        basePane.id = getTemplateReference(pane.id, "browser");
+      if (pane.type === "browser" && needsExplicitId(pane.id)) {
+        basePane.id = getTemplateReference(pane.id);
       }
 
       if (needsActiveMarker) {
@@ -211,12 +178,6 @@ export function convertWorkspaceToTemplate(
         if (pane.command) {
           basePane.command = pane.command;
         }
-        if (pane.cloneOf) {
-          const ref = getTemplateReference(pane.cloneOf, "terminal");
-          if (ref) {
-            basePane.cloneOf = ref;
-          }
-        }
       } else if (pane.type === "editor") {
         if (pane.file) {
           basePane.file = pane.file;
@@ -230,7 +191,7 @@ export function convertWorkspaceToTemplate(
         }
       } else if (pane.type === "browser") {
         if (pane.devToolsFor) {
-          const ref = getTemplateReference(pane.devToolsFor, "browser");
+          const ref = getTemplateReference(pane.devToolsFor);
           if (ref) {
             basePane.devToolsFor = ref;
           }

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { constructPrompt } from "../../client/prompt";
-import { serializeSession } from "../../client/xtermCache";
+import { readSession } from "../../client/terminalViews";
 
 const api = window.conduit;
 
@@ -117,9 +117,7 @@ export function AgentPanel({ sessionId, cwd, onClosed, ref }: AgentPanelProps) {
     );
     setError(undefined);
 
-    const buffer = serializeSession(sessionId, {
-      scrollback: settings.terminalPromptBufferLines,
-    });
+    const buffer = readSession(sessionId, settings.terminalPromptBufferLines);
     const fullPrompt = constructPrompt(prompt, buffer || "", cwd, history);
 
     let response = "";

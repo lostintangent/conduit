@@ -7,6 +7,7 @@ import {
   type LocalServer,
   newHome,
   serve,
+  Terminal,
   until,
 } from "./app";
 
@@ -166,9 +167,9 @@ describe("a hyper terminal", () => {
 
   // Like a window's title bar, pressing it doesn't take the keyboard away
   it("keeps the keyboard in its terminal while it's dragged", async () => {
-    const typing = hyper().locator(".xterm-helper-textarea");
+    const typing = hyper().locator(".terminal-view textarea");
     const isTyping = () => typing.evaluate((e) => e === document.activeElement);
-    await hyper().locator(".xterm-screen").click();
+    await hyper().locator(".terminal-view").click();
     await until(isTyping, "the keyboard in the hyper terminal");
 
     const bar = (await minimize().boundingBox())!;
@@ -182,8 +183,8 @@ describe("a hyper terminal", () => {
 
   // It has the keys, rather than the editor under it
   it("opens a tab with only a terminal from Cmd+T in it", async () => {
-    const typing = hyper().locator(".xterm-helper-textarea");
-    await hyper().locator(".xterm-screen").click();
+    const typing = hyper().locator(".terminal-view textarea");
+    await hyper().locator(".terminal-view").click();
     await until(
       () => typing.evaluate((e) => e === document.activeElement),
       "the keyboard in the hyper terminal",
@@ -203,10 +204,26 @@ describe("a hyper terminal", () => {
           ].find((panel) => panel.checkVisibility())!;
           return (
             panel.querySelectorAll("[data-node-id]").length === 1 &&
-            panel.querySelectorAll(".xterm").length === 1
+            panel.querySelectorAll(".terminal-view").length === 1
           );
         }),
       "a tab with only a terminal",
     );
+  });
+
+  // Its session moves to a new pane, which shows what the terminal showed
+  it("keeps what its terminal shows as it maximizes into a quick pane", async () => {
+    const shown = new Terminal(app.page, hyper().locator(".terminal-view"));
+    expect(await shown.run('echo "shown-$((6 * 7))"')).toBe(0);
+    await shown.waitForText(/^shown-42$/m);
+
+    await app.page.getByRole("button", { name: "Maximize" }).click();
+    const quick = app.page.locator("[data-quick-pane]");
+    await quick.waitFor();
+    expect(await hyper().count()).toBe(0);
+
+    const maximized = new Terminal(app.page, quick.locator(".terminal-view"));
+    expect(await maximized.text()).toMatch(/^shown-42$/m);
+    expect(await maximized.run("echo still-typing")).toBe(0);
   });
 });

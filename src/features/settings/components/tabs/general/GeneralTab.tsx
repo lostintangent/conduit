@@ -1,4 +1,4 @@
-import { updateTerminalFonts } from "@features/terminal/client/xtermCache";
+import { updateTerminalFonts } from "@features/terminal/client/terminalViews";
 import { useDotfiles } from "@features/dotfiles/components/useDotfiles";
 import { settingsMutations, useSettings } from "../../../client/queries";
 import { openQuickEditor } from "@features/workbench/client/actions/tab";

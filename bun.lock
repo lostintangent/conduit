@@ -23,12 +23,6 @@
         "@tanstack/react-store": "^0.11.2",
         "@tanstack/react-virtual": "^3.14.26",
         "@vscode/ripgrep": "^1.18.0",
-        "@xterm/addon-fit": "0.12.0-beta.333",
-        "@xterm/addon-search": "0.17.0-beta.331",
-        "@xterm/addon-serialize": "0.15.0-beta.331",
-        "@xterm/addon-unicode11": "0.10.0-beta.331",
-        "@xterm/addon-web-links": "0.13.0-beta.331",
-        "@xterm/xterm": "6.1.0-beta.337",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "commander": "^15.1.0",
@@ -47,6 +41,7 @@
         "streamdown": "^2.7.1",
         "tailwind-merge": "^3.7.0",
         "tailwind-scrollbar-hide": "^4.0.0",
+        "thrush": "https://github.com/lostintangent/thrush/releases/download/v0.11.0/thrush-wasm.tgz",
         "tw-animate-css": "^1.4.0",
         "vaul": "^1.1.2",
         "yaml": "^2.9.1",
@@ -492,18 +487,6 @@
     "@vscode/ripgrep-win32-x64": ["@vscode/ripgrep-win32-x64@1.18.0", "", { "os": "win32", "cpu": "x64" }, "sha512-KNPvtElldqILHdnAetujPaowkNbpqJy3ssIGGN6F6Kve9Qi+nNLI2DN01O83JjCEVQbCzl8Ov3QZ9Eov3BR8Dg=="],
 
     "@xmldom/xmldom": ["@xmldom/xmldom@0.9.12", "", {}, "sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A=="],
-
-    "@xterm/addon-fit": ["@xterm/addon-fit@0.12.0-beta.333", "", { "peerDependencies": { "@xterm/xterm": "^6.1.0-beta.337" } }, "sha512-klXLc84a/fU3ct9SViM0V9FP1BcrWukm3UsGtppVbi3nuXNid/Oe7ThzHdDjrqKuxISl0ENQ2pkIha6CAnU9kw=="],
-
-    "@xterm/addon-search": ["@xterm/addon-search@0.17.0-beta.331", "", { "peerDependencies": { "@xterm/xterm": "^6.1.0-beta.337" } }, "sha512-oYdFS2BXVXzwosRJ9kf9niHABDaLBBk2YgAmCyYz3gQgqXb5omgQH2NcBESc1qqf0G5SzJRWTcFaNWE7aakd6A=="],
-
-    "@xterm/addon-serialize": ["@xterm/addon-serialize@0.15.0-beta.331", "", { "peerDependencies": { "@xterm/xterm": "^6.1.0-beta.337" } }, "sha512-UQL26TFwWulbhrvdLE21hx32hju5B6B9tTihqvd1XwfB7Fbje459/gC2Eha2Dane7YU+SZ+PIcsloA5zd4AwnQ=="],
-
-    "@xterm/addon-unicode11": ["@xterm/addon-unicode11@0.10.0-beta.331", "", { "peerDependencies": { "@xterm/xterm": "^6.1.0-beta.337" } }, "sha512-GW2EOP+4+ZXQS/KfTgriP2QxDOSMe9ffnEkq7tgIwAfiTUcE3X/oxn6wBNdyxuM/5mLyK7wzi1O8ycV83yAYPw=="],
-
-    "@xterm/addon-web-links": ["@xterm/addon-web-links@0.13.0-beta.331", "", { "peerDependencies": { "@xterm/xterm": "^6.1.0-beta.337" } }, "sha512-agxBjfY+1iy35hyC/PmbWxYLr1YfM0HJGuy7KuKBSVcu00yFSFehNpUC3VA6Fy67op6LrOp4o1v27oC+SDe85Q=="],
-
-    "@xterm/xterm": ["@xterm/xterm@6.1.0-beta.337", "", {}, "sha512-zstczNBAT/FaaWzCCoLx3DavRcAW0ndK7g/Y0893nPvZwWmjMU8WeuqJYqMRVommGwv1KRoxdlOOt0KukxHadA=="],
 
     "abbrev": ["abbrev@4.0.0", "", {}, "sha512-a1wflyaL0tHtJSmLSOVybYhy22vRih4eduhhrkcjgrWGnRfrZtovJ2FRjxuTtkkj47O/baf0R86QU5OuYpz8fA=="],
 
@@ -1220,6 +1203,8 @@
     "tar": ["tar@7.5.23", "", { "dependencies": { "@isaacs/fs-minipass": "^4.0.0", "chownr": "^3.0.0", "minipass": "^7.1.2", "minizlib": "^3.1.0", "yallist": "^5.0.0" } }, "sha512-lkukzdoGngZHJZXxW4S/E4Fp9ghTDlyZXrQGRNoJ/LXvDKcXUTq2sg5yQe74po7Voea6n/IN09+wE/QvJMiifA=="],
 
     "terminal-size": ["terminal-size@4.0.1", "", {}, "sha512-avMLDQpUI9I5XFrklECw1ZEUPJhqzcwSWsyyI8blhRLT+8N1jLJWLWWYQpB2q2xthq8xDvjZPISVh53T/+CLYQ=="],
+
+    "thrush": ["thrush@https://github.com/lostintangent/thrush/releases/download/v0.11.0/thrush-wasm.tgz", {}, "sha512-UH1kxMMZ26qakxs/KA4j2YaUEIry0Xdrxtb3b4VGrCaa3iJYP85HoAbW5T9k86o8Akwp798OO7s06ZMqyw4aTw=="],
 
     "tinyexec": ["tinyexec@1.3.1", "", {}, "sha512-GCvB3aoys96IuDFBMcTB46JOR6mdMtAToqwiW8JlWhsoh1mhHi/xn9ss/Dg7N555GiJyEt2qzoG/NHCwM6h1EA=="],
 

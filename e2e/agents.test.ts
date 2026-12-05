@@ -51,7 +51,7 @@ describe("agent launcher", () => {
     await app.page
       .getByRole("tab", { name: /worktrees\/proj\//, selected: true })
       .waitFor();
-    const panes = app.page.locator(".xterm").filter({ visible: true });
+    const panes = app.page.locator(".terminal-view").filter({ visible: true });
     await until(async () => (await panes.count()) === 2, "2 agent panes");
 
     for (const index of [0, 1]) {

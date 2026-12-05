@@ -105,7 +105,7 @@ describe("a page's new tabs and popups", () => {
     return app.page.evaluate(() => {
       const outline = document.querySelector('[class*="shadow-[inset"]');
       const pane = outline?.parentElement;
-      if (pane?.querySelector(".xterm")) return "terminal";
+      if (pane?.querySelector(".terminal-view")) return "terminal";
       const address = pane?.querySelector<HTMLInputElement>(
         'input[placeholder="Search or enter address"]',
       );

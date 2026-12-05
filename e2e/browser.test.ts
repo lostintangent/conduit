@@ -111,7 +111,7 @@ describe("browser automation from the CLI", () => {
     return app.page.evaluate(() => {
       const outline = document.querySelector('[class*="shadow-[inset"]');
       const pane = outline?.parentElement;
-      if (pane?.querySelector(".xterm")) return "terminal";
+      if (pane?.querySelector(".terminal-view")) return "terminal";
       const address = pane?.querySelector<HTMLInputElement>(
         'input[placeholder="Search or enter address"]',
       );
@@ -518,7 +518,7 @@ describe("browser automation from the CLI", () => {
       await until(
         () =>
           app.page.evaluate(() =>
-            document.activeElement?.matches(".xterm-helper-textarea"),
+            document.activeElement?.matches(".terminal-view textarea"),
           ),
         "the second tab's terminal to take focus",
       );
@@ -1086,48 +1086,50 @@ describe("browser automation from the CLI", () => {
 
     /**
      * Prints a link to the page at `path`, or a hyperlink to it showing `label`
-     * (OSC 8), and where its text shows
+     * (OSC 8), on the terminal's top row, and where its text shows
      */
     async function printLink(path: string, label?: string) {
       const link = `${url}${path}`;
       const command = label
         ? `printf '\\e]8;;%s\\e\\\\%s\\e]8;;\\e\\\\\\n' ${link} ${label}`
         : `echo ${link}`;
-      expect(await terminal.run(command)).toBe(0);
-      const rows = terminal.locator.locator(".xterm-rows > div");
-      const row = await rows.evaluateAll(
-        (divs, text) =>
-          divs.map((div) => div.textContent.trimEnd()).lastIndexOf(text),
-        label ?? link,
-      );
-      const box = (await rows.nth(row).boundingBox())!;
+      expect(await terminal.run(`clear; ${command}`)).toBe(0);
+      // While Cmd is down, the terminal puts a link over the one the pointer's
+      // on, so the pointer goes down its first column until it finds it
+      const view = (await terminal.locator.boundingBox())!;
+      const anchor = terminal.locator.locator(`a[href="${link}"]`);
+      const box = await holding(["Meta"], async () => {
+        for (let y = view.y; y < view.y + view.height / 2; y += 2) {
+          await app.page.mouse.move(view.x + 20, y);
+          if (await anchor.isVisible()) return (await anchor.boundingBox())!;
+        }
+        throw new Error(`${link} isn't on the terminal's top rows`);
+      });
       // A few characters into the link, which starts its row
-      return { link, x: box.x + 20, y: box.y + box.height / 2 };
+      return {
+        link,
+        x: box.x + 20,
+        y: box.y + box.height / 2,
+        height: box.height,
+      };
     }
 
-    /**
-     * The pointer the terminal shows over the link xterm sees under it, which
-     * it forgets for a moment whenever it looks for one again
-     */
+    /** The pointer the terminal shows, which is "pointer" over a link it'd open */
     const pointer = () =>
-      terminal.locator
-        .locator(".xterm-screen")
-        .evaluate((screen) =>
-          screen.classList.contains("xterm-cursor-pointer")
-            ? getComputedStyle(screen).cursor
-            : "no link",
-        );
+      terminal.locator.evaluate(
+        (element) => getComputedStyle(element.firstElementChild!).cursor,
+      );
 
-    /** Moves the pointer onto the link, which xterm notices as it moves */
+    /** Moves the pointer onto the link, which the terminal notices as it moves */
     async function hover({ x, y }: { x: number; y: number }) {
       await app.page.mouse.move(x - 5, y);
       await app.page.mouse.move(x, y);
     }
 
-    async function holding(keys: string[], action: () => Promise<unknown>) {
+    async function holding<T>(keys: string[], action: () => Promise<T>) {
       for (const key of keys) await app.page.keyboard.down(key);
       try {
-        await action();
+        return await action();
       } finally {
         for (const key of [...keys].reverse()) await app.page.keyboard.up(key);
       }
@@ -1195,26 +1197,9 @@ describe("browser automation from the CLI", () => {
       const before = await pages();
       const link = await printLink("link-c");
       // Selects the marker the command printed after it, on the row below
-      const rowHeight = await terminal.locator
-        .locator(".xterm-rows > div")
-        .first()
-        .evaluate((row) => row.getBoundingClientRect().height);
-      await app.page.mouse.dblclick(link.x, link.y + rowHeight);
-      // The widths of the rows it shows, once xterm draws it on the next frame
-      const selection = () =>
-        terminal.locator.locator(".xterm-selection").evaluate(async (layer) => {
-          await new Promise((drawn) =>
-            requestAnimationFrame(() => requestAnimationFrame(drawn)),
-          );
-          return [...layer.children].flatMap((part) => {
-            const { width, height } = part.getBoundingClientRect();
-            return height ? [Math.round(width)] : [];
-          });
-        });
-      const selected = await until(async () => {
-        const parts = await selection();
-        return parts.length === 1 && parts;
-      }, "the marker to be selected");
+      await app.page.mouse.dblclick(link.x, link.y + link.height);
+      const selection = () => terminal.selection();
+      const selected = await until(selection, "the marker to be selected");
 
       await hover(link);
       await holding(["Meta", "Shift"], async () => {
@@ -1227,6 +1212,16 @@ describe("browser automation from the CLI", () => {
       });
       await expectLoadedBeside(link.link);
       expect(await pages()).toBe(before + 1);
+    });
+
+    it("open when they end in the terminal's last column", async () => {
+      expect(await terminal.run(`echo "columns $(tput cols)"`)).toBe(0);
+      const marker = (await terminal.text()).match(/^columns (\d+)$/m)!;
+      const path = "link-e".padEnd(Number(marker[1]) - url.length, "x");
+
+      const link = await printLink(path);
+      await clickLink(link, ["Meta"]);
+      await expectLoadedBeside(link.link);
     });
 
     it("include the hyperlinks programs print, which open the same way, without asking first", async () => {

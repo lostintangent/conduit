@@ -403,8 +403,10 @@ export function TabLayout({
       }
       activatePane(tab.id, pane.id);
 
-      // If Command (Mac) or Ctrl (Windows/Linux) is held, enter focus mode on this pane
-      if (event && (event.metaKey || event.ctrlKey)) {
+      // If Command (Mac) or Ctrl (Windows/Linux) is held, enter focus mode on
+      // this pane. A Cmd-click on a link, like a terminal's, follows the link.
+      const onLink = (event?.target as Element | undefined)?.closest("a[href]");
+      if (event && (event.metaKey || event.ctrlKey) && !onLink) {
         enterFocusMode(tab.id, pane.id);
       }
     };

@@ -9,7 +9,6 @@ export type TerminalPane = {
   type: "terminal";
   cwd?: string | null;
   command?: string | null;
-  cloneOf?: string;
   // The PTY's size when the workspace was saved
   cols?: number;
   rows?: number;

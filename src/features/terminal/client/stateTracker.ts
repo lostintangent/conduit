@@ -197,7 +197,7 @@ const INPUT_ECHO_SUPPRESSION_MS = 500;
  * represents the start of a new "session" for timing purposes.
  *
  * Called from two places:
- * - xtermCache.ts: when user types directly in a terminal
+ * - terminalViews.ts: when user types directly in a terminal
  * - synchronizeInput.ts: when input is broadcast to synchronized terminals
  */
 export function notifyUserInput(sessionId: string): void {

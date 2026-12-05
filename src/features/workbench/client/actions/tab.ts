@@ -767,7 +767,7 @@ function getTabStatePriority(state: TabState | undefined): number {
 
 export function registerTabEventHandlers() {
   const unsubscribeExit = api.terminal.on("exit", ({ sessionId }) => {
-    // A session that was never shown has no xterm to stop tracking it.
+    // A session that was never shown has no terminal view to stop tracking it.
     untrackSession(sessionId);
 
     const tabs = tabsAtom.get();
@@ -793,8 +793,8 @@ export function registerTabEventHandlers() {
     void executeCommand(ApplicationCommands.TAB_NEW);
   });
 
-  // A pane that hasn't shown has no xterm to hear its shell print, so main
-  // reports it instead, and the tab can show the session running.
+  // A pane that hasn't shown has no terminal view to hear its shell print, so
+  // main reports it instead, and the tab can show the session running.
   const unsubscribeActivity = api.terminal.on("activity", ({ sessionId }) => {
     trackSession(sessionId);
     notifyDataReceived(sessionId);
@@ -877,21 +877,17 @@ export function registerTabEventHandlers() {
     },
   );
 
-  // A session whose every pane is collapsed is paused, so its tab only shows
-  // what a pane shows.
+  // A session whose pane is collapsed is paused, so its tab only shows what a
+  // pane shows.
   const pauseHiddenSessions = (tabs: Tab[]) => {
-    const shown = new Set<string>();
     const hidden = new Set<string>();
     for (const tab of tabs) {
       walkLayout(tab.layout, ({ node }) => {
-        if (node.type !== "pane") return;
+        if (node.type !== "pane" || !node.collapsed) return;
         const pane = tab.panes[node.paneId];
-        if (pane?.type === "terminal") {
-          (node.collapsed ? hidden : shown).add(pane.sessionId);
-        }
+        if (pane?.type === "terminal") hidden.add(pane.sessionId);
       });
     }
-    shown.forEach((sessionId) => hidden.delete(sessionId));
     setPausedSessions(hidden);
   };
   pauseHiddenSessions(tabsAtom.get());

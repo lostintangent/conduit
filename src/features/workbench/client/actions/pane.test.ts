@@ -256,31 +256,6 @@ describe("closing panes", () => {
     activeTabIdAtom.set("other");
   });
 
-  it("keeps a shell open while a pane in another tab still shows it", () => {
-    tabsAtom.set([
-      tabWith("tab-1", [terminal("a", "shell")]),
-      tabWith("tab-2", [terminal("clone", "shell")]),
-      makeTab("other", ["page"]),
-    ]);
-
-    closeTab("tab-1");
-    expect(closeTerminal).not.toHaveBeenCalled();
-
-    closeTab("tab-2");
-    expect(closeTerminal).toHaveBeenCalledExactlyOnceWith("shell");
-  });
-
-  it("closes a shell once when a tab holding two of its panes closes", () => {
-    tabsAtom.set([
-      tabWith("tab-1", [terminal("a", "shell"), terminal("clone", "shell")]),
-      makeTab("other", ["page"]),
-    ]);
-
-    closeTab("tab-1");
-
-    expect(closeTerminal).toHaveBeenCalledExactlyOnceWith("shell");
-  });
-
   it("closes an agent session's panes in every tab, including a tab's only pane", () => {
     const editor: Pane = {
       id: "editor",

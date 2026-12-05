@@ -85,7 +85,7 @@ describe("applicationCommands", () => {
     it("should register all commands", () => {
       registerApplicationCommands(mockRegistry);
 
-      expect(mockRegistry.registerCommand).toHaveBeenCalledTimes(84);
+      expect(mockRegistry.registerCommand).toHaveBeenCalledTimes(83);
 
       // View commands
       expect(

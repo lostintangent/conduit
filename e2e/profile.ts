@@ -203,7 +203,7 @@ await switchTab("shell");
 const shell = await app.terminal();
 const keys = "echo the quick brown fox jumps over it";
 await recordEchoes(shell);
-await shell.locator.locator(".xterm-helper-textarea").focus();
+await shell.locator.locator(".terminal-view textarea").focus();
 // A fast typist's pace, slow enough that each key's echo paints on its own
 await page.keyboard.type(keys, { delay: 80 });
 await page.waitForFunction(
@@ -543,28 +543,32 @@ async function recordFrames(run: Run) {
 }
 
 /**
- * Times each key typed into a terminal to the frame that paints its echo.
- * xterm renders its rows in an animation frame, so a task posted from the
- * first change to them after a keydown runs once that frame has painted.
+ * Times each key typed into a terminal to the frame that paints its echo. The
+ * terminal writes output as it arrives and draws it in the next animation
+ * frame, so a task posted from a frame requested after the echo arrives runs
+ * once that frame has painted.
  */
 function recordEchoes(terminal: Terminal) {
-  return terminal.locator.evaluate((element) => {
+  return terminal.locator.evaluate(() => {
     const { echoes } = window.conduitProfile;
     let typedAt = 0;
     addEventListener("keydown", (event) => (typedAt = event.timeStamp), true);
-    new MutationObserver(() => {
+    (window as unknown as Echoing).conduit.terminal.on("data", () => {
       if (!typedAt) return;
       const at = typedAt;
       typedAt = 0;
-      const channel = new MessageChannel();
-      channel.port1.onmessage = () => echoes.push(performance.now() - at);
-      channel.port2.postMessage(0);
-    }).observe(element.querySelector(".xterm-rows")!, {
-      subtree: true,
-      childList: true,
-      characterData: true,
+      requestAnimationFrame(() => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => echoes.push(performance.now() - at);
+        channel.port2.postMessage(0);
+      });
     });
   });
+}
+
+/** The part of the window's API that hears a terminal's output */
+interface Echoing {
+  conduit: { terminal: { on(event: "data", listener: () => void): void } };
 }
 
 /** Writes a CPU profile of the window while `run` runs. */

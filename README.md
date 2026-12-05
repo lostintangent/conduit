@@ -15,7 +15,7 @@ Why is this interesting? Because CLIs and coding agents are getting increasingly
 
 ### Bespoke dev environments
 
-Create information-dense tabs, each with a flexible grid of terminal, editor, and browser panes (that can be resized, organized, collapsed, and cloned)
+Create information-dense tabs, each with a flexible grid of terminal, editor, and browser panes (that can be resized, organized, and collapsed)
 
 <img width="3260" height="2166" alt="image" src="https://github.com/user-attachments/assets/679b6618-905b-488b-a0f4-b424735b1a9f" />
 

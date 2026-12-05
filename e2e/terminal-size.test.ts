@@ -29,7 +29,7 @@ describe.each([
       .nth(index)
       .and(app.page.getByRole("tab", { selected: true }));
   const visibleTerminals = () =>
-    app.page.locator(".xterm").filter({ visible: true });
+    app.page.locator(".terminal-view").filter({ visible: true });
 
   it("starts the window's first shell at its pane's size", async () => {
     await expectStartedAtPaneSize(app, await app.terminal());

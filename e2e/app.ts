@@ -15,6 +15,7 @@ import {
   type Locator,
   type Page,
 } from "playwright-core";
+import type { TerminalView } from "thrush";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
@@ -397,6 +398,9 @@ export function git(cwd: string, ...args: string[]): string {
 let terminalCount = 0;
 let commandCount = 0;
 
+/** A terminal pane's element, which holds the view that draws it */
+type TerminalElement = HTMLElement & { terminalView: TerminalView };
+
 /**
  * One terminal pane. It stays bound to the same pane when its tab is hidden or
  * the layout changes, because it tags the pane's element.
@@ -410,23 +414,36 @@ export class Terminal {
   /** The nth visible terminal in the active tab, in document order. */
   static async find(page: Page, index = 0): Promise<Terminal> {
     const id = String(++terminalCount);
-    const xterm = page.locator(".xterm").filter({ visible: true }).nth(index);
-    await xterm.evaluate((element, id) => {
+    const view = page
+      .locator(".terminal-view")
+      .filter({ visible: true })
+      .nth(index);
+    await view.evaluate((element, id) => {
       (element as HTMLElement).dataset.e2eTerminal ??= id;
     }, id);
-    const tag = await xterm.getAttribute("data-e2e-terminal");
+    const tag = await view.getAttribute("data-e2e-terminal");
     return new Terminal(
       page,
-      page.locator(`.xterm[data-e2e-terminal="${tag}"]`),
+      page.locator(`.terminal-view[data-e2e-terminal="${tag}"]`),
     );
   }
 
-  /** The terminal's visible rows, without trailing blanks. */
+  /**
+   * The terminal's last 200 lines of history and screen, without the blank
+   * rows below its last text. Its view draws them on a canvas, so they're read
+   * from the view its element holds.
+   */
   async text(): Promise<string> {
-    const rows = await this.locator
-      .locator(".xterm-rows > div")
-      .evaluateAll((divs) => divs.map((div) => div.textContent.trimEnd()));
-    return rows.join("\n").trimEnd();
+    return this.locator.evaluate((element) =>
+      (element as TerminalElement).terminalView.text(200),
+    );
+  }
+
+  /** The text selected in the terminal, or "" with nothing selected */
+  async selection(): Promise<string> {
+    return this.locator.evaluate(
+      (element) => (element as TerminalElement).terminalView.selection,
+    );
   }
 
   async waitForText(
@@ -448,7 +465,7 @@ export class Terminal {
   /** Whether keystrokes go to this terminal, without clicking it first. */
   async focused(): Promise<boolean> {
     return this.locator
-      .locator(".xterm-helper-textarea")
+      .locator("textarea")
       .evaluate((element) => element === document.activeElement);
   }
 
@@ -463,7 +480,7 @@ export class Terminal {
    * while it types, because the rest of the keys went somewhere else.
    */
   async type(text: string): Promise<void> {
-    const input = this.locator.locator(".xterm-helper-textarea");
+    const input = this.locator.locator("textarea");
     const enter = text.endsWith("\n");
     await input.focus();
     await this.page.keyboard.type(enter ? text.slice(0, -1) : text);

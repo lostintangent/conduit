@@ -4,7 +4,7 @@ import type {
   LayoutSplitNode,
   SplitDirection,
 } from "@features/workbench/model";
-import type { BrowserPane, Pane, TerminalPane } from "@shared/types/panes";
+import type { BrowserPane, Pane } from "@shared/types/panes";
 import type { Workspace } from "../../model";
 import { generateId } from "@shared/utils";
 import type {
@@ -35,17 +35,13 @@ export function convertTemplateToWorkspace(
 ): Workspace {
   const baseCwd = template.cwd || cwd || "";
 
-  // Maps template ID -> Internal Pane ID (for resolving references like cloneOf, devToolsFor)
+  // Maps template ID -> Internal Pane ID (for resolving devToolsFor)
   const templateIdToPaneId = new Map<string, string>();
-
-  // Maps command string -> Internal Pane ID (for cloneOf by command)
-  const commandToPaneId = new Map<string, string>();
 
   // Maps URL string -> Internal Pane ID (for devToolsFor by URL)
   const urlToPaneId = new Map<string, string>();
 
   // Store pending reference resolutions
-  const pendingClones: { pane: TerminalPane; targetTemplateId: string }[] = [];
   const pendingDevTools: { pane: BrowserPane; targetTemplateId: string }[] = [];
 
   let workspaceActiveTabId = "";
@@ -107,16 +103,6 @@ export function convertTemplateToWorkspace(
 
       if (inferredType === "terminal") {
         pane = createTerminalPane(paneNode, paneId, paneCwd);
-        // Register command for cloneOf lookup (first terminal with this command wins)
-        if (paneNode.command && !commandToPaneId.has(paneNode.command)) {
-          commandToPaneId.set(paneNode.command, paneId);
-        }
-        if (paneNode.cloneOf) {
-          pendingClones.push({
-            pane: pane as TerminalPane,
-            targetTemplateId: paneNode.cloneOf,
-          });
-        }
       } else if (inferredType === "browser") {
         pane = createBrowserPane(paneNode, paneId);
         // Register URL for devToolsFor lookup (first browser with this URL wins)
@@ -169,20 +155,6 @@ export function convertTemplateToWorkspace(
   });
 
   // Second pass: Resolve cross-pane references
-  for (const item of pendingClones) {
-    // First try explicit ID, then fall back to command string
-    const targetId =
-      templateIdToPaneId.get(item.targetTemplateId) ||
-      commandToPaneId.get(item.targetTemplateId);
-    if (targetId) {
-      item.pane.cloneOf = targetId;
-    } else {
-      console.warn(
-        `Could not resolve clone reference: ${item.targetTemplateId}`,
-      );
-    }
-  }
-
   for (const item of pendingDevTools) {
     // First try explicit ID, then fall back to URL string
     const targetId =

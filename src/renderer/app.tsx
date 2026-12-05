@@ -8,7 +8,7 @@ import { HyperTerminal } from "@features/workbench/components/layout/quick/Hyper
 import { QuickPanes } from "@features/workbench/components/layout/quick/QuickPanes";
 import { GlobalEditorContainer } from "@features/editor/components/GlobalEditorContainer";
 import { useDownloadToasts } from "@features/browser/components/useDownloadToasts";
-import { updateTerminalThemes } from "@features/terminal/client/xtermCache";
+import { updateTerminalThemes } from "@features/terminal/client/terminalViews";
 import { NotificationCenter } from "@features/workbench/components/NotificationCenter";
 import { AgentDialogs } from "@features/agents/components/AgentDialogs";
 import { QuickOpen } from "@features/workbench/components/palette/QuickOpen";

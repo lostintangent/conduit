@@ -113,18 +113,15 @@ async function restoreTabs(
     name?: string;
   },
 ) {
-  // Shared across all tabs to support cross-tab terminal cloning
-  const terminalSessions = new Map<
-    string,
-    Awaited<ReturnType<typeof api.terminal.create>>
-  >();
+  // The shells it started, to close if the rest can't start
+  const started: string[] = [];
 
   let workspaceTabs: Tab[];
   let pages: string[];
   try {
     workspaceTabs = await startTabs(
       workspace.tabs,
-      terminalSessions,
+      started,
       shownTerminals(
         workspace.tabs.find((tab) => tab.id === workspace.activeTabId),
       ),
@@ -132,9 +129,7 @@ async function restoreTabs(
     pages = await api.workspaces.stagePages(workspace.name ?? null);
   } catch (error) {
     await Promise.allSettled(
-      Array.from(terminalSessions.values(), ({ sessionId }) =>
-        api.terminal.close(sessionId),
-      ),
+      started.map((sessionId) => api.terminal.close(sessionId)),
     );
     throw error;
   }
@@ -150,12 +145,12 @@ async function restoreTabs(
 }
 
 /**
- * The terminals the window shows as it opens a workspace, by the pane whose
- * shell they share. The window may not be the size they were saved at, like
- * one that zooms to fill the screen only as it shows, and a shell that starts
- * wider than its pane leaves a stray line. So these start once their panes
- * have fit. The rest start at their saved size so their commands run, since
- * their panes can't fit until they're shown.
+ * The terminal panes the window shows as it opens a workspace. The window may
+ * not be the size they were saved at, like one that zooms to fill the screen
+ * only as it shows, and a shell that starts wider than its pane leaves a stray
+ * line. So these start once their panes have fit. The rest start at their
+ * saved size so their commands run, since their panes can't fit until they're
+ * shown.
  */
 function shownTerminals(tab: Workspace["tabs"][number] | undefined) {
   const shown = new Set<string>();
@@ -164,7 +159,7 @@ function shownTerminals(tab: Workspace["tabs"][number] | undefined) {
     if (node.type !== "pane" || node.collapsed) return;
     const pane = tab.panes.find((candidate) => candidate.id === node.paneId);
     if (pane?.type === "terminal") {
-      shown.add((pane as WorkspaceTerminalPane).cloneOf ?? pane.id);
+      shown.add(pane.id);
     }
   });
   return shown;
@@ -172,60 +167,32 @@ function shownTerminals(tab: Workspace["tabs"][number] | undefined) {
 
 async function startTabs(
   tabs: Workspace["tabs"],
-  terminalSessions: Map<
-    string,
-    Awaited<ReturnType<typeof api.terminal.create>>
-  >,
+  started: string[],
   shown: Set<string>,
 ) {
   const workspaceTabs: Tab[] = [];
   for (const workspaceTab of tabs) {
     const panes: Record<string, Pane> = {};
-    const restoreTerminalPane = async (pane: WorkspaceTerminalPane) => {
-      const cloneSourceId = pane.cloneOf ?? pane.id;
-      let session = terminalSessions.get(cloneSourceId);
-
-      if (!session) {
-        const command =
-          !pane.cloneOf && pane.command ? pane.command : undefined;
-
-        session = await api.terminal.create({
-          cwd: pane.cwd ?? undefined,
-          command,
-          ...(shown.has(cloneSourceId)
-            ? { waitForSize: true }
-            : { cols: pane.cols, rows: pane.rows }),
-        });
-        terminalSessions.set(cloneSourceId, session);
-      }
-
-      panes[pane.id] = {
-        ...(pane as Pane),
-        ...session,
-      };
-    };
-
     for (const pane of workspaceTab.panes) {
       if (pane.type !== "terminal") {
-        panes[pane.id] = {
-          ...(pane as Pane),
-        };
+        panes[pane.id] = { ...(pane as Pane) };
+        continue;
       }
-    }
 
-    const terminalPanes = workspaceTab.panes.filter(
-      (pane): pane is WorkspaceTerminalPane => pane.type === "terminal",
-    );
-
-    const normalTerminals = terminalPanes.filter((pane) => !pane.cloneOf);
-    const clonedTerminals = terminalPanes.filter((pane) => !!pane.cloneOf);
-
-    for (const pane of normalTerminals) {
-      await restoreTerminalPane(pane);
-    }
-
-    for (const pane of clonedTerminals) {
-      await restoreTerminalPane(pane);
+      // A clone, which Conduit no longer has, saved only the pane whose shell
+      // it showed, so it reopens as a shell of its own in its folder.
+      const { cloneOf: _cloneOf, ...saved } = pane as WorkspaceTerminalPane & {
+        cloneOf?: string;
+      };
+      const session = await api.terminal.create({
+        cwd: saved.cwd ?? undefined,
+        command: saved.command || undefined,
+        ...(shown.has(saved.id)
+          ? { waitForSize: true }
+          : { cols: saved.cols, rows: saved.rows }),
+      });
+      started.push(session.sessionId);
+      panes[saved.id] = { ...(saved as Pane), ...session };
     }
 
     const tab: Tab = {

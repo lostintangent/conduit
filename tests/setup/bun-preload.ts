@@ -1,7 +1,7 @@
 import type { Window as HappyDOMWindow } from "happy-dom";
 import path from "node:path";
 import { plugin } from "bun";
-import { afterAll, beforeEach } from "bun:test";
+import { afterAll, beforeEach, mock } from "bun:test";
 import { holdEarlyChildExits } from "./spawn";
 
 // Bun only sets NODE_ENV to "test" when it's unset, and a caller's
@@ -23,6 +23,10 @@ plugin({
     }));
   },
 });
+
+// Thrush fetches its wasm as it loads, which happy-dom can't, so tests get a
+// view that does nothing, which a test can mock again to watch its views.
+mock.module("thrush", () => ({ TerminalView: class {} }));
 
 // happy-dom doesn't load stylesheets, and by default it fails each one with an
 // `error` event, which React reports as uncaught for the stylesheets it manages

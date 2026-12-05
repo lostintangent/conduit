@@ -21,7 +21,6 @@ import { toggleFocusMode } from "@features/workbench/client/actions/focusMode";
 import { hasHyperTerminalFocus } from "@features/workbench/client/actions/hyperTerminal";
 import { enqueueNotification } from "@features/workbench/client/actions/notifications";
 import {
-  cloneTerminalPane,
   closePane,
   movePane,
   setPaneCollapsed,
@@ -779,27 +778,6 @@ export default [
       } else if (targetTabId && targetPaneId) {
         movePaneToTab(targetTabId, targetPaneId);
       }
-    },
-  },
-
-  // Pane: Clone
-  {
-    id: ApplicationCommands.PANE_CLONE,
-    title: "Clone Terminal",
-    description: "Create a clone of the active terminal",
-    category: "Pane",
-    when: When.and(paneActionsEnabled, activePaneType.equals("terminal")),
-    menu: {
-      id: MenuId.PaneContext,
-      group: "2_split",
-      when: activePaneType.equals("terminal"),
-      order: 5,
-    },
-    run: (context, tabId?: string, paneId?: string) => {
-      const targetTabId = tabId ?? context.activeTab?.id;
-      const targetPaneId = paneId ?? context.activePaneId;
-      if (!targetTabId || !targetPaneId) return;
-      cloneTerminalPane(targetTabId, targetPaneId);
     },
   },
 ] satisfies CommandDescriptor[];

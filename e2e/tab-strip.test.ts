@@ -274,7 +274,7 @@ describe("the tab strip", () => {
         '[data-testid="tree-container"], [data-testid="tree-container"] *',
     },
     Canvas: { shows: 'canvas[id^="canvas-"]', focuses: ":has(> div > canvas)" },
-    Terminal: { shows: ".xterm", focuses: ".xterm-helper-textarea" },
+    Terminal: { shows: ".terminal-view", focuses: ".terminal-view textarea" },
   };
   type Kind = keyof typeof panes;
 

@@ -325,18 +325,7 @@ panes:
 
 ### Pane References
 
-Use `cloneOf` and `devToolsFor` to reference other panes:
-
-**cloneOf (Terminals):** Creates a terminal that shares the PTY session with another terminal.
-
-```yaml
-panes:
-  - npm run dev # Source terminal
-  - cloneOf: npm run dev # References by command string
-    collapsed: true
-```
-
-**devToolsFor (Browsers):** Opens Chrome DevTools for another browser pane.
+Use `devToolsFor` to open Chrome DevTools for another browser pane:
 
 ```yaml
 panes:
@@ -344,14 +333,16 @@ panes:
   - devToolsFor: https://localhost:3000 # References by URL
 ```
 
-**Explicit IDs:** When command/URL references aren't available or unique, use explicit IDs:
+**Explicit IDs:** When a URL reference isn't available or unique, use explicit IDs:
 
 ```yaml
 panes:
-  - id: main-terminal
-    type: terminal
-  - cloneOf: main-terminal # References by explicit ID
+  - id: app
+    url: https://localhost:3000
+  - devToolsFor: app # References by explicit ID
 ```
+
+A template or saved workspace from before Conduit dropped clones may have a terminal with `cloneOf`. It opens as a terminal of its own in its folder.
 
 ### CWD Inheritance
 
@@ -413,7 +404,6 @@ type TerminalPane = {
   type: "terminal";
   cwd?: string | null;
   command?: string | null;
-  cloneOf?: string;
   cols?: number; // The PTY's size when it saved
   rows?: number;
 };
@@ -436,7 +426,7 @@ Converts a minimal YAML template into a fully-expanded workspace:
 2. **Generate IDs** - Create unique IDs for all panes and layout nodes
 3. **Infer types** - Determine pane types from properties
 4. **Flatten layout** - Convert nested structure to separate panes array + layout tree
-5. **Resolve references** - Map template IDs/commands/URLs to generated IDs for `cloneOf`/`devToolsFor`
+5. **Resolve references** - Map template IDs/URLs to generated IDs for `devToolsFor`
 6. **Apply defaults** - Set default values (`treeMode: "all"`, etc.)
 
 ```typescript
@@ -450,7 +440,7 @@ Converts a workspace to a minimal, human-readable template:
 1. **Scan references** - Identify panes that need IDs (referenced by others)
 2. **Hoist CWD** - Extract common CWD to tab level
 3. **Use string shorthand** - Convert simple panes to strings (`npm start`, `https://...`, `file://...`, `null`)
-4. **Prefer command/URL refs** - Use command strings for `cloneOf`, URLs for `devToolsFor`
+4. **Prefer URL refs** - Use URLs for `devToolsFor`
 5. **Use `panes:` at tab level** - Prefer `panes:` over `row:` for top-level layouts
 6. **Omit defaults** - Skip `active: true` for first tab/pane, omit inferable `type:`
 
@@ -464,7 +454,7 @@ const yaml = YAML.stringify(template);
 Converts renderer state to workspace format for persistence:
 
 1. **Convert pane storage** - Transform `Record<string, Pane>` to `Pane[]`
-2. **Serialize each pane in its feature** - `serializeTerminalPane` (`terminal/main/serialize.ts`) captures the command a terminal is running and its PTY's `cols` and `rows`, and drops `sessionId` and `title`, which only last while it runs. A clone saves only which pane it shows. `serializeBrowserPane` (`browser/main/serialize.ts`) saves the page's back/forward history as `navigation`, up to 6 pages on each side of the one showing, with each page's scroll position and form values, and drops `webContentsId`. A page that hasn't attached since it reopened keeps the history the open workspace saved it with. A browser pane keeps its `title` to label its tab until the page loads. Other panes save as they are.
+2. **Serialize each pane in its feature** - `serializeTerminalPane` (`terminal/main/serialize.ts`) captures the command a terminal is running and its PTY's `cols` and `rows`, and drops `sessionId` and `title`, which only last while it runs. `serializeBrowserPane` (`browser/main/serialize.ts`) saves the page's back/forward history as `navigation`, up to 6 pages on each side of the one showing, with each page's scroll position and form values, and drops `webContentsId`. A page that hasn't attached since it reopened keeps the history the open workspace saved it with. A browser pane keeps its `title` to label its tab until the page loads. Other panes save as they are.
 
 ```typescript
 const serializedTabs = await serializeTabs(tabs);

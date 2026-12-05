@@ -5,7 +5,7 @@ import {
 } from "@features/browser/client/webview";
 import { deleteCanvasState } from "@features/canvas/client/canvasStore";
 import { disposeEditorPane } from "@features/editor/components/EditorPaneAnchor";
-import { disposeSession } from "@features/terminal/client/xtermCache";
+import { disposeSession } from "@features/terminal/client/terminalViews";
 import {
   exitFocusMode,
   isFocusModeActive,
@@ -915,58 +915,26 @@ export function openCanvasPane(
   return pane.id;
 }
 
-export function cloneTerminalPane(
-  tabId: string,
-  paneId: string,
-  direction: SplitDirection = "row",
-  insertBefore = false,
-) {
-  // Note: This method is only expected to be called from the clone
-  // command, which is already guarded by checks for whether the pane
-  // can be cloned. So we're not repeating those checks here.
-  const tab = tabsAtom.get().find(({ id }) => id === tabId);
-  const sourcePane = tab?.panes[paneId] as TerminalPane | undefined;
-  if (!sourcePane) return;
-
-  insertPaneNextTo(
-    tabId,
-    paneId,
-    { ...sourcePane, id: generateId(), cloneOf: sourcePane.cloneOf ?? paneId },
-    direction,
-    insertBefore,
-  );
-}
-
 type RemovePaneOptions = {
   skipTerminalClose?: boolean;
 };
 
 /**
  * Lets go of what panes held once they've left `tabsAtom`: a browser's page,
- * a terminal's xterm, an editor and a canvas. A shell stays open while
- * another pane still shows it.
+ * a terminal's view and shell, an editor and a canvas.
  */
 export function disposePanes(
   panes: Pane[],
   { skipTerminalClose = false }: RemovePaneOptions = {},
 ) {
-  const shownSessions = new Set(
-    tabsAtom
-      .get()
-      .flatMap((tab) => Object.values(tab.panes))
-      .flatMap((pane) => (pane.type === "terminal" ? [pane.sessionId] : [])),
-  );
   for (const pane of panes) {
     switch (pane.type) {
       case "browser":
         getWebview(pane.id)?.remove();
         break;
       case "terminal":
-        disposeSession(pane.id);
-        if (!skipTerminalClose && !shownSessions.has(pane.sessionId)) {
-          shownSessions.add(pane.sessionId);
-          api.terminal.close(pane.sessionId);
-        }
+        disposeSession(pane.sessionId);
+        if (!skipTerminalClose) api.terminal.close(pane.sessionId);
         break;
       case "editor":
         disposeEditorPane(pane.id);

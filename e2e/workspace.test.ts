@@ -235,7 +235,9 @@ describe("workspaces", () => {
     // Every terminal the test has used is tagged.
     await until(
       async () =>
-        (await app.page.locator(".xterm[data-e2e-terminal]").count()) === 0,
+        (await app.page
+          .locator(".terminal-view[data-e2e-terminal]")
+          .count()) === 0,
       "the workspace's terminals to close",
     );
     await expectTerminalFocused("closing the workspace");

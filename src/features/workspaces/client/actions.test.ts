@@ -206,6 +206,73 @@ describe("openWorkspace", () => {
     ]);
   });
 
+  it("reopens a clone from before as a shell of its own in its folder", async () => {
+    terminalApi.create.mockResolvedValueOnce({
+      sessionId: "source-session",
+      title: "zsh",
+      cwd: "/tmp",
+    });
+    terminalApi.create.mockResolvedValueOnce({
+      sessionId: "clone-session",
+      title: "zsh",
+      cwd: "/tmp/app",
+    });
+    seed({
+      workspaces: [
+        {
+          name: "Work",
+          lastModified: 0,
+          activeTabId: "tab",
+          tabs: [
+            {
+              id: "tab",
+              name: "Tab",
+              panes: [
+                {
+                  id: "source",
+                  type: "terminal",
+                  cwd: "/tmp",
+                  command: "npm run dev",
+                },
+                // As a clone saved itself
+                {
+                  id: "clone",
+                  type: "terminal",
+                  cwd: "/tmp/app",
+                  cloneOf: "source",
+                } as Workspace["tabs"][number]["panes"][number],
+              ],
+              layout: {
+                id: "split",
+                type: "split",
+                direction: "row",
+                children: [
+                  { id: "node-source", type: "pane", paneId: "source" },
+                  { id: "node-clone", type: "pane", paneId: "clone" },
+                ],
+              },
+              activePaneId: "source",
+            },
+          ],
+        },
+      ],
+    });
+
+    await openWorkspace("Work");
+
+    expect(terminalApi.create.mock.calls).toEqual([
+      [{ cwd: "/tmp", command: "npm run dev", waitForSize: true }],
+      [{ cwd: "/tmp/app", command: undefined, waitForSize: true }],
+    ]);
+    expect(tabsAtom.get()[0].panes.clone).toEqual({
+      id: "clone",
+      type: "terminal",
+      cwd: "/tmp/app",
+      sessionId: "clone-session",
+      title: "zsh",
+    });
+  });
+
   it("saves the tabs it replaces first, and leaves them open when it can't restore", async () => {
     tabsAtom.set([{ ...editorTab("mine"), panes: {} } as unknown as Tab]);
     seed({
