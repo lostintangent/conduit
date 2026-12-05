@@ -43,6 +43,13 @@ function fakePty() {
   };
 }
 
+// A running shell takes its new size on the loop's next turn, which shouldn't
+// land in the next test
+afterEach(async () => {
+  vi.useRealTimers();
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
 describe("a terminal that waits for its size", () => {
   let pty: ReturnType<typeof fakePty>;
 
@@ -403,7 +410,6 @@ describe("a terminal's output", () => {
     pty.onExit.mock.calls[0][0]({ exitCode: 0 });
 
     expect(vi.mocked(emit).mock.calls.map(([event]) => event)).toEqual([
-      "resized",
       "data",
       "data",
       "exit",
@@ -413,14 +419,19 @@ describe("a terminal's output", () => {
 
   // zsh redraws its prompt for a new size from where it drew it for the old
   // one, so a view that drew that at the new size cleared the line above it.
-  it("sends a new size after what its shell wrote for the old one, without waiting", async () => {
+  it("sends a new size after what its shell wrote for the old one", async () => {
     const { id } = await createTerminal();
     resizeTerminal(id, 62, 24);
+    vi.advanceTimersByTime(0);
     vi.mocked(emit).mockClear();
 
     output("a");
-    output("b");
     resizeTerminal(id, 127, 24);
+    // Written before the resize, and read on the loop's next turn
+    output("b");
+    expect(pty.resize).not.toHaveBeenCalledWith(127, 24);
+
+    vi.advanceTimersByTime(0);
     expect(pty.resize).toHaveBeenLastCalledWith(127, 24);
     expect(vi.mocked(emit).mock.calls).toEqual([
       ["data", { sessionId: id, data: "a" }],
@@ -430,6 +441,7 @@ describe("a terminal's output", () => {
 
     // With nothing held, the size doesn't wait for the next 5 ms either
     resizeTerminal(id, 100, 30);
+    vi.advanceTimersByTime(0);
     expect(vi.mocked(emit).mock.calls).toHaveLength(4);
     expect(emit).toHaveBeenLastCalledWith("resized", {
       sessionId: id,
@@ -444,6 +456,7 @@ describe("a terminal's output", () => {
     vi.mocked(emit).mockClear();
 
     resizeTerminal(id, 127, 30);
+    vi.advanceTimersByTime(0);
     expect(vi.mocked(emit).mock.calls).toEqual([
       ["resized", { sessionId: id, cols: 80, rows: 24 }],
       ["data", { sessionId: id, data: "x" }],
@@ -459,7 +472,8 @@ describe("a terminal's output", () => {
     pty.resize.mockImplementation(() => {
       throw new Error("ioctl(2) failed, EBADF");
     });
-    expect(() => resizeTerminal(id, 90, 30)).toThrow("EBADF");
+    resizeTerminal(id, 90, 30);
+    expect(() => vi.advanceTimersByTime(0)).not.toThrow();
     expect(emit).toHaveBeenLastCalledWith("resized", {
       sessionId: id,
       cols: 90,
@@ -496,6 +510,8 @@ describe("a terminal's output", () => {
   it("holds a hidden shell's output for 250 ms, and sends it once the shell shows", async () => {
     const { id } = await createTerminal();
     resizeTerminal(id, 80, 24);
+    // The PTY takes its size on the loop's next turn
+    vi.advanceTimersByTime(0);
     setTerminalVisible(id, false);
 
     output("a");

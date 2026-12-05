@@ -354,33 +354,31 @@ describe("terminal and CLI", () => {
     expect(await pane.locator.count()).toBe(0);
   });
 
-  // zsh redraws its prompt for a new size from where it drew it at the old
-  // one. A view that drew it at the new size erased the line above, like the
-  // output of the command that closed the pane beside it.
+  // zsh redraws its prompt for a new size from where it drew it for the old
+  // one, so a view that drew a wrapped prompt anywhere else as its pane widened
+  // erased the line above it. The shell is idle at its prompt as its pane
+  // widens, since one that draws its prompt as its pane resizes may lay it out
+  // for either size, and nothing in its output says which.
   it("keeps the line above a prompt that wrapped before its pane widened", async () => {
-    const pane = await app.terminal();
-    // One column wider than the shell's pane, whatever its width
-    expect(
-      await pane.run(`setopt prompt_subst; PROMPT='\${(l:COLUMNS-2::w:)} %% '`),
-    ).toBe(0);
+    const beside = await app.terminal();
+    expect(await beside.run("conduit split right")).toBe(0);
+    await count(visibleTerminals(), 2, "visible terminals after a split");
+    // Its shell starts at its pane's size, so nothing resizes it as it draws
+    const pane = await app.terminal(1);
 
-    // The race was lost about two times in three
-    for (let i = 0; i < 5; i++) {
-      await pane.locator.click();
-      expect(await pane.run("conduit split right -t browser")).toBe(0);
-      await pane.locator.click();
-      await pane.type(
-        `conduit pane-close -p $(conduit pane-list -t browser | sed -n 's/.*"id": *"\\([^"]*\\)".*/\\1/p' | head -1); echo "kept-$((6 * 7))-${i}"\n`,
-      );
-      await count(
-        app.page.locator("webview"),
-        0,
-        "browser panes after a close",
-      );
-      // The shell redraws for its wider pane before it runs this
-      expect(await pane.run("true")).toBe(0);
-      expect(await pane.text()).toMatch(new RegExp(`^kept-42-${i}$`, "m"));
-    }
+    // One column wider than the shell's pane, whatever its width
+    await pane.type(
+      `setopt prompt_subst; PROMPT='\${(l:COLUMNS-2::w:)} %% '; echo "kept-$((6 * 7))"\n`,
+    );
+    const prompt = /\nkept-42\n(w+) %\s*$/;
+    const narrow = (await pane.waitForText(prompt)).match(prompt)![1].length;
+
+    await beside.locator.click();
+    await beside.type("conduit close\n");
+    await count(visibleTerminals(), 1, "visible terminal after a close");
+    expect(
+      await pane.waitForText(new RegExp(`\\nw{${narrow + 1},} %\\s*$`)),
+    ).toMatch(prompt);
 
     expect(await pane.run("unsetopt prompt_subst; PROMPT='%1~ %# '")).toBe(0);
   });

@@ -367,7 +367,12 @@ export function resizeTerminal(terminalId: string, cols: number, rows: number) {
   }
 
   const terminal = getTerminal(terminalId);
-  if (terminal && !terminal.isRendererReady) {
+  if (!terminal) {
+    // A pane whose shell exited still takes its new size
+    emit("resized", { sessionId: terminalId, cols, rows });
+    return;
+  }
+  if (!terminal.isRendererReady) {
     terminal.isRendererReady = true;
     if (terminal.bufferedOutput) {
       // The shell printed this for the size it started at
@@ -381,13 +386,23 @@ export function resizeTerminal(terminalId: string, cols: number, rows: number) {
       terminal.bufferedOutput = "";
     }
   }
-  // What the shell wrote for its old size goes out before the new size, rather
-  // than with its next coalesced output. A pane whose shell exited still takes
-  // its new size, as does one whose shell is exiting, whose resize throws once
-  // its PTY closed.
-  terminal?.flushOutput?.();
-  emit("resized", { sessionId: terminalId, cols, rows });
-  terminal?.pty.resize(cols, rows);
+  // What the shell wrote for its old size goes out before the new size. This
+  // IPC runs outside libuv's loop, whose next turn reads the PTY before it
+  // runs immediates, so the size waits for that read. That covers what the
+  // PTY held as the request came in, up to its 1 KB queue, unless the
+  // renderer's backlog paused reading. Output a shell lays out for its old
+  // size but writes after that, like a prompt it draws as its pane resizes,
+  // still draws at the new size, since nothing in it says which size it's for.
+  setImmediate(() => {
+    const terminal = getTerminal(terminalId);
+    terminal?.flushOutput?.();
+    emit("resized", { sessionId: terminalId, cols, rows });
+    try {
+      terminal?.pty.resize(cols, rows);
+    } catch {
+      // Its PTY closed as its shell exits, before its exit was reported
+    }
+  });
 }
 
 export async function killTerminal(terminalId: string) {
