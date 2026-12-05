@@ -5,7 +5,7 @@ import {
   useFocusWhenActive,
 } from "@/hooks/useFocusWhenActive";
 
-const dialogs: HTMLElement[] = [];
+const mounted: HTMLElement[] = [];
 
 function quickPane() {
   const dialog = document.createElement("div");
@@ -15,13 +15,13 @@ function quickPane() {
   const input = document.createElement("input");
   dialog.append(input);
   document.body.append(dialog);
-  dialogs.push(dialog);
+  mounted.push(dialog);
   return { dialog, input };
 }
 
 describe("useFocusWhenActive", () => {
   afterEach(() => {
-    dialogs.splice(0).forEach((dialog) => dialog.remove());
+    mounted.splice(0).forEach((element) => element.remove());
   });
 
   it("takes focus from a quick pane that another one opened in front of", async () => {
@@ -37,6 +37,29 @@ describe("useFocusWhenActive", () => {
     render(<ActivePane />);
 
     await waitFor(() => expect(document.activeElement).toBe(front.input));
+  });
+
+  // Like a terminal the user types in again as a pane it split off shows
+  it("leaves focus that moved elsewhere before its first frame", async () => {
+    const elsewhere = document.createElement("input");
+    const pane = document.createElement("div");
+    const input = document.createElement("input");
+    pane.append(input);
+    document.body.append(elsewhere, pane);
+    mounted.push(elsewhere, pane);
+    const paneRef = { current: pane };
+
+    const ActivePane = (): null => {
+      useFocusWhenActive(true, paneRef, () => input.focus());
+      return null;
+    };
+    render(<ActivePane />);
+    elsewhere.focus();
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   // Its focus trap gives the dialog focus when what had it goes away, e.g.

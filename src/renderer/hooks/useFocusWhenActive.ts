@@ -66,9 +66,10 @@ export function useFocusWhenActive(
 
     let frame = 0;
     let start = 0;
-    // Where focus was on the first try. Retries go on only while it's still
-    // there or lost, so they never take focus from where the user moved it.
-    let from: Element | null | undefined;
+    // Where focus was as the pane became active. Tries go on only while it's
+    // still there or lost, so they never take focus from where the user moved
+    // it, even before the pane's first frame.
+    let from: Element | null = null;
     const tryFocus = () => {
       const pane = paneRef.current;
       if (!pane) return;
@@ -78,8 +79,7 @@ export function useFocusWhenActive(
         (!!last?.isOutside && document.activeElement === last.element);
       if (hasFocus()) return;
       const current = document.activeElement;
-      if (from === undefined) from = current;
-      else if (current !== from && !isFocusLost(current)) return;
+      if (current !== from && !isFocusLost(current)) return;
 
       // A menu in a tab that was just hidden is closing, so its focus is lost
       const overlay = current?.closest(OVERLAY_SELECTOR);
@@ -113,7 +113,7 @@ export function useFocusWhenActive(
       }
     };
 
-    const focusFrom = (element?: Element | null, isNow = false) => {
+    const focusFrom = (element: Element | null, isNow = false) => {
       cancelAnimationFrame(frame);
       start = performance.now();
       from = element;
@@ -121,7 +121,7 @@ export function useFocusWhenActive(
       else frame = requestAnimationFrame(tryFocus);
     };
 
-    focusFrom();
+    focusFrom(document.activeElement);
     // A request only takes focus that was lost
     const request = (isNow: boolean) => focusFrom(null, isNow);
     // Keeps the most recently focused pane last in line, see `focusActivePane`

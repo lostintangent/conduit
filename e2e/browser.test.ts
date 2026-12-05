@@ -1430,6 +1430,55 @@ describe("browser automation from the CLI", () => {
     }
   });
 
+  // A busy window can draw a pane the CLI split off after the command returns,
+  // and the user is typing in the terminal again by then
+  it("leaves the keys in the terminal they went back to before a new pane first drew", async () => {
+    await terminal.locator.click();
+    const before = await conduit<Pane[]>("pane-list -t browser");
+    await app.page.evaluate(() => {
+      const { requestAnimationFrame, cancelAnimationFrame } = window;
+      const held = new Map<number, FrameRequestCallback>();
+      let handle = 0;
+      window.requestAnimationFrame = (callback) => {
+        held.set(--handle, callback);
+        return handle;
+      };
+      window.cancelAnimationFrame = (handle) => {
+        if (!held.delete(handle)) cancelAnimationFrame(handle);
+      };
+      Object.assign(window, {
+        releaseFrames: () => {
+          Object.assign(window, {
+            requestAnimationFrame,
+            cancelAnimationFrame,
+          });
+          held.forEach((callback) => requestAnimationFrame(callback));
+        },
+      });
+    });
+    try {
+      expect(await terminal.run("conduit split right -t browser")).toBe(0);
+      await terminal.locator.locator("textarea").focus();
+    } finally {
+      await app.page.evaluate(() =>
+        (window as unknown as { releaseFrames(): void }).releaseFrames(),
+      );
+    }
+    await app.page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+
+    expect(await terminal.focused()).toBe(true);
+    for (const pane of await conduit<Pane[]>("pane-list -t browser")) {
+      if (!before.some(({ id }) => id === pane.id)) {
+        await terminal.run(`conduit pane-close -p ${pane.id}`);
+      }
+    }
+  });
+
   it("had no uncaught errors or failed loads", () => {
     expect(app.pageErrors).toEqual([]);
     expect(app.failedRequests).toEqual([]);
