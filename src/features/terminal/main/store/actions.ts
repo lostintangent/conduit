@@ -20,7 +20,7 @@ const unsizedTerminals = new Map<string, UnsizedTerminal>();
 
 /**
  * Output for a pane that hasn't shown yet, like one in a background tab of a
- * restored workspace, keeps only about what xterm's 1,000 lines of scrollback
+ * restored workspace, keeps only about what Thrush's 1,000 lines of history
  * would. It's trimmed in batches, at a line break, so a flood doesn't copy it
  * on every read.
  */
@@ -39,8 +39,7 @@ const LINE_EDITOR_TIMEOUT_MS = 3_000;
 /**
  * A shell whose output gets this many characters ahead of what the renderer
  * has parsed pauses until the renderer is within the low watermark, so a
- * flood can't queue up behind a keystroke's echo or overflow xterm. These are
- * VS Code's values.
+ * keystroke's echo never waits behind a flood. These are VS Code's values.
  */
 const HIGH_WATERMARK = 100_000;
 const LOW_WATERMARK = 5_000;
