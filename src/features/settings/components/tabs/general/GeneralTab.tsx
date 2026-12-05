@@ -303,14 +303,6 @@ export function GeneralTab() {
           onChange={(checked) => updateSettings({ showTabState: checked })}
         />
 
-        <CheckboxSetting
-          id="showTerminalRuler"
-          label="Show terminal ruler"
-          description="Display a ruler in terminal panes"
-          checked={userSettings.showTerminalRuler}
-          onChange={(checked) => updateSettings({ showTerminalRuler: checked })}
-        />
-
         <div>
           <label className="text-sm text-tinted-foreground/60 block mb-2">
             Link target

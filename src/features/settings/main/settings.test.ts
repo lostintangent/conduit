@@ -39,17 +39,17 @@ describe("settings", () => {
 
   it("starts from the defaults and the home directory", () => {
     expect(settings.get()).toMatchObject({
-      showTerminalRuler: false,
+      showLaunchButton: false,
       terminalFontSize: 13,
       homeDirectory: home,
     });
   });
 
   it("saves only what differs from the defaults, for the next launch", async () => {
-    await settings.update(() => ({ showTerminalRuler: true, theme: "dark" }));
+    await settings.update(() => ({ showLaunchButton: true, theme: "dark" }));
 
-    expect(await onDisk()).toEqual({ showTerminalRuler: true });
-    expect(openSettings(() => home).get().showTerminalRuler).toBe(true);
+    expect(await onDisk()).toEqual({ showLaunchButton: true });
+    expect(openSettings(() => home).get().showLaunchButton).toBe(true);
   });
 
   // A renderer's change arrives as a copy, so it can't match by reference
@@ -80,9 +80,9 @@ describe("settings", () => {
     await rm(path.join(home, ".conduit"), { recursive: true });
 
     await expect(
-      settings.update(() => ({ showTerminalRuler: true })),
+      settings.update(() => ({ showLaunchButton: true })),
     ).rejects.toThrow("ENOENT");
-    expect(settings.get().showTerminalRuler).toBe(false);
+    expect(settings.get().showLaunchButton).toBe(false);
   });
 
   it("writes through a settings.json that links into the dotfiles repo", async () => {
@@ -91,11 +91,11 @@ describe("settings", () => {
     await writeFile(kept, "{}");
     await symlink(kept, file);
 
-    await settings.update(() => ({ showTerminalRuler: true }));
+    await settings.update(() => ({ showLaunchButton: true }));
 
     expect((await lstat(file)).isSymbolicLink()).toBe(true);
     expect(JSON.parse(await readFile(kept, "utf-8"))).toEqual({
-      showTerminalRuler: true,
+      showLaunchButton: true,
     });
   });
 
@@ -103,9 +103,9 @@ describe("settings", () => {
     settings.get();
     await writeFile(file, JSON.stringify({ theme: "light" }));
 
-    await settings.update(() => ({ showTerminalRuler: true }));
+    await settings.update(() => ({ showLaunchButton: true }));
 
-    expect(await onDisk()).toEqual({ theme: "light", showTerminalRuler: true });
+    expect(await onDisk()).toEqual({ theme: "light", showLaunchButton: true });
   });
 
   it("doesn't count its own writes as edits", async () => {
@@ -113,7 +113,7 @@ describe("settings", () => {
     stops.push(settings.watch(changed));
 
     await settings.update(() => ({ theme: "light" }));
-    await settings.update(() => ({ showTerminalRuler: true }));
+    await settings.update(() => ({ showLaunchButton: true }));
 
     expect(changed).not.toHaveBeenCalled();
   });
@@ -137,7 +137,7 @@ describe("settings", () => {
 
     expect(settings.get().theme).toBe("dark");
     await expect(
-      settings.update(() => ({ showTerminalRuler: true })),
+      settings.update(() => ({ showLaunchButton: true })),
     ).rejects.toThrow("settings.json doesn't parse");
     expect(await readFile(file, "utf-8")).toBe('{ "theme": "light", }');
   });

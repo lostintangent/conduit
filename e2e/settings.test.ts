@@ -35,15 +35,17 @@ describe("settings", () => {
     // The box turns on a moment after the click, so check() would race it.
     // This waits for the saved file instead.
     await app.page
-      .getByRole("checkbox", { name: "Show terminal ruler" })
+      .getByRole("checkbox", {
+        name: "Show launch button when in a repository",
+      })
       .click();
     await app.page.keyboard.press("Escape");
 
-    await until(() => onDisk().showTerminalRuler, "the ruler setting's save");
+    await until(() => onDisk().showLaunchButton, "the launch button's save");
     expect(onDisk()).toEqual({
       terminalFontSize: 14,
       theme: "light",
-      showTerminalRuler: true,
+      showLaunchButton: true,
     });
   });
 
@@ -81,17 +83,20 @@ describe("settings", () => {
     fs.writeFileSync(file, "{ not json");
 
     await app.page.getByRole("button", { name: "Settings" }).click();
-    const ruler = app.page.getByRole("checkbox", {
-      name: "Show terminal ruler",
+    const launchButton = app.page.getByRole("checkbox", {
+      name: "Show launch button when in a repository",
     });
-    expect(await ruler.isChecked()).toBe(true);
-    await ruler.click();
+    expect(await launchButton.isChecked()).toBe(true);
+    await launchButton.click();
 
     await app.page.getByText("Couldn't update settings").waitFor();
     await app.page.getByText("settings.json doesn't parse").waitFor();
-    // Turning the ruler off didn't save, so once the app re-reads its
+    // Turning the launch button off didn't save, so once the app re-reads its
     // settings, the box shows it still on.
-    await until(() => ruler.isChecked(), "the ruler's box to turn back on");
+    await until(
+      () => launchButton.isChecked(),
+      "the launch button's box to turn back on",
+    );
     expect(fs.readFileSync(file, "utf-8")).toBe("{ not json");
   });
 

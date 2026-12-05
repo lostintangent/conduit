@@ -49,7 +49,6 @@ export type UserSettings = {
   terminalFontFamily: string;
   terminalFontSize: number;
   terminalLinkTarget: TerminalLinkTarget;
-  showTerminalRuler: boolean;
   showTabState: boolean;
 
   // Editor settings
@@ -87,7 +86,6 @@ export const defaultSettings: Omit<UserSettings, "homeDirectory"> = {
   terminalFontFamily: '"Fira Code", Menlo, Monaco, "Courier New", monospace',
   terminalFontSize: 13,
   terminalLinkTarget: "pane",
-  showTerminalRuler: false,
   showTabState: true,
 
   useConduitAsEditor: true,

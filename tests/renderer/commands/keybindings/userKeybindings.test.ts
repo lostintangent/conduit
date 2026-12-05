@@ -38,7 +38,6 @@ function createMockConduit(
     onContextMenuAction: vi.fn(),
     onTabPositionChange: vi.fn(),
     onAlwaysShowTabsChange: vi.fn(),
-    onShowTerminalRulerChange: vi.fn(),
     hasSessions: vi.fn(),
     loadSessions: vi.fn(),
     saveSession: vi.fn(),

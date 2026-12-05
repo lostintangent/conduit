@@ -52,26 +52,26 @@ describe("settings", () => {
     const first = replies[0];
     const second = replies[1];
 
-    const ruler = update({ showTerminalRuler: true });
+    const launchButton = update({ showLaunchButton: true });
     const dim = update({ dimInactivePanes: true });
     expect(cached()).toMatchObject({
-      showTerminalRuler: true,
+      showLaunchButton: true,
       dimInactivePanes: true,
     });
 
-    first.resolve(testSettings({ showTerminalRuler: true }));
-    await ruler;
+    first.resolve(testSettings({ showLaunchButton: true }));
+    await launchButton;
     expect(cached()).toMatchObject({
-      showTerminalRuler: true,
+      showLaunchButton: true,
       dimInactivePanes: true,
     });
 
     second.resolve(
-      testSettings({ showTerminalRuler: true, dimInactivePanes: true }),
+      testSettings({ showLaunchButton: true, dimInactivePanes: true }),
     );
     await dim;
     expect(cached()).toMatchObject({
-      showTerminalRuler: true,
+      showLaunchButton: true,
       dimInactivePanes: true,
     });
   });
@@ -80,13 +80,13 @@ describe("settings", () => {
     (window as any).conduit = {
       settings: {
         update: () => Promise.reject(new Error("EACCES: permission denied")),
-        get: async () => testSettings({ showTerminalRuler: false }),
+        get: async () => testSettings({ showLaunchButton: false }),
       },
     };
 
-    await update({ showTerminalRuler: true });
+    await update({ showLaunchButton: true });
 
-    await vi.waitFor(() => expect(cached()?.showTerminalRuler).toBe(false));
+    await vi.waitFor(() => expect(cached()?.showLaunchButton).toBe(false));
     expect(notificationsAtom.get()).toMatchObject([
       {
         kind: "error",
