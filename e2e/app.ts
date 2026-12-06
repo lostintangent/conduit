@@ -579,6 +579,10 @@ export interface Conduit {
   pageErrors: string[];
   /** Requests from the window that failed since launch, like a missing asset. */
   failedRequests: string[];
+  /**
+   * Stops the app if it's still running, and removes its home, unless a
+   * relaunch has since taken that home and will remove it when it closes.
+   */
   close(): Promise<void>;
   /**
    * Stops the app the way a crash would, so it saves nothing on its way out,
@@ -618,6 +622,9 @@ export function isRunning(pid: number): boolean {
   }
 }
 
+/** The latest launch in each home, which is the one to remove it. */
+const homeOwners = new Map<string, object>();
+
 /** Every process whose environment has this home, wherever it's parented. */
 function processesUsing(home: string): number[] {
   const ps = execFileSync("ps", ["-axwwE", "-o", "pid=,command="], {
@@ -644,6 +651,8 @@ export async function launch(options: LaunchOptions): Promise<Conduit> {
   if (home === fs.realpathSync(os.homedir())) {
     throw new Error("Refusing to launch Conduit with your own home");
   }
+  const owner = {};
+  homeOwners.set(home, owner);
   const files = {
     // A prompt without the host name, which is long on CI runners. zsh erases
     // the line above a prompt that wrapped before its pane resized, which
@@ -807,7 +816,14 @@ export async function launch(options: LaunchOptions): Promise<Conduit> {
   }
 
   async function close() {
-    if (stopped) return;
+    if (!stopped) await stop();
+    if (homeOwners.get(home) !== owner) return;
+    homeOwners.delete(home);
+    if (!process.env.CONDUIT_E2E_KEEP)
+      fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  async function stop() {
     await saveWindow();
     saveLog();
     await browser?.close().catch(() => {});
@@ -824,8 +840,6 @@ export async function launch(options: LaunchOptions): Promise<Conduit> {
       5_000,
     ).catch(() => signalGroup("SIGKILL"));
     await waitForExit(tree);
-    if (!process.env.CONDUIT_E2E_KEEP)
-      fs.rmSync(home, { recursive: true, force: true });
   }
 
   try {

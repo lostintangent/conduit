@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isRunning, launch, until } from "./app";
+import { type Conduit, isRunning, launch, until } from "./app";
 
 /**
  * Where a click in the middle of each of an app's windows would land: on the
@@ -108,6 +108,29 @@ test("quits", () => app.quit(), 30_000);
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  // A file's last launch can be one that a test quit, like quick-pane's, and
+  // a relaunch in its home can outlive the launch that quit.
+  it.skipIf(!!process.env.CONDUIT_E2E_KEEP)(
+    "removes its home once it quits and closes, unless a relaunch has it",
+    async () => {
+      const first = await launch({ name: "launch-quit" });
+      let second: Conduit | undefined;
+      try {
+        await first.quit();
+        second = await launch({ name: "launch-relaunched", home: first.home });
+        await first.close();
+        expect(fs.existsSync(first.home)).toBe(true);
+
+        await second.quit();
+        await second.close();
+        expect(fs.existsSync(first.home)).toBe(false);
+      } finally {
+        await second?.close();
+        await first.close();
+      }
+    },
+  );
 
   // A run that ends without closing its app, like one where a test timed out
   // or afterAll threw, and one stopped with a Ctrl-C.
