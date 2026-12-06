@@ -27,6 +27,37 @@ const appPath =
 // the window's console, and a Playwright trace of its window.
 const artifactsDir = process.env.CONDUIT_E2E_ARTIFACTS;
 
+await takeMachineLock();
+
+/**
+ * Waits for any other run on this machine to finish, since two runs' windows
+ * fight over which one is key and take focus from each other mid-test. A
+ * child holds an flock until this process exits and closes its stdin, however
+ * that happens, so a run that crashed or was killed leaves no lock behind. A
+ * run that a test starts inherits its lock.
+ */
+async function takeMachineLock() {
+  if (process.env.CONDUIT_E2E_LOCKED) return;
+  const lock = "/tmp/conduit-e2e.lock";
+  const holder = spawn(
+    "/usr/bin/lockf",
+    ["-k", lock, "/bin/sh", "-c", "echo locked; read _"],
+    { stdio: ["pipe", "pipe", "inherit"] },
+  );
+  const waiting = setTimeout(
+    () => console.log(`Waiting for another e2e run to release ${lock}`),
+    1_000,
+  );
+  await new Promise((resolve, reject) => {
+    holder.stdout!.once("data", resolve);
+    holder.once("exit", () => reject(new Error(`Couldn't take ${lock}`)));
+  });
+  clearTimeout(waiting);
+  holder.stdout!.destroy();
+  holder.unref();
+  process.env.CONDUIT_E2E_LOCKED = "1";
+}
+
 // Variables that would point the app or its shells at your own config.
 const leakyEnv = [
   "ZDOTDIR",

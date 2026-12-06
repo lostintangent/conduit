@@ -13,6 +13,8 @@ Install Node 22.13 or newer, which Electron Forge needs, and [Bun](https://bun.s
 
 Each e2e launch gets its own temporary home and user data directory, and its app stops when the test run does, even one that times out or is stopped with Ctrl-C. `CONDUIT_E2E_KEEP=1` keeps them, and `CONDUIT_E2E_APP` points at another `Conduit.app`. `CONDUIT_E2E_ARTIFACTS=<dir>` saves each launch's last screenshot, app log and Playwright trace, and CI uploads these when a run fails.
 
+Only one e2e run goes at a time on a machine, since two runs' windows take focus from each other. A second run waits on `/tmp/conduit-e2e.lock` and says so, and the lock goes when the run holding it ends, however it ends.
+
 The tests drive their windows over CDP, so the harness sets `CONDUIT_E2E_IGNORE_MOUSE`, which makes the app's windows ignore the real mouse. Clicks and hovers go to whatever is under them, and your pointer, or a window opening under it, can't hover things mid-test.
 
 `bun run profile` profiles a realistic session in the packaged app: tab switches, a splitter drag, terminal echo and throughput, scrolling a browser pane, and idle CPU and memory per process. CI doesn't run it. Run it before and after a change and compare the summaries. It writes a summary, the raw results and CPU profiles of the tab switches and the splitter drag for DevTools to a temporary folder, or to `CONDUIT_PROFILE_OUT`. Its browser panes load real sites, so expect some noise.
