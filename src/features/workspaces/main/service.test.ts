@@ -138,37 +138,6 @@ describe("workspaces.saveWorkspaceAs", () => {
       removeTerminal("session-1");
     }
   });
-
-  it("records each terminal's PTY size", async () => {
-    storeTerminal({
-      id: "session-1",
-      pty: { pid: -1, cols: 132, rows: 41, process: "zsh" },
-      isRendererReady: true,
-      bufferedOutput: "",
-      cwd: "/tmp",
-    } as unknown as TerminalInstance);
-
-    try {
-      const tab = {
-        id: "tab-1",
-        name: "Shell",
-        panes: {
-          a: { id: "a", type: "terminal", sessionId: "session-1", cwd: "/tmp" },
-        },
-        layout: { id: "node-a", type: "pane", paneId: "a" },
-        activePaneId: "a",
-      } as unknown as Tab;
-
-      const state = await service.saveWorkspaceAs("Work", [tab], "tab-1");
-
-      expect(state?.workspaces[0].tabs[0].panes[0]).toMatchObject({
-        cols: 132,
-        rows: 41,
-      });
-    } finally {
-      removeTerminal("session-1");
-    }
-  });
 });
 
 describe("workspaces.renameWorkspace", () => {

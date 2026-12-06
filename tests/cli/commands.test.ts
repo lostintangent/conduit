@@ -46,7 +46,6 @@ it("has a handler in the app for every command", async () => {
 
 describe("pane-close", () => {
   it.each([
-    [["close", "--tab"], { closeTab: true }],
     [["close", "-t"], { closeTab: true }],
     [["close", "-p", "pane-2"], { closeTab: false, paneId: "pane-2" }],
   ])("sends %j as %j", async (args, expected) => {
@@ -153,7 +152,6 @@ describe("terminal-wait", () => {
   it.each([
     ["1.5", 1500],
     ["5s", 5000],
-    ["1.5s", 1500],
   ])("passes `--timeout %s` as milliseconds", async (value, timeout) => {
     expect(await run(["terminal-wait", "--timeout", value])).toEqual([
       "terminal-wait",

@@ -189,7 +189,7 @@ describe("autosave", () => {
     expect(change).not.toHaveBeenCalled();
   });
 
-  it("doesn't save while a page's icon loads, or when it settles on none", async () => {
+  it("doesn't save while a page's icon loads or settles on none, or as it plays sound or is muted", async () => {
     tabsAtom.set([page()]);
     await flush();
     saveWorkspace.mockClear();
@@ -198,19 +198,6 @@ describe("autosave", () => {
     tabsAtom.set([page({ icon: "loading" })]);
     vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
     tabsAtom.set([page()]);
-    vi.useRealTimers();
-
-    // The save it's asked for is the only one
-    await flush();
-    expect(saveWorkspace).toHaveBeenCalledTimes(1);
-  });
-
-  it("doesn't save when a page plays sound or is muted", async () => {
-    tabsAtom.set([page()]);
-    await flush();
-    saveWorkspace.mockClear();
-
-    vi.useFakeTimers();
     tabsAtom.set([page({ audible: true })]);
     tabsAtom.set([page({ audible: true, muted: true })]);
     waitOutDelay();

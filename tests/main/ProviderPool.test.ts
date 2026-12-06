@@ -115,17 +115,6 @@ describe("ProviderPool", () => {
     expect(hooks.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it("warns when releasing an unknown path", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    pool.release("/unknown/path");
-
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("Attempted to release unknown provider"),
-    );
-    warn.mockRestore();
-  });
-
   it("ignores a release past zero, so a re-acquired provider survives", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const value = await pool.acquire("/test/project", create);

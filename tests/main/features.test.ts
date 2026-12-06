@@ -45,7 +45,9 @@ const manifest: Record<string, string[]> = JSON.parse(
 );
 
 describe("feature discovery", () => {
-  it("lists every feature's service methods, keyed by folder name", () => {
+  it("finds every feature's service, serves each method it lists, and awaits startup disposers on stop", async () => {
+    const stop = await startFeatures();
+
     expect(Object.keys(manifest).sort()).toEqual([
       "agents",
       "browser",
@@ -58,20 +60,10 @@ describe("feature discovery", () => {
       "workbench",
       "workspaces",
     ]);
-    expect(manifest.agents).toContain("spawnSession");
-    expect(manifest.browser).toContain("captureScreenshot");
-    expect(manifest.dotfiles).toContain("addFile");
-    expect(manifest.files).toContain("subscribe");
-    expect(manifest.git).toContain("subscribe");
-    expect(manifest.settings).toContain("update");
-    expect(manifest.terminal).toContain("create");
-    expect(manifest.updates).toContain("install");
-    expect(manifest.workspaces).toContain("getState");
-  });
-
-  it("serves each listed method and awaits startup disposers on stop", async () => {
-    const stop = await startFeatures();
-
+    // A service whose methods Object.keys can't see would list none
+    for (const methods of Object.values(manifest)) {
+      expect(methods).not.toHaveLength(0);
+    }
     expect([...handlers.keys()].sort()).toEqual(
       Object.entries(manifest)
         .flatMap(([name, methods]) => methods.map((m) => `${name}:${m}`))

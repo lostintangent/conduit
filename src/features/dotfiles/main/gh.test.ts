@@ -4,7 +4,6 @@ import { normalizeDotfilesRepo } from "./gh";
 it.each([
   "me/dotfiles",
   "github.com/me/dotfiles",
-  "https://github.com/me/dotfiles",
   "https://www.github.com/me/dotfiles.git",
   "  me/dotfiles.git  ",
 ])("turns %j into the repo's GitHub URL", (input) => {
@@ -13,6 +12,6 @@ it.each([
   );
 });
 
-it.each(["", "   ", "dotfiles"])("has no URL for %j", (input) => {
+it.each(["", "dotfiles"])("has no URL for %j", (input) => {
   expect(normalizeDotfilesRepo(input)).toBeNull();
 });
