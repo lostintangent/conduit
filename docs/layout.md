@@ -1346,6 +1346,8 @@ After:
     └─ Pane C
 ```
 
+**Which pane takes over:** when the active pane closes, collapses or moves to another tab, the nearest other pane in its split becomes active. On a tie it's the one before it, and if its split has none, the search moves out through the splits around it. In a sibling split, it's the pane on the edge nearest the old one. Collapsed panes are skipped while any other pane is open. So closing Pane C in Example 1 activates Pane B, not the tab's first pane, Pane A.
+
 ### Activate Pane Operation
 
 Activating a pane sets it as the focused pane for the tab and may switch tabs or modes.

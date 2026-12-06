@@ -161,6 +161,62 @@ function findLayoutPath(
   return null;
 }
 
+/** A subtree's panes, nearest first to its start or end on `direction`'s axis */
+function* panesFromEdge(
+  node: LayoutNode,
+  direction: SplitDirection,
+  fromEnd: boolean,
+): Generator<LayoutPaneNode> {
+  if (node.type === "pane") {
+    yield node;
+    return;
+  }
+
+  const children =
+    fromEnd && node.direction === direction
+      ? [...node.children].reverse()
+      : node.children;
+  for (const child of children) {
+    yield* panesFromEdge(child, direction, fromEnd);
+  }
+}
+
+/**
+ * The pane that takes over from one leaving view: the nearest other pane in
+ * its split, the one before it on a tie, then outward through the splits
+ * around it. It skips collapsed panes while any other is open.
+ */
+function paneTakingOverFrom(
+  layout: LayoutNode,
+  paneId: string,
+): string | undefined {
+  const path =
+    findLayoutPath(
+      layout,
+      (node) => node.type === "pane" && node.paneId === paneId,
+    ) ?? [];
+  let collapsedPaneId: string | undefined;
+
+  for (const { parent, index } of [...path].reverse()) {
+    if (!parent) continue;
+    const siblings = parent.children;
+    for (let distance = 1; distance < siblings.length; distance += 1) {
+      for (const [sibling, fromEnd] of [
+        [siblings[index - distance], true],
+        [siblings[index + distance], false],
+      ] as const) {
+        if (!sibling) continue;
+        for (const pane of panesFromEdge(sibling, parent.direction, fromEnd)) {
+          if (!pane.collapsed) return pane.paneId;
+          collapsedPaneId ??= pane.paneId;
+        }
+      }
+    }
+  }
+
+  return collapsedPaneId;
+}
+
 export function setPaneCollapsed(
   tabId: string,
   paneId: string,
@@ -177,28 +233,14 @@ export function setPaneCollapsed(
       const tab = tabs.find(({ id }) => id === tabId);
       if (!tab) return;
 
-      walkLayout(tab.layout, ({ node, parent }) => {
+      walkLayout(tab.layout, ({ node }) => {
         if (node.type === "pane" && node.paneId === paneId) {
           if (collapsed) {
             node.collapsed = true;
 
             if (tab.activePaneId === paneId) {
-              // If the pane being minimized is then active
-              // pane, then let's find its first non-minimized
-              // sibling, and make that the active pane instead.
-              const siblingPaneId = parent?.children
-                .filter(
-                  (child) =>
-                    child.type === "pane" &&
-                    child.id !== node.id &&
-                    !child.collapsed,
-                )
-                .map((sibling) => findFirstPaneId(sibling))
-                .find(Boolean);
-
-              if (siblingPaneId) {
-                tab.activePaneId = siblingPaneId;
-              }
+              tab.activePaneId =
+                paneTakingOverFrom(tab.layout, paneId) ?? paneId;
             }
           } else {
             // When expanding a collapsed pane, we
@@ -511,7 +553,8 @@ export function detachPane(
 
         const newActivePaneId =
           tab.activePaneId === paneId
-            ? findFirstPaneId(newLayout)
+            ? (paneTakingOverFrom(tab.layout, paneId) ??
+              findFirstPaneId(newLayout))
             : tab.activePaneId;
 
         next.push({
@@ -969,7 +1012,8 @@ export function removePane(
       delete draft.panes[paneId];
       draft.layout = newLayout;
       if (draft.activePaneId === paneId) {
-        draft.activePaneId = findFirstPaneId(newLayout);
+        draft.activePaneId =
+          paneTakingOverFrom(tab.layout, paneId) ?? findFirstPaneId(newLayout);
       }
     }),
   );

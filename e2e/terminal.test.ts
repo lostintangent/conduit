@@ -354,6 +354,28 @@ describe("terminal and CLI", () => {
     expect(await pane.locator.count()).toBe(0);
   });
 
+  // The tab's first pane took the keys, so a second close could end an agent
+  // running there with no prompt
+  it("gives the keys to a closed pane's neighbor, not the tab's first pane", async () => {
+    const first = await app.terminal();
+    expect(await first.run("conduit split right")).toBe(0);
+    await count(visibleTerminals(), 2, "visible terminals after a split");
+    const middle = await app.terminal(1);
+    expect(await middle.run("conduit split right")).toBe(0);
+    await count(visibleTerminals(), 3, "visible terminals after two splits");
+
+    await (await app.terminal(2)).type("conduit close\n");
+    await count(visibleTerminals(), 2, "visible terminals after a close");
+    await until(
+      () => middle.focused(),
+      "the keys in the closed pane's neighbor",
+    );
+    expect(await first.focused()).toBe(false);
+
+    await middle.type("conduit close\n");
+    await count(visibleTerminals(), 1, "visible terminal after a second close");
+  });
+
   // zsh redraws its prompt for a new size from where it drew it for the old
   // one, so a view that drew a wrapped prompt anywhere else as its pane widened
   // erased the line above it. The shell is idle at its prompt as its pane

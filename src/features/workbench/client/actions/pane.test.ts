@@ -13,9 +13,11 @@ const { createTerminal, closeTerminal, spawnSession } = vi.hoisted(() => {
 
 import {
   closeAgentSessionPanes,
+  closePane,
   detachPane,
   dropPane,
   paneClosed,
+  setPaneCollapsed,
   splitPane,
   splitPaneWithAgentSession,
 } from "@features/workbench/client/actions/pane";
@@ -32,7 +34,12 @@ import {
   stripTabsAtom,
   tabsAtom,
 } from "@features/workbench/client/atoms";
-import type { LayoutNode, Pane, Tab } from "@features/workbench/model";
+import type {
+  LayoutNode,
+  Pane,
+  SplitDirection,
+  Tab,
+} from "@features/workbench/model";
 import { enableMapSet } from "immer";
 
 enableMapSet();
@@ -278,6 +285,87 @@ describe("closing panes", () => {
       ["other", ["other-page"]],
     ]);
     expect(closeTerminal).toHaveBeenCalledExactlyOnceWith("shell");
+  });
+});
+
+describe("the pane that takes over from the active one", () => {
+  const split = (
+    direction: SplitDirection,
+    ...children: LayoutNode[]
+  ): LayoutNode => ({
+    id: `split-${children.map(({ id }) => id).join("-")}`,
+    type: "split",
+    direction,
+    children,
+  });
+  const row = (...children: LayoutNode[]) => split("row", ...children);
+  const column = (...children: LayoutNode[]) => split("column", ...children);
+  const collapsed = (paneId: string): LayoutNode => ({
+    id: `node-${paneId}`,
+    type: "pane",
+    paneId,
+    collapsed: true,
+  });
+
+  const open = (layout: LayoutNode, activePaneId: string) =>
+    tabsAtom.set([
+      { ...makeTab("tab", ["a", "b", "c"]), layout, activePaneId },
+    ]);
+  const activePaneId = () => tabsAtom.get()[0].activePaneId;
+
+  beforeEach(() => {
+    setApplicationMode("normal");
+    activeTabIdAtom.set("tab");
+  });
+
+  it.each([
+    ["the pane before it", row(leaf("a"), leaf("b"), leaf("c")), "c", "b"],
+    [
+      "the pane after a first pane",
+      row(leaf("a"), leaf("b"), leaf("c")),
+      "a",
+      "b",
+    ],
+    [
+      "a pane in its own split before one beside it",
+      row(leaf("a"), column(leaf("b"), leaf("c"))),
+      "c",
+      "b",
+    ],
+    [
+      "the nearest pane of a split beside it",
+      row(row(leaf("a"), leaf("b")), leaf("c")),
+      "c",
+      "b",
+    ],
+    [
+      "an open pane before a collapsed one",
+      row(leaf("a"), collapsed("b"), leaf("c")),
+      "c",
+      "a",
+    ],
+  ])("is %s when it closes", (_, layout, closed, next) => {
+    open(layout, closed);
+
+    closePane("tab", closed);
+
+    expect(activePaneId()).toBe(next);
+  });
+
+  it("is the one beside it when it moves to another tab", () => {
+    open(row(leaf("a"), leaf("b"), leaf("c")), "c");
+
+    detachPane("tab", "c");
+
+    expect(activePaneId()).toBe("b");
+  });
+
+  it("is the one beside it when it collapses", () => {
+    open(row(leaf("a"), leaf("b"), leaf("c")), "c");
+
+    setPaneCollapsed("tab", "c", true);
+
+    expect(activePaneId()).toBe("b");
   });
 });
 
