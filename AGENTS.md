@@ -5,7 +5,7 @@ Conduit is a macOS-only Electron app that puts terminals, editors and browsers i
 ## Rules
 
 - Never launch a packaged Conduit directly, not even with `--version`, because it uses the real profile. Use `bun run e2e`, or an isolated launch with a temporary `HOME`, `--user-data-dir` and `--use-mock-keychain`.
-- Every bug fix comes with a test that fails without it. Tests wait for a signal, never a fixed sleep, and a flaky test gets a root cause, not a retry.
+- Every bug fix in Conduit comes with a test that fails without it. A dependency update that brings an upstream fix gets an ad hoc check instead, not a new test in the repo. Tests wait for a signal, never a fixed sleep, and a flaky test gets a root cause, not a retry.
 - Changes land on `main` as fast-forward pushes, once fmt, lint, both checks, the unit tests and the packaged e2e pass.
 - Commit messages are a short subject, a blank line, then what changed and why.
 - Stop every process you start, like probes, loops and servers, before you report, and check `ps` for leftovers. An orphaned loop skews everyone's timing and perf numbers.
