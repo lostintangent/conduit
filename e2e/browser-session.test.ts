@@ -118,7 +118,12 @@ describe("a page's new tabs and popups", () => {
     return inWebview(app.page.locator("webview").first(), script);
   }
 
-  /** Clicks an element in the first page the way the user would. */
+  /**
+   * Clicks an element in the first page the way the user would. The pointer
+   * goes there first, until the page sees it move. A window that hasn't drawn
+   * since its page changed renderers still sends input where the old one was,
+   * as a cold CI runner showed, and the click would be lost.
+   */
   async function click(
     selector: string,
     { button = "left", meta = false } = {},
@@ -132,8 +137,19 @@ describe("a page's new tabs and popups", () => {
         return { x: x + width / 2, y: y + height / 2 };
       })()`,
     );
+    const x = page.x + element.x;
+    const y = page.y + element.y;
+    await inPage(
+      "window.e2ePointer = false; addEventListener('pointermove', () => { window.e2ePointer = true }, { once: true }); true",
+    );
+    let moves = 0;
+    await until(async () => {
+      // A pointer that doesn't move sends no event
+      await app.page.mouse.move(x, y + (moves++ % 2));
+      return inPage<boolean>("window.e2ePointer");
+    }, "the page to see the pointer");
     if (meta) await app.page.keyboard.down("Meta");
-    await app.page.mouse.click(page.x + element.x, page.y + element.y, {
+    await app.page.mouse.click(x, y, {
       button: button as "left" | "middle",
     });
     if (meta) await app.page.keyboard.up("Meta");

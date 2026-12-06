@@ -305,6 +305,9 @@ describe("browser automation from the CLI", () => {
       await app.page.getByText("notes.txt").waitFor();
       await app.page.keyboard.press("Escape");
     } finally {
+      // Home again, since this folder's name makes a prompt that wraps in a
+      // narrow pane, and a resize could erase a later command's output.
+      await terminal.run("cd");
       fs.rmSync(project, { recursive: true, force: true });
     }
   });
