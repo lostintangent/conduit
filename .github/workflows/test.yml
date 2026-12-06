@@ -45,11 +45,18 @@ jobs:
       - name: Run tests
         run: bun run test
 
+  # Each shard packages the app and runs a third of the e2e files. Bun splits
+  # them by the times in e2e/timings.json, so the shards take about as long,
+  # and every file runs in one of them. A file with no time counts as average.
   e2e:
-    name: Run End-to-End Tests
+    name: Run End-to-End Tests (${{ matrix.shard }}/3)
     runs-on: macos-latest
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     steps:
       - name: Checkout code
@@ -72,7 +79,7 @@ jobs:
         run: bun run package
 
       - name: Run end-to-end tests
-        run: bun run e2e
+        run: bun run e2e --shard=${{ matrix.shard }}/3 --timings=timings.json
         env:
           CONDUIT_E2E_ARTIFACTS: ${{ runner.temp }}/e2e
 
@@ -80,5 +87,17 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e
+          name: e2e-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/e2e
+
+  # The one check that says whether all of e2e passed
+  e2e-result:
+    name: Run End-to-End Tests
+    if: always()
+    needs: e2e
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Check every shard passed
+        run: test "${{ needs.e2e.result }}" = success

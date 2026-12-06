@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "files": {
+    "agents.test.ts": 22381,
+    "browser-address.test.ts": 16792,
+    "browser-audio.test.ts": 30549,
+    "browser-cookies.test.ts": 20868,
+    "browser-downloads.test.ts": 10722,
+    "browser-find.test.ts": 10958,
+    "browser-icon.test.ts": 16571,
+    "browser-library.test.ts": 13089,
+    "browser-restore.test.ts": 83237,
+    "browser-session.test.ts": 28798,
+    "browser.test.ts": 90023,
+    "dotfiles.test.ts": 8680,
+    "editor-pane.test.ts": 46764,
+    "editor.test.ts": 19640,
+    "hyper-terminal.test.ts": 10427,
+    "launch.test.ts": 15867,
+    "quick-pane.test.ts": 38603,
+    "settings.test.ts": 9399,
+    "tab-strip.test.ts": 30113,
+    "terminal-size.test.ts": 21879,
+    "terminal.test.ts": 63757,
+    "until.test.ts": 211,
+    "window.test.ts": 24909,
+    "workspace.test.ts": 58536
+  }
+}
