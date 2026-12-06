@@ -144,24 +144,6 @@ describe("useContextMenu", () => {
       expect(getMenuContextBuilder).toHaveBeenCalledWith(MenuId.TabContext);
     });
 
-    it("should use PaneContext menu for pane context (with paneId)", async () => {
-      const mockContextBuilder = vi.fn();
-      (getMenuContextBuilder as any).mockReturnValue(mockContextBuilder);
-
-      const { result } = renderHook(() =>
-        useContextMenu({ canChangeTitle: () => true }),
-      );
-
-      const mockEvent = {
-        preventDefault: vi.fn(),
-        stopPropagation: vi.fn(),
-      } as any;
-
-      await result.current(mockEvent, "tab-1", "pane-1");
-
-      expect(getMenuContextBuilder).toHaveBeenCalledWith(MenuId.PaneContext);
-    });
-
     it("should filter menu items by when clauses", async () => {
       (getMenuContextBuilder as any).mockReturnValue(vi.fn());
 
@@ -312,7 +294,9 @@ describe("useContextMenu", () => {
 
       mockKeybindingRegistry.getKeybindingsForCommand.mockReturnValue([
         {
-          chords: [{ key: "Cmd+T" }],
+          chords: [
+            { ctrl: false, alt: false, shift: false, meta: true, key: "t" },
+          ],
         },
       ]);
 
@@ -332,8 +316,13 @@ describe("useContextMenu", () => {
       });
 
       expect(
-        mockKeybindingRegistry.getKeybindingsForCommand,
-      ).toHaveBeenCalledWith("command.test");
+        mockApi.workbench.showContextMenu.mock.calls[0][0].menuItems,
+      ).toContainEqual(
+        expect.objectContaining({
+          commandId: "command.test",
+          keybinding: "Cmd+T",
+        }),
+      );
     });
 
     it("should early return if tab not found", async () => {

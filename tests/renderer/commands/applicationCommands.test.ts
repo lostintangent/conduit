@@ -82,141 +82,15 @@ describe("applicationCommands", () => {
   });
 
   describe("registerApplicationCommands", () => {
-    it("should register all commands", () => {
+    it("registers each shared command ID exactly once, and no other", () => {
       registerApplicationCommands(mockRegistry);
 
-      expect(mockRegistry.registerCommand).toHaveBeenCalledTimes(83);
-
-      // View commands
-      expect(
-        registeredCommands.has(ApplicationCommands.VIEW_TOGGLE_FOCUS_MODE),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.VIEW_TOGGLE_DESIGN_MODE),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.VIEW_OPEN_KEYBINDINGS),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.VIEW_OPEN_PANE_ACTIONS),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.VIEW_SHOW_COMMAND_PALETTE),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.VIEW_RESET_LAYOUT),
-      ).toBe(true);
-
-      // Tab commands
-      expect(registeredCommands.has(ApplicationCommands.TAB_NEW)).toBe(true);
-      expect(registeredCommands.has(ApplicationCommands.TAB_CLOSE)).toBe(true);
-      expect(registeredCommands.has(ApplicationCommands.TAB_DUPLICATE)).toBe(
-        true,
+      const registered = vi
+        .mocked(mockRegistry.registerCommand)
+        .mock.calls.map(([command]) => command.id);
+      expect(registered.sort()).toEqual(
+        Object.values(ApplicationCommands).sort(),
       );
-      expect(
-        registeredCommands.has(ApplicationCommands.TAB_DUPLICATE_WITH_CWD),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.TAB_DUPLICATE_INTO_WORKTREE),
-      ).toBe(true);
-      expect(registeredCommands.has(ApplicationCommands.TAB_RENAME)).toBe(true);
-
-      // Workspace commands
-      expect(registeredCommands.has(ApplicationCommands.WORKSPACE_SAVE)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.WORKSPACE_RENAME)).toBe(
-        true,
-      );
-      expect(
-        registeredCommands.has(ApplicationCommands.WORKSPACE_DUPLICATE),
-      ).toBe(true);
-      expect(registeredCommands.has(ApplicationCommands.WORKSPACE_CLOSE)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.WORKSPACE_OPEN)).toBe(
-        true,
-      );
-
-      // Pane commands
-      expect(
-        registeredCommands.has(ApplicationCommands.PANE_OPEN_WEB_PAGE),
-      ).toBe(true);
-      expect(registeredCommands.has(ApplicationCommands.PANE_FOCUS)).toBe(true);
-      expect(registeredCommands.has(ApplicationCommands.PANE_COLLAPSE)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.PANE_EXPAND)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.PANE_CLOSE)).toBe(true);
-      expect(registeredCommands.has(ApplicationCommands.PANE_SPLIT_LEFT)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.PANE_SPLIT_RIGHT)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.PANE_SPLIT_TOP)).toBe(
-        true,
-      );
-      expect(
-        registeredCommands.has(ApplicationCommands.PANE_SPLIT_BOTTOM),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.PANE_SPLIT_LEFT_AGENT),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.PANE_SPLIT_RIGHT_AGENT),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.PANE_SPLIT_TOP_AGENT),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.PANE_SPLIT_BOTTOM_AGENT),
-      ).toBe(true);
-      expect(registeredCommands.has(ApplicationCommands.PANE_MOVE_LEFT)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.PANE_MOVE_RIGHT)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.PANE_MOVE_UP)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.PANE_MOVE_DOWN)).toBe(
-        true,
-      );
-      expect(registeredCommands.has(ApplicationCommands.PANE_MOVE_TO_TAB)).toBe(
-        true,
-      );
-
-      // Terminal commands
-      expect(
-        registeredCommands.has(ApplicationCommands.TERMINAL_OPEN_IN_VSCODE),
-      ).toBe(true);
-
-      // Agent commands
-      expect(registeredCommands.has(ApplicationCommands.AGENT_LAUNCH)).toBe(
-        true,
-      );
-      expect(
-        registeredCommands.has(ApplicationCommands.AGENT_MANAGE_SESSIONS),
-      ).toBe(true);
-      expect(
-        registeredCommands.has(ApplicationCommands.AGENT_MERGE_AND_CLOSE),
-      ).toBe(true);
-      expect(registeredCommands.has(ApplicationCommands.AGENT_TERMINATE)).toBe(
-        true,
-      );
-    });
-
-    it("should register commands with unique IDs", () => {
-      registerApplicationCommands(mockRegistry);
-
-      const commandIds = Array.from(registeredCommands.keys());
-      const uniqueIds = new Set(commandIds);
-
-      expect(commandIds.length).toBe(uniqueIds.size);
     });
 
     it("should assign correct categories to commands", () => {
@@ -749,21 +623,6 @@ describe("applicationCommands", () => {
         command.run(commandContext({ workspaceName: "my-workspace" }));
 
         expect(workspaceDialogAtom.get()).toBe("duplicate");
-      });
-    });
-
-    describe("WORKSPACE_CLOSE", () => {
-      it("should call handleCloseWorkspace when workspace name exists", () => {
-        const command = registeredCommands.get(
-          ApplicationCommands.WORKSPACE_CLOSE,
-        )!;
-        const mockContext = commandContext({
-          workspaceName: "my-workspace",
-        });
-
-        command.run(mockContext);
-
-        expect(closeWorkspace).toHaveBeenCalled();
       });
     });
 

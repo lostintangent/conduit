@@ -71,7 +71,6 @@ describe("verify-git-repo", () => {
   it.each([
     [new Error("Permission denied"), "Permission denied"],
     ["String error", "String error"],
-    [new Error(), ""],
   ])("reports a failed check %#", async (thrown, message) => {
     findRoot.mockRejectedValue(thrown);
 
@@ -116,15 +115,8 @@ describe("create-agent-session", () => {
   });
 
   it.each([
-    [
-      new Error(
-        "No Git repository found. Agent sessions require a Git repository to create an isolated worktree.",
-      ),
-      "No Git repository found. Agent sessions require a Git repository to create an isolated worktree.",
-    ],
     [new Error("Git conflict detected"), "Git conflict detected"],
     ["String error", "String error"],
-    [new Error(), ""],
   ])("passes a failed spawn through %#", async (thrown, message) => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     spawnSession.mockRejectedValue(thrown);

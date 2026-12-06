@@ -40,20 +40,6 @@ describe("ContextKeyService", () => {
       dispose();
     });
 
-    it("should notify multiple listeners", () => {
-      let count = 0;
-
-      const dispose1 = service.onDidChangeContext(() => count++);
-      const dispose2 = service.onDidChangeContext(() => count++);
-
-      service.setGlobal("key", "value");
-
-      expect(count).toBe(2);
-
-      dispose1();
-      dispose2();
-    });
-
     it("should not notify when the value is unchanged", () => {
       let count = 0;
       service.onDidChangeContext(() => count++);

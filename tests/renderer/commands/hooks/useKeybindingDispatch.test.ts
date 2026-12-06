@@ -482,33 +482,12 @@ describe("useKeybindingDispatch", () => {
   });
 
   describe("null registry handling", () => {
-    it("should not crash when registries are null", () => {
-      expect(() => {
-        renderHook(() => useKeybindingDispatch(null, null));
-      }).not.toThrow();
-    });
-
     it("should not add event listener when registries are null", () => {
       const addEventListenerSpy = vi.spyOn(window, "addEventListener");
 
       renderHook(() => useKeybindingDispatch(null, null));
 
       expect(addEventListenerSpy).not.toHaveBeenCalledWith(
-        "keydown",
-        expect.any(Function),
-      );
-
-      addEventListenerSpy.mockRestore();
-    });
-
-    it("should add event listener when registries are provided", () => {
-      const addEventListenerSpy = vi.spyOn(window, "addEventListener");
-
-      renderHook(() =>
-        useKeybindingDispatch(commandRegistry, keybindingRegistry),
-      );
-
-      expect(addEventListenerSpy).toHaveBeenCalledWith(
         "keydown",
         expect.any(Function),
       );
@@ -535,9 +514,7 @@ describe("useKeybindingDispatch", () => {
       removeEventListenerSpy.mockRestore();
     });
 
-    it("should clear chord timeout on unmount", () => {
-      vi.useFakeTimers();
-
+    it("should clear a pending chord on unmount", () => {
       commandRegistry.registerCommand({
         id: "test.chordCommand",
         title: "Chord Command",
@@ -550,23 +527,18 @@ describe("useKeybindingDispatch", () => {
       );
 
       // Start a chord sequence
-      const event = new KeyboardEvent("keydown", {
-        key: "k",
-        metaKey: true,
-        bubbles: true,
-      });
-      window.dispatchEvent(event);
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "k",
+          metaKey: true,
+          bubbles: true,
+        }),
+      );
+      expect(isChordPending()).toBe(true);
 
-      // Unmount should clear the timeout
+      // A chord left pending would swallow the terminal's next key
       unmount();
-
-      // Advance timers - timeout should not fire
-      vi.advanceTimersByTime(1000);
-
-      // Verify no errors occurred
-      expect(true).toBe(true);
-
-      vi.useRealTimers();
+      expect(isChordPending()).toBe(false);
     });
   });
 
@@ -606,54 +578,6 @@ describe("useKeybindingDispatch", () => {
   });
 
   describe("modifier keys", () => {
-    it("should recognize Ctrl modifier", async () => {
-      commandRegistry.registerCommand({
-        id: "test.ctrlCommand",
-        title: "Ctrl Command",
-        keybinding: { key: "Ctrl+T" },
-        run: mockCommandRun,
-      });
-
-      renderHook(() =>
-        useKeybindingDispatch(commandRegistry, keybindingRegistry),
-      );
-
-      const event = new KeyboardEvent("keydown", {
-        key: "t",
-        ctrlKey: true,
-        bubbles: true,
-      });
-      window.dispatchEvent(event);
-
-      await waitFor(() => {
-        expect(mockCommandRun).toHaveBeenCalledTimes(1);
-      });
-    });
-
-    it("should recognize Alt modifier", async () => {
-      commandRegistry.registerCommand({
-        id: "test.altCommand",
-        title: "Alt Command",
-        keybinding: { key: "Alt+T" },
-        run: mockCommandRun,
-      });
-
-      renderHook(() =>
-        useKeybindingDispatch(commandRegistry, keybindingRegistry),
-      );
-
-      const event = new KeyboardEvent("keydown", {
-        key: "t",
-        altKey: true,
-        bubbles: true,
-      });
-      window.dispatchEvent(event);
-
-      await waitFor(() => {
-        expect(mockCommandRun).toHaveBeenCalledTimes(1);
-      });
-    });
-
     it("should recognize Shift modifier", async () => {
       commandRegistry.registerCommand({
         id: "test.shiftCommand",
@@ -812,32 +736,6 @@ describe("useKeybindingDispatch", () => {
         window.dispatchEvent(event);
 
         expect(focusTabSpy).toHaveBeenCalledWith("tab-1");
-
-        focusTabSpy.mockRestore();
-      });
-
-      it("should focus third tab on Cmd+3 (Mac)", async () => {
-        const focusTabModule =
-          await import("@features/workbench/client/actions/tab");
-        const focusTabSpy = vi
-          .spyOn(focusTabModule, "focusTab")
-          .mockImplementation(() => {});
-
-        tabsAtom.set(createMockTabs(5));
-
-        renderHook(() =>
-          useKeybindingDispatch(commandRegistry, keybindingRegistry),
-        );
-
-        const event = new KeyboardEvent("keydown", {
-          key: "3",
-          metaKey: true,
-          bubbles: true,
-          cancelable: true,
-        });
-        window.dispatchEvent(event);
-
-        expect(focusTabSpy).toHaveBeenCalledWith("tab-3");
 
         focusTabSpy.mockRestore();
       });

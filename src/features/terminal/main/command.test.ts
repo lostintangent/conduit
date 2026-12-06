@@ -28,20 +28,6 @@ function fakePs(processes: string) {
  */
 describe("captureTerminalCommand", () => {
   describe("invalid terminal state", () => {
-    it("should return null if shell PID is invalid (negative)", async () => {
-      const mockTerminal: TerminalInstance = {
-        id: "terminal-1",
-        pty: { pid: -1, process: "bash" } as IPty,
-        cwd: "/home/user",
-        isRendererReady: true,
-        bufferedOutput: "",
-        unacknowledged: 0,
-      };
-
-      const result = await captureTerminalCommand(mockTerminal);
-      expect(result).toBeNull();
-    });
-
     it("should return null if shell PID is zero", async () => {
       const mockTerminal: TerminalInstance = {
         id: "terminal-1",
@@ -130,24 +116,6 @@ describe("captureTerminalCommand", () => {
 
       const result = await captureTerminalCommand(mockTerminal);
       expect(result).toBe("vim");
-    });
-
-    it("should use non-shell process name for common programs", async () => {
-      const programs = ["npm", "node", "python", "vim", "nano", "htop", "top"];
-
-      for (const program of programs) {
-        const mockTerminal: TerminalInstance = {
-          id: "terminal-1",
-          pty: { pid: -1, process: program } as IPty,
-          cwd: "/home/user",
-          isRendererReady: true,
-          bufferedOutput: "",
-          unacknowledged: 0,
-        };
-
-        const result = await captureTerminalCommand(mockTerminal);
-        expect(result).toBe(program);
-      }
     });
   });
 

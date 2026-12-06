@@ -79,25 +79,6 @@ describe("translateFilePath", () => {
     expect(result).toBe("/home/user/other-project/src/index.ts");
   });
 
-  it("should handle nested directories correctly", () => {
-    const result = translateFilePath(
-      "/home/user/project/src/components/Button.tsx",
-      "/home/user/project",
-      "/tmp/worktree",
-    );
-    expect(result).toBe("/tmp/worktree/src/components/Button.tsx");
-  });
-
-  it("should handle paths without trailing slashes", () => {
-    // Standard case without trailing slashes
-    const result = translateFilePath(
-      "/home/user/project/file.ts",
-      "/home/user/project",
-      "/home/user/other",
-    );
-    expect(result).toBe("/home/user/other/file.ts");
-  });
-
   it("should not translate file that partially matches source CWD", () => {
     // File path starts with source CWD string but is not inside it
     const result = translateFilePath(
@@ -178,64 +159,6 @@ describe("duplicateTab", () => {
 
     expect(newTabs).toHaveLength(2);
     expect(newTabs[1].name).toBe("My Tab 2");
-  });
-
-  it("should duplicate a tab with multiple panes", async () => {
-    const sourceTab: Tab = {
-      id: "tab-1",
-      name: "Split View",
-      activePaneId: "pane-1",
-      panes: {
-        "pane-1": {
-          id: "pane-1",
-          type: "terminal",
-          sessionId: "session-1",
-          cwd: "/home/user/project",
-          title: "npm",
-        },
-        "pane-2": {
-          id: "pane-2",
-          type: "terminal",
-          sessionId: "session-2",
-          cwd: "/home/user/project",
-          title: "bash",
-        },
-      },
-      layout: {
-        id: "layout-1",
-        type: "split",
-        direction: "row",
-        children: [
-          { id: "layout-2", type: "pane", paneId: "pane-1" },
-          { id: "layout-3", type: "pane", paneId: "pane-2" },
-        ],
-      },
-    };
-
-    tabsAtom.set([sourceTab]);
-    mockApi.terminal.captureCommand.mockResolvedValue(null);
-    mockApi.terminal.create
-      .mockResolvedValueOnce({
-        sessionId: "session-3",
-        cwd: "/home/user/project",
-        title: "npm",
-      })
-      .mockResolvedValueOnce({
-        sessionId: "session-4",
-        cwd: "/home/user/project",
-        title: "bash",
-      });
-
-    const result = await duplicateTab("tab-1");
-
-    expect(result).not.toBeNull();
-    expect(mockApi.terminal.captureCommand).toHaveBeenCalledTimes(2);
-    expect(mockApi.terminal.create).toHaveBeenCalledTimes(2);
-
-    const newTabs = tabsAtom.get();
-
-    expect(newTabs).toHaveLength(2);
-    expect(Object.keys(newTabs[1].panes)).toHaveLength(2);
   });
 
   it("starts every copied terminal once the copy has fit, with collapsed panes expanded", async () => {
@@ -532,7 +455,7 @@ describe("duplicateTab", () => {
     expect(newTabs[3].id).toBe("tab-3");
   });
 
-  it("should preserve active pane mapping", async () => {
+  it("copies every pane, keeping the source's active pane active", async () => {
     const sourceTab: Tab = {
       id: "tab-1",
       activePaneId: "pane-2",
@@ -579,16 +502,13 @@ describe("duplicateTab", () => {
 
     await duplicateTab("tab-1");
 
-    const newTabs = tabsAtom.get();
-
-    // The duplicated tab should have the same active pane (by position)
-    const newTab = newTabs[1];
-    const newPaneIds = Object.keys(newTab.panes);
-
-    // The second pane should be active (matching source tab's activePaneId position)
-    expect(newPaneIds).toHaveLength(2);
-    // Since we're mapping pane IDs, the active pane should be the one that corresponds to pane-2
-    expect(newTab.activePaneId).toBeDefined();
+    const copy = tabsAtom.get()[1];
+    expect(mockApi.terminal.captureCommand).toHaveBeenCalledTimes(2);
+    expect(Object.keys(copy.panes)).toHaveLength(2);
+    // The copy of pane-2, the source's active pane, is active
+    expect(copy.layout).toMatchObject({
+      children: [{}, { paneId: copy.activePaneId }],
+    });
   });
 
   it("should preserve layout structure with nested splits", async () => {
@@ -743,83 +663,6 @@ describe("duplicateTab", () => {
     expect(mockApi.terminal.create).toHaveBeenCalledWith({
       cwd: "/home/user/project",
       command: "npm run dev",
-      waitForSize: true,
-    });
-  });
-
-  it("should handle terminals with no active command during duplication", async () => {
-    const sourceTab: Tab = {
-      id: "tab-1",
-      activePaneId: "pane-1",
-      panes: {
-        "pane-1": {
-          id: "pane-1",
-          type: "terminal",
-          sessionId: "session-1",
-          cwd: "/home/user",
-          title: "bash",
-        },
-      },
-      layout: {
-        id: "layout-1",
-        type: "pane",
-        paneId: "pane-1",
-      },
-    };
-
-    tabsAtom.set([sourceTab]);
-    mockApi.terminal.captureCommand.mockResolvedValue(null);
-    mockApi.terminal.create.mockResolvedValue({
-      sessionId: "session-2",
-      cwd: "/home/user",
-      title: "bash",
-    });
-
-    const result = await duplicateTab("tab-1");
-
-    expect(result).not.toBeNull();
-
-    // Verify command capture was attempted
-    expect(mockApi.terminal.captureCommand).toHaveBeenCalledWith("session-1");
-
-    // Verify no command was sent (terminal was idle)
-    expect(mockApi.terminal.input).not.toHaveBeenCalled();
-  });
-
-  it("should add newline to commands that don't have one", async () => {
-    const sourceTab: Tab = {
-      id: "tab-1",
-      activePaneId: "pane-1",
-      panes: {
-        "pane-1": {
-          id: "pane-1",
-          type: "terminal",
-          sessionId: "session-1",
-          cwd: "/home/user",
-          title: "bash",
-        },
-      },
-      layout: {
-        id: "layout-1",
-        type: "pane",
-        paneId: "pane-1",
-      },
-    };
-
-    tabsAtom.set([sourceTab]);
-    mockApi.terminal.captureCommand.mockResolvedValue("top");
-    mockApi.terminal.create.mockResolvedValue({
-      sessionId: "session-2",
-      cwd: "/home/user",
-      title: "bash",
-    });
-
-    await duplicateTab("tab-1");
-
-    // Command should be passed to terminal.create (without newline - the IPC layer handles execution)
-    expect(mockApi.terminal.create).toHaveBeenCalledWith({
-      cwd: "/home/user",
-      command: "top",
       waitForSize: true,
     });
   });

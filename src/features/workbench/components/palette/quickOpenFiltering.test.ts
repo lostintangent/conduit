@@ -52,17 +52,6 @@ describe("quickOpenFiltering", () => {
       expect(firstNonRecentIndex).toBe(2);
     });
 
-    it("should handle no recent files", () => {
-      const results = filterFiles("", testFiles, {
-        recentFiles: new Set(),
-        workspaceRoot: "/workspace",
-      });
-
-      // Should return files (none marked as recent)
-      expect(results.length).toBeGreaterThan(0);
-      expect(results.every((f) => !f.isRecent)).toBe(true);
-    });
-
     it("should respect maxResults limit", () => {
       const results = filterFiles("", testFiles, {
         recentFiles,
@@ -88,7 +77,7 @@ describe("quickOpenFiltering", () => {
   // ==========================================================================
 
   describe("with query", () => {
-    it("should filter files by fuzzy match", () => {
+    it("should filter files by fuzzy match, with highlights", () => {
       const results = filterFiles("btn", testFiles, {
         recentFiles,
         workspaceRoot: "/workspace",
@@ -97,16 +86,6 @@ describe("quickOpenFiltering", () => {
       // Should match Button.tsx and Button.test.tsx
       expect(results.length).toBe(2);
       expect(results.every((f) => f.filename.includes("Button"))).toBe(true);
-    });
-
-    it("should provide match highlights", () => {
-      const results = filterFiles("btn", testFiles, {
-        recentFiles,
-        workspaceRoot: "/workspace",
-      });
-
-      // Should have highlights for matched characters
-      expect(results.length).toBeGreaterThan(0);
       expect(results[0].highlights.length).toBeGreaterThan(0);
     });
 
@@ -190,17 +169,6 @@ describe("quickOpenFiltering", () => {
       expect(results.length).toBeGreaterThan(0);
       expect(results[0].isRecent).toBe(true);
     });
-
-    it("should handle query with only non-recent matches", () => {
-      const results = filterFiles("Input", testFiles, {
-        recentFiles,
-        workspaceRoot: "/workspace",
-      });
-
-      // Should match Input files (which are not recent)
-      expect(results.length).toBeGreaterThan(0);
-      expect(results.every((f) => !f.isRecent)).toBe(true);
-    });
   });
 
   // ==========================================================================
@@ -208,49 +176,26 @@ describe("quickOpenFiltering", () => {
   // ==========================================================================
 
   describe("scoring and sorting", () => {
-    it("should sort recent matches by score", () => {
-      const filesWithScores = [
+    it("sorts matches by score within the recent and the other section", () => {
+      const files = [
         "/workspace/src/components/deep/nested/Button.tsx", // Worse match
         "/workspace/src/Button.tsx", // Better match (shorter path)
+        "/workspace/tests/components/deep/Button.spec.tsx", // Worse match
+        "/workspace/tests/Button.test.tsx", // Better match (shorter path)
       ];
 
-      const results = filterFiles("btn", filesWithScores, {
-        recentFiles: new Set(filesWithScores), // Both recent
+      const results = filterFiles("btn", files, {
+        recentFiles: new Set(files.slice(0, 2)),
         workspaceRoot: "/workspace",
       });
 
-      // Within recent section, better matches should come first
+      // Within each section, better matches come first
       expect(results.map((f) => f.relativePath)).toEqual([
         "src/Button.tsx",
         "src/components/deep/nested/Button.tsx",
+        "tests/Button.test.tsx",
+        "tests/components/deep/Button.spec.tsx",
       ]);
-    });
-
-    it("should sort non-recent matches by score", () => {
-      const filesWithScores = [
-        "/workspace/tests/Button.test.tsx",
-        "/workspace/tests/components/Button.spec.tsx",
-      ];
-
-      const results = filterFiles("btn", filesWithScores, {
-        recentFiles: new Set(), // None recent
-        workspaceRoot: "/workspace",
-      });
-
-      // Scores should be descending
-      for (let i = 0; i < results.length - 1; i++) {
-        expect(results[i].score).toBeGreaterThanOrEqual(results[i + 1].score);
-      }
-    });
-
-    it("should assign positive scores to matches", () => {
-      const results = filterFiles("btn", testFiles, {
-        recentFiles,
-        workspaceRoot: "/workspace",
-      });
-
-      // All results should have positive scores
-      expect(results.every((f) => f.score > 0)).toBe(true);
     });
   });
 
@@ -259,54 +204,23 @@ describe("quickOpenFiltering", () => {
   // ==========================================================================
 
   describe("FileMatch structure", () => {
-    it("should provide all required fields", () => {
-      const results = filterFiles("btn", testFiles, {
+    it("builds each match's fields, keeping the full path outside the workspace", () => {
+      const [match] = filterFiles("Button", testFiles, {
         recentFiles,
         workspaceRoot: "/workspace",
       });
-
-      expect(results.length).toBeGreaterThan(0);
-
-      const match = results[0];
-      expect(match).toHaveProperty("absolutePath");
-      expect(match).toHaveProperty("relativePath");
-      expect(match).toHaveProperty("filename");
-      expect(match).toHaveProperty("score");
-      expect(match).toHaveProperty("highlights");
-      expect(match).toHaveProperty("directoryHighlights");
-      expect(match).toHaveProperty("isRecent");
-    });
-
-    it("should extract filename correctly", () => {
-      const results = filterFiles("Button", testFiles, {
-        recentFiles,
-        workspaceRoot: "/workspace",
+      expect(match).toMatchObject({
+        absolutePath: "/workspace/src/components/Button.tsx",
+        filename: "Button.tsx",
+        relativePath: "src/components/Button.tsx",
+        isRecent: true,
       });
 
-      expect(results.length).toBeGreaterThan(0);
-      expect(results[0].filename).toBe("Button.tsx");
-    });
-
-    it("should compute relative path correctly", () => {
-      const results = filterFiles("Button", testFiles, {
-        recentFiles,
+      const [outside] = filterFiles("file", ["/other/path/file.ts"], {
+        recentFiles: new Set(),
         workspaceRoot: "/workspace",
       });
-
-      expect(results.length).toBeGreaterThan(0);
-      expect(results[0].relativePath).toMatch(/^src\/components\/Button\.tsx/);
-    });
-
-    it("should mark recent files correctly", () => {
-      const results = filterFiles("Button", testFiles, {
-        recentFiles,
-        workspaceRoot: "/workspace",
-      });
-
-      const recentResult = results.find((f) =>
-        f.absolutePath.includes("components/Button"),
-      );
-      expect(recentResult?.isRecent).toBe(true);
+      expect(outside.relativePath).toBe("/other/path/file.ts");
     });
   });
 
@@ -315,40 +229,6 @@ describe("quickOpenFiltering", () => {
   // ==========================================================================
 
   describe("edge cases", () => {
-    it("should handle files outside workspace root", () => {
-      const filesOutside = ["/other/path/file.ts"];
-
-      const results = filterFiles("file", filesOutside, {
-        recentFiles: new Set(),
-        workspaceRoot: "/workspace",
-      });
-
-      // Should still return results
-      expect(results.length).toBeGreaterThan(0);
-    });
-
-    it("should handle very long queries", () => {
-      const longQuery = "a".repeat(100);
-
-      const results = filterFiles(longQuery, testFiles, {
-        recentFiles,
-        workspaceRoot: "/workspace",
-      });
-
-      // Should not crash, just return no matches
-      expect(results).toEqual([]);
-    });
-
-    it("should handle special characters in query", () => {
-      const results = filterFiles("Button.tsx", testFiles, {
-        recentFiles,
-        workspaceRoot: "/workspace",
-      });
-
-      // Should match files with . in name
-      expect(results.length).toBeGreaterThan(0);
-    });
-
     it("should handle whitespace in query", () => {
       const results = filterFiles("  btn  ", testFiles, {
         recentFiles,

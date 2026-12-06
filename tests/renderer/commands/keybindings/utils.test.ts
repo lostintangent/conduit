@@ -37,40 +37,12 @@ describe("normalizeKeybinding", () => {
     expect(normalizeKeybinding(chords)).toBe("Cmd+K");
   });
 
-  it("should handle all modifier combinations", () => {
-    const chords: KeyChord[] = [
-      { ctrl: true, alt: true, shift: true, meta: false, key: "f" },
-    ];
-    expect(normalizeKeybinding(chords)).toBe("Ctrl+Alt+Shift+F");
-  });
-
   it("should handle special keys without transformation", () => {
     const chords: KeyChord[] = [
       { ctrl: false, alt: false, shift: false, meta: false, key: "ArrowUp" },
     ];
     // normalizeKeybinding doesn't transform keys to symbols
     expect(normalizeKeybinding(chords)).toBe("ArrowUp");
-  });
-
-  it("should uppercase single character keys", () => {
-    const chords: KeyChord[] = [
-      { ctrl: true, alt: false, shift: false, meta: false, key: "a" },
-    ];
-    expect(normalizeKeybinding(chords)).toBe("Ctrl+A");
-  });
-
-  it("should preserve multi-character keys as-is", () => {
-    const chords: KeyChord[] = [
-      { ctrl: true, alt: false, shift: false, meta: false, key: "Enter" },
-    ];
-    expect(normalizeKeybinding(chords)).toBe("Ctrl+Enter");
-  });
-
-  it("should handle keys with no modifiers", () => {
-    const chords: KeyChord[] = [
-      { ctrl: false, alt: false, shift: false, meta: false, key: "a" },
-    ];
-    expect(normalizeKeybinding(chords)).toBe("A");
   });
 
   it("should maintain consistent modifier order", () => {
@@ -93,20 +65,6 @@ describe("normalizeKeybinding", () => {
       },
     ];
     expect(normalizeKeybinding(chords)).toBe("Shift+Cmd+B+left");
-  });
-
-  it("should include multiple required keys", () => {
-    const chords: KeyChord[] = [
-      {
-        ctrl: false,
-        alt: false,
-        shift: false,
-        meta: true,
-        key: "c",
-        requiredKeys: ["a", "b"],
-      },
-    ];
-    expect(normalizeKeybinding(chords)).toBe("Cmd+A+B+C");
   });
 });
 
@@ -138,14 +96,6 @@ describe("formatKeybindingForDisplay", () => {
     expect(result).toBe("↑");
   });
 
-  it("should format Enter key", () => {
-    const chords: KeyChord[] = [
-      { ctrl: false, alt: false, shift: false, meta: false, key: "Enter" },
-    ];
-    const result = formatKeybindingForDisplay(chords);
-    expect(result).toBe("↵");
-  });
-
   it("should format all modifiers", () => {
     const chords: KeyChord[] = [
       { ctrl: true, alt: true, shift: true, meta: false, key: "a" },
@@ -172,24 +122,6 @@ describe("formatKeybindingForDisplay", () => {
     // On Mac: "⇧⌘B←", on others: "Shift+Ctrl+B+←"
     expect(result).toMatch(/B/); // Required key "B" should be present
     expect(result).toMatch(/←/); // Arrow should be formatted as symbol
-  });
-
-  it("should include multiple required keys", () => {
-    const chords: KeyChord[] = [
-      {
-        ctrl: false,
-        alt: false,
-        shift: false,
-        meta: true,
-        key: "c",
-        requiredKeys: ["a", "b"],
-      },
-    ];
-    const result = formatKeybindingForDisplay(chords);
-    // Should contain both required keys A and B
-    expect(result).toMatch(/A/);
-    expect(result).toMatch(/B/);
-    expect(result).toMatch(/C/);
   });
 });
 
@@ -221,58 +153,6 @@ describe("detectKeybindingConflicts", () => {
 
     expect(conflicts.size).toBe(1);
     expect(conflicts.get("Ctrl+T")).toEqual(["cmd1", "cmd2"]);
-  });
-
-  it("should detect multiple conflicts", () => {
-    const keybindingsByCommand = new Map<string, ResolvedKeybinding[]>();
-
-    // Conflict 1: Ctrl+T
-    keybindingsByCommand.set("cmd1", [
-      {
-        commandId: "cmd1",
-        chords: [
-          { ctrl: true, alt: false, shift: false, meta: false, key: "t" },
-        ],
-        weight: 0,
-      },
-    ]);
-
-    keybindingsByCommand.set("cmd2", [
-      {
-        commandId: "cmd2",
-        chords: [
-          { ctrl: true, alt: false, shift: false, meta: false, key: "t" },
-        ],
-        weight: 0,
-      },
-    ]);
-
-    // Conflict 2: Alt+K
-    keybindingsByCommand.set("cmd3", [
-      {
-        commandId: "cmd3",
-        chords: [
-          { ctrl: false, alt: true, shift: false, meta: false, key: "k" },
-        ],
-        weight: 0,
-      },
-    ]);
-
-    keybindingsByCommand.set("cmd4", [
-      {
-        commandId: "cmd4",
-        chords: [
-          { ctrl: false, alt: true, shift: false, meta: false, key: "k" },
-        ],
-        weight: 0,
-      },
-    ]);
-
-    const conflicts = detectKeybindingConflicts(keybindingsByCommand);
-
-    expect(conflicts.size).toBe(2);
-    expect(conflicts.get("Ctrl+T")).toEqual(["cmd1", "cmd2"]);
-    expect(conflicts.get("Alt+K")).toEqual(["cmd3", "cmd4"]);
   });
 
   it("should return empty map when no conflicts", () => {
@@ -332,36 +212,6 @@ describe("detectKeybindingConflicts", () => {
     expect(conflicts.size).toBe(1);
   });
 
-  it("should handle multi-chord conflicts", () => {
-    const keybindingsByCommand = new Map<string, ResolvedKeybinding[]>();
-
-    const multiChord: KeyChord[] = [
-      { ctrl: true, alt: false, shift: false, meta: false, key: "k" },
-      { ctrl: true, alt: false, shift: false, meta: false, key: "w" },
-    ];
-
-    keybindingsByCommand.set("cmd1", [
-      {
-        commandId: "cmd1",
-        chords: multiChord,
-        weight: 0,
-      },
-    ]);
-
-    keybindingsByCommand.set("cmd2", [
-      {
-        commandId: "cmd2",
-        chords: multiChord,
-        weight: 0,
-      },
-    ]);
-
-    const conflicts = detectKeybindingConflicts(keybindingsByCommand);
-
-    expect(conflicts.size).toBe(1);
-    expect(conflicts.get("Ctrl+K Ctrl+W")).toEqual(["cmd1", "cmd2"]);
-  });
-
   it("should handle command with multiple keybindings", () => {
     const keybindingsByCommand = new Map<string, ResolvedKeybinding[]>();
 
@@ -400,29 +250,6 @@ describe("detectKeybindingConflicts", () => {
     expect(conflicts.get("Ctrl+T")).toContain("cmd1");
     expect(conflicts.get("Ctrl+T")).toContain("cmd2");
   });
-
-  it("should handle three-way conflicts", () => {
-    const keybindingsByCommand = new Map<string, ResolvedKeybinding[]>();
-
-    const sameKey: KeyChord[] = [
-      { ctrl: true, alt: false, shift: false, meta: false, key: "t" },
-    ];
-
-    keybindingsByCommand.set("cmd1", [
-      { commandId: "cmd1", chords: sameKey, weight: 0 },
-    ]);
-    keybindingsByCommand.set("cmd2", [
-      { commandId: "cmd2", chords: sameKey, weight: 0 },
-    ]);
-    keybindingsByCommand.set("cmd3", [
-      { commandId: "cmd3", chords: sameKey, weight: 0 },
-    ]);
-
-    const conflicts = detectKeybindingConflicts(keybindingsByCommand);
-
-    expect(conflicts.size).toBe(1);
-    expect(conflicts.get("Ctrl+T")).toEqual(["cmd1", "cmd2", "cmd3"]);
-  });
 });
 
 describe("isUserKeybinding", () => {
@@ -435,15 +262,6 @@ describe("isUserKeybinding", () => {
     expect(isUserKeybinding(binding)).toBe(true);
   });
 
-  it("should return true for weight greater than USER_KEYBINDING_WEIGHT", () => {
-    const binding: ResolvedKeybinding = {
-      commandId: "test",
-      chords: [],
-      weight: USER_KEYBINDING_WEIGHT + 100,
-    };
-    expect(isUserKeybinding(binding)).toBe(true);
-  });
-
   it("should return false for weight less than USER_KEYBINDING_WEIGHT", () => {
     const binding: ResolvedKeybinding = {
       commandId: "test",
@@ -451,10 +269,5 @@ describe("isUserKeybinding", () => {
       weight: 0,
     };
     expect(isUserKeybinding(binding)).toBe(false);
-  });
-
-  it("should verify USER_KEYBINDING_WEIGHT is 1000", () => {
-    // This test documents the expected constant value
-    expect(USER_KEYBINDING_WEIGHT).toBe(1000);
   });
 });

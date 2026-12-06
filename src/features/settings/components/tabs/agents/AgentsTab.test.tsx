@@ -54,37 +54,13 @@ describe("AgentsEditor", () => {
     };
   });
 
-  describe("Initial Rendering", () => {
-    it("should display all agents in the list", () => {
-      renderAgentsTab();
-
-      expect(screen.getByText("Copilot")).toBeDefined();
-      expect(screen.getByText("Assistant")).toBeDefined();
-    });
-
-    it("should show Add Agent button", () => {
-      renderAgentsTab();
-
-      expect(screen.getByText("Add Agent")).toBeDefined();
-    });
-  });
-
   describe("Agent Management", () => {
-    it("should allow editing an agent", () => {
-      renderAgentsTab();
-
-      const editButtons = screen.getAllByTitle(/Edit/);
-      fireEvent.click(editButtons[0]);
-
-      expect(screen.getByDisplayValue("Copilot")).toBeDefined();
-      expect(screen.getByDisplayValue("copilot {arg}")).toBeDefined();
-    });
-
     it("should save agent changes", async () => {
       renderAgentsTab();
 
       const editButtons = screen.getAllByTitle(/Edit/);
       fireEvent.click(editButtons[0]);
+      expect(screen.getByDisplayValue("copilot {arg}")).toBeDefined();
 
       const nameInput = screen.getByDisplayValue("Copilot");
       fireEvent.change(nameInput, { target: { value: "Copilot Pro" } });
@@ -92,17 +68,11 @@ describe("AgentsEditor", () => {
       const saveButton = screen.getByText("Save");
       fireEvent.click(saveButton);
 
-      await waitFor(() => {
-        expect(mockUpdateSettings).toHaveBeenCalledWith(
-          expect.objectContaining({
-            agents: expect.arrayContaining([
-              expect.objectContaining({
-                name: "Copilot Pro",
-              }),
-            ]),
-          }),
-        );
-      });
+      await waitFor(() =>
+        expect(mockUpdateSettings).toHaveBeenCalledWith({
+          agents: [{ ...mockAgents[0], name: "Copilot Pro" }, mockAgents[1]],
+        }),
+      );
       await waitFor(() =>
         expect(screen.queryByDisplayValue("Copilot Pro")).toBeNull(),
       );

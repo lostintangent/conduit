@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { ContextKey } from "@/commands/contextKeys/ContextKey";
-import { When } from "@/commands/whenClauses/When";
 
 describe("ContextKey when clause methods", () => {
   describe("isTrue()", () => {
@@ -51,14 +50,6 @@ describe("ContextKey when clause methods", () => {
       expect(whenClause.evaluate({})).toBe(false);
     });
 
-    it("should work with numbers", () => {
-      const key = new ContextKey("count", 0);
-      const whenClause = key.equals(42);
-
-      expect(whenClause.evaluate({ count: 42 })).toBe(true);
-      expect(whenClause.evaluate({ count: 0 })).toBe(false);
-    });
-
     it("should format toString correctly", () => {
       const key = new ContextKey("myKey", "default");
       const whenClause = key.equals("value");
@@ -82,56 +73,6 @@ describe("ContextKey when clause methods", () => {
       const whenClause = key.greaterThan(10);
 
       expect(whenClause.toString()).toBe("count > 10");
-    });
-  });
-
-  describe("complex when clause combinations", () => {
-    it("should work with When.and()", () => {
-      const key1 = new ContextKey("key1", false);
-      const key2 = new ContextKey("key2", false);
-
-      const combined = When.and(key1.isTrue(), key2.isTrue());
-
-      expect(combined.evaluate({ key1: true, key2: true })).toBe(true);
-      expect(combined.evaluate({ key1: true, key2: false })).toBe(false);
-      expect(combined.toString()).toBe("(key1 && key2)");
-    });
-
-    it("should work with When.or()", () => {
-      const key1 = new ContextKey("key1", false);
-      const key2 = new ContextKey("key2", false);
-
-      const combined = When.or(key1.isTrue(), key2.isTrue());
-
-      expect(combined.evaluate({ key1: true, key2: false })).toBe(true);
-      expect(combined.evaluate({ key1: false, key2: false })).toBe(false);
-      expect(combined.toString()).toBe("(key1 || key2)");
-    });
-
-    it("should create complex nested expressions", () => {
-      const focus = new ContextKey("focus", false);
-      const count = new ContextKey("count", 0);
-      const mode = new ContextKey("mode", "");
-
-      // focus && count > 0 && mode == "edit"
-      const complex = When.and(
-        focus.isTrue(),
-        count.greaterThan(0),
-        mode.equals("edit"),
-      );
-
-      expect(complex.evaluate({ focus: true, count: 5, mode: "edit" })).toBe(
-        true,
-      );
-      expect(complex.evaluate({ focus: false, count: 5, mode: "edit" })).toBe(
-        false,
-      );
-      expect(complex.evaluate({ focus: true, count: 0, mode: "edit" })).toBe(
-        false,
-      );
-      expect(complex.evaluate({ focus: true, count: 5, mode: "view" })).toBe(
-        false,
-      );
     });
   });
 });

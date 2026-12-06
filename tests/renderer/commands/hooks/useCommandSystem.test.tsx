@@ -46,113 +46,7 @@ describe("useCommandSystem", () => {
     return renderHook(() => useCommandSystem(overrides));
   }
 
-  describe("initialization", () => {
-    it("should initialize command system", async () => {
-      const { result } = renderCommandSystem();
-
-      // In test environment, effects run synchronously so system is ready immediately
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-    });
-
-    it("should initialize and return command system state when ready", async () => {
-      const { result } = renderCommandSystem();
-
-      // Wait for initialization
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      expect(result.current).toMatchObject({
-        commandRegistry: expect.any(Object),
-        keybindingRegistry: expect.any(Object),
-        isReady: true,
-      });
-    });
-
-    it("should have commandRegistry with methods", async () => {
-      const { result } = renderCommandSystem();
-
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      const { commandRegistry } = result.current!;
-      expect(commandRegistry.getCommand).toBeDefined();
-      expect(commandRegistry.getAllCommands).toBeDefined();
-      expect(commandRegistry.executeCommand).toBeDefined();
-    });
-
-    it("should have keybindingRegistry with methods", async () => {
-      const { result } = renderCommandSystem();
-
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      const { keybindingRegistry } = result.current!;
-      expect(keybindingRegistry.getAllKeybindings).toBeDefined();
-      expect(keybindingRegistry.getKeybindingsForCommand).toBeDefined();
-    });
-  });
-
-  describe("application commands registration", () => {
-    it("should register application commands", async () => {
-      const { result } = renderCommandSystem();
-
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      const { commandRegistry } = result.current!;
-
-      // Check that application commands are registered
-      const focusModeCommand = commandRegistry.getCommand(
-        ApplicationCommands.VIEW_TOGGLE_FOCUS_MODE,
-      );
-      expect(focusModeCommand).toBeDefined();
-      expect(focusModeCommand?.title).toBe("Toggle Focus Mode");
-
-      const toggleControlsCommand = commandRegistry.getCommand(
-        ApplicationCommands.VIEW_TOGGLE_DESIGN_MODE,
-      );
-      expect(toggleControlsCommand).toBeDefined();
-      expect(toggleControlsCommand?.title).toBe("Toggle Design Mode");
-
-      const keyboardShortcutsCommand = commandRegistry.getCommand(
-        ApplicationCommands.VIEW_OPEN_KEYBINDINGS,
-      );
-      expect(keyboardShortcutsCommand).toBeDefined();
-      expect(keyboardShortcutsCommand?.title).toBe("Keyboard Shortcuts");
-    });
-
-    it("should have keybindings for application commands", async () => {
-      const { result } = renderCommandSystem();
-
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      const { keybindingRegistry } = result.current!;
-      const focusModeBindings = keybindingRegistry.getKeybindingsForCommand(
-        ApplicationCommands.VIEW_TOGGLE_FOCUS_MODE,
-      );
-
-      expect(focusModeBindings.length).toBeGreaterThan(0);
-    });
-  });
-
   describe("keybindings atom population", () => {
-    it("should populate keybindings atom with initial bindings", async () => {
-      renderCommandSystem();
-
-      await waitFor(() => {
-        const keybindings = keybindingsAtom.get();
-        expect(keybindings.size).toBeGreaterThan(0);
-      });
-    });
-
     it("should include application command keybindings in atom", async () => {
       renderCommandSystem();
 
@@ -172,37 +66,6 @@ describe("useCommandSystem", () => {
   });
 
   describe("context builder", () => {
-    it("should provide activeTab in context", async () => {
-      const mockTab = terminalTab("tab-1");
-      tabsAtom.set([mockTab]);
-      activeTabIdAtom.set("tab-1");
-
-      const { result } = renderCommandSystem();
-
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      const { commandRegistry } = result.current!;
-
-      // Register a test command that accesses activeTab
-      let capturedContext: any = null;
-      commandRegistry.registerCommand({
-        id: "test.captureContext",
-        title: "Capture Context",
-        run: (context) => {
-          capturedContext = context;
-        },
-      });
-
-      await commandRegistry.executeCommand("test.captureContext");
-
-      expect(capturedContext).toBeDefined();
-      expect(capturedContext.activeTab).toEqual(mockTab);
-      expect(capturedContext.activePaneId).toBe("tab-1-pane");
-      expect(capturedContext.allTabs).toEqual([mockTab]);
-    });
-
     it("should give commands the active tab as it is when they run", async () => {
       const mockTab1 = terminalTab("tab-1");
       const mockTab2 = terminalTab("tab-2");
@@ -217,24 +80,27 @@ describe("useCommandSystem", () => {
 
       const { commandRegistry } = result.current!;
 
-      // Register a test command
-      let capturedTab: any = null;
+      let capturedContext: any = null;
       commandRegistry.registerCommand({
         id: "test.captureTab",
         title: "Capture Tab",
         run: (context) => {
-          capturedTab = context.activeTab;
+          capturedContext = context;
         },
       });
 
       // Execute with first tab
       await commandRegistry.executeCommand("test.captureTab");
-      expect(capturedTab).toEqual(mockTab1);
+      expect(capturedContext).toMatchObject({
+        activeTab: mockTab1,
+        activePaneId: "tab-1-pane",
+        allTabs: [mockTab1, mockTab2],
+      });
 
       // Switch tabs, and run before anything re-renders
       activeTabIdAtom.set("tab-2");
       await commandRegistry.executeCommand("test.captureTab");
-      expect(capturedTab).toEqual(mockTab2);
+      expect(capturedContext.activeTab).toEqual(mockTab2);
     });
   });
 
@@ -331,46 +197,6 @@ describe("useCommandSystem", () => {
         paneIsCollapsed: false,
         tabIsLocked: false,
       });
-    });
-  });
-
-  describe("ready state management", () => {
-    it("should set context builder before returning system", async () => {
-      const { result } = renderCommandSystem();
-
-      // Wait for system to be ready
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      // Context builder should be set when system is returned
-      expect(result.current).toBeDefined();
-    });
-
-    it("should have isReady=true when returned", async () => {
-      const { result } = renderCommandSystem();
-
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      expect(result.current!.isReady).toBe(true);
-    });
-  });
-
-  describe("stability", () => {
-    it("should not reinitialize on rerender", async () => {
-      const { result, rerender } = renderCommandSystem();
-
-      await waitFor(() => {
-        expect(result.current).not.toBeNull();
-      });
-
-      const firstRegistry = result.current!.commandRegistry;
-
-      rerender();
-
-      expect(result.current!.commandRegistry).toBe(firstRegistry);
     });
   });
 

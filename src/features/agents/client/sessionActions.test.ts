@@ -163,17 +163,6 @@ describe("terminateAgentSession", () => {
     });
   });
 
-  it("names the session generically when its pane has no branch", async () => {
-    setTab("editor");
-    deleteAgentSession.mockResolvedValue({ status: "removed", message: "" });
-
-    await terminateAgentSession("tab-1", "session-a");
-
-    expect(enqueueNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "Cleaning up agent session..." }),
-    );
-  });
-
   it.each([
     [new Error("Permission denied"), "Permission denied"],
     ["String error", "String error"],

@@ -76,13 +76,6 @@ describe("AgentLauncherDialog", () => {
   });
 
   describe("Initial Rendering", () => {
-    it("should render dialog when open", () => {
-      render(dialog());
-
-      expect(screen.getByText("Launch Agents")).toBeDefined();
-      expect(promptInput()).toBeDefined();
-    });
-
     it("should not render when closed", () => {
       render(dialog({ isOpen: false }));
 
@@ -95,12 +88,6 @@ describe("AgentLauncherDialog", () => {
       expect(screen.getByText("Copilot")).toBeDefined();
       expect(screen.getByText("Assistant")).toBeDefined();
       expect(screen.queryByText("Helper")).toBeNull();
-    });
-
-    it("should select default agent by default", () => {
-      render(dialog());
-
-      expect(checkbox("Copilot").checked).toBe(true);
     });
   });
 
@@ -131,26 +118,20 @@ describe("AgentLauncherDialog", () => {
   });
 
   describe("Multiple Instances", () => {
-    it("should allow increasing instance count", () => {
+    it("adds and removes instances, each with its own instructions", () => {
       render(dialog());
 
       expect(screen.getByText("1")).toBeDefined();
       fireEvent.click(plusButton("Copilot"));
-      expect(screen.getByText("2")).toBeDefined();
-      expect(
-        screen.getByText(/Instance 2 - Special Instructions/),
-      ).toBeDefined();
-    });
-
-    it("should allow decreasing instance count", () => {
-      render(dialog());
-
-      fireEvent.click(plusButton("Copilot"));
       fireEvent.click(plusButton("Copilot"));
       expect(screen.getByText("3")).toBeDefined();
+      expect(
+        screen.getByText(/Instance 3 - Special Instructions/),
+      ).toBeDefined();
 
       fireEvent.click(minusButton("Copilot"));
       expect(screen.getByText("2")).toBeDefined();
+      expect(screen.queryByText(/Instance 3 -/)).toBeNull();
     });
 
     it("should not decrease below 1 instance", () => {
@@ -170,38 +151,33 @@ describe("AgentLauncherDialog", () => {
       fireEvent.change(instructionsInput()!, { target: { value } });
     };
 
-    it("should expand/collapse instruction fields", () => {
+    it("launches with the instructions it shows as customized", async () => {
       render(dialog());
 
       expect(instructionsInput()).toBeNull();
-      fireEvent.click(screen.getByText(/Special Instructions/));
-      expect(instructionsInput()).not.toBeNull();
-    });
-
-    it("should save instruction text", () => {
-      render(dialog());
-
       writeInstructions("Focus on security");
-
       expect(instructionsInput()!.value).toBe("Focus on security");
-    });
-
-    it("should show indicator when instructions are set", () => {
-      render(dialog());
-
-      writeInstructions("Test instructions");
-
       expect(screen.getByText(/\(customized\)/)).toBeDefined();
+
+      typePrompt("Write tests");
+      fireEvent.click(launchButton());
+      await waitFor(() =>
+        expect(mockOnLaunch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            agentInstances: {
+              "agent-1": {
+                instances: [
+                  { id: "agent-1-1", instructions: "Focus on security" },
+                ],
+              },
+            },
+          }),
+        ),
+      );
     });
   });
 
   describe("Launch Target", () => {
-    it("should render launch target dropdown", () => {
-      render(dialog());
-
-      expect(targetSelect()).toBeDefined();
-    });
-
     it("should allow changing launch target", async () => {
       render(dialog());
 
@@ -220,15 +196,10 @@ describe("AgentLauncherDialog", () => {
   });
 
   describe("Form Submission", () => {
-    it("should disable launch button when prompt is empty", () => {
+    it("enables Launch only with a prompt and an agent", () => {
       render(dialog());
 
       expect(launchButton().disabled).toBe(true);
-    });
-
-    it("should enable launch button when prompt is provided", () => {
-      render(dialog());
-
       typePrompt("Write tests");
       expect(launchButton().disabled).toBe(false);
 
@@ -256,18 +227,7 @@ describe("AgentLauncherDialog", () => {
           }),
         );
       });
-    });
-
-    it("should close dialog after successful launch", async () => {
-      mockOnLaunch.mockResolvedValue(undefined);
-      render(dialog());
-
-      typePrompt("Test task");
-      fireEvent.click(launchButton());
-
-      await waitFor(() => {
-        expect(mockOnClose).toHaveBeenCalled();
-      });
+      await waitFor(() => expect(mockOnClose).toHaveBeenCalled());
     });
 
     it("should stay open and re-enable Launch when launch fails", async () => {

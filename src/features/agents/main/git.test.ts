@@ -35,26 +35,6 @@ describe("findRepoRoot", () => {
     mockRealpathImpl.mockImplementation(async (p: string) => p);
   });
 
-  it("resolves the repo root from a subdirectory", async () => {
-    (execFile as any).mockImplementation(
-      (cmd: string, args: string[], opts: any, callback: any) => {
-        if (args[0] === "rev-parse" && args[1] === "--git-common-dir") {
-          callback(null, { stdout: ".git\n", stderr: "" });
-          return;
-        }
-        if (args[0] === "rev-parse" && args[1] === "--show-toplevel") {
-          callback(null, { stdout: "/test/repo\n", stderr: "" });
-          return;
-        }
-        callback(null, { stdout: "", stderr: "" });
-      },
-    );
-
-    await expect(findRepoRoot("/test/repo/src/components")).resolves.toBe(
-      "/test/repo",
-    );
-  });
-
   it("reports the root under the path the caller used", async () => {
     // git prints realpaths, like /private/tmp/repo for a repo opened as /tmp/repo.
     mockRealpathImpl.mockImplementation(async (p: string) =>
@@ -63,7 +43,11 @@ describe("findRepoRoot", () => {
     (execFile as any).mockImplementation(
       (cmd: string, args: string[], opts: any, callback: any) => {
         const stdout =
-          args[1] === "--git-common-dir" ? ".git\n" : "/private/tmp/repo\n";
+          args[1] === "--git-common-dir"
+            ? ".git\n"
+            : args[1] === "--show-toplevel"
+              ? "/private/tmp/repo\n"
+              : "";
         callback(null, { stdout, stderr: "" });
       },
     );

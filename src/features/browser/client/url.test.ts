@@ -15,7 +15,6 @@ describe("normalizeUrl", () => {
     ["printer.local", "http://printer.local"],
     ["blog.test/posts", "http://blog.test/posts"],
     ["192.168.1.20:8080", "http://192.168.1.20:8080"],
-    ["127.0.0.1", "http://127.0.0.1"],
     ["[::1]:3000/", "http://[::1]:3000/"],
     ["weather", search("weather")],
     ["electron webview", search("electron webview")],

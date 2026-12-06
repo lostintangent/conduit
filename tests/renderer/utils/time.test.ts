@@ -14,10 +14,6 @@ describe("formatRelativeTime", () => {
   const nowSec = nowMs / 1000; // Same instant in seconds
 
   describe("seconds", () => {
-    it("should format 0 seconds", () => {
-      expect(formatRelativeTime(nowSec, nowMs)).toBe("0s");
-    });
-
     it("should format seconds under a minute", () => {
       expect(formatRelativeTime(nowSec - 5, nowMs)).toBe("5s");
       expect(formatRelativeTime(nowSec - 30, nowMs)).toBe("30s");

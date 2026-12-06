@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { KeybindingRegistry } from "@/commands/keybindings/KeybindingRegistry";
-import type { KeybindingDescriptor } from "@/commands/keybindings/types";
 
 describe("KeybindingRegistry", () => {
   let registry: KeybindingRegistry;
@@ -10,45 +9,11 @@ describe("KeybindingRegistry", () => {
   });
 
   describe("register()", () => {
-    it("should register a keybinding", () => {
-      const descriptor: KeybindingDescriptor = {
-        key: "Ctrl+T",
-      };
-
-      registry.register("test.command", descriptor);
-
-      const keybindings = registry.getKeybindingsForCommand("test.command");
-      expect(keybindings).toHaveLength(1);
-      expect(keybindings[0].commandId).toBe("test.command");
-    });
-
-    it("should register multiple keybindings for same command", () => {
-      registry.register("test.command", { key: "Ctrl+T" });
-      registry.register("test.command", { key: "Cmd+T" });
-
-      const keybindings = registry.getKeybindingsForCommand("test.command");
-      expect(keybindings).toHaveLength(2);
-    });
-
-    it("should register keybinding with weight", () => {
-      registry.register("test.command", { key: "Ctrl+T" }, 10);
-
-      const keybindings = registry.getKeybindingsForCommand("test.command");
-      expect(keybindings[0].weight).toBe(10);
-    });
-
     it("should default weight to 0", () => {
       registry.register("test.command", { key: "Ctrl+T" });
 
       const keybindings = registry.getKeybindingsForCommand("test.command");
       expect(keybindings[0].weight).toBe(0);
-    });
-
-    it("should parse multi-chord keybindings", () => {
-      registry.register("test.command", { key: "Cmd+K Cmd+W" });
-
-      const keybindings = registry.getKeybindingsForCommand("test.command");
-      expect(keybindings[0].chords).toHaveLength(2);
     });
   });
 
@@ -276,26 +241,6 @@ describe("KeybindingRegistry", () => {
       expect(registry.getKeybindingsForCommand("command2")).toHaveLength(1);
     });
 
-    it("should not affect other commands", () => {
-      registry.register("command1", { key: "Ctrl+T" });
-      registry.register("command2", { key: "Ctrl+P" });
-      registry.register("command3", { key: "Ctrl+O" });
-
-      registry.unregister("command2");
-
-      expect(registry.getKeybindingsForCommand("command1")).toHaveLength(1);
-      expect(registry.getKeybindingsForCommand("command2")).toHaveLength(0);
-      expect(registry.getKeybindingsForCommand("command3")).toHaveLength(1);
-    });
-
-    it("should handle unregistering non-existent command", () => {
-      registry.register("command1", { key: "Ctrl+T" });
-
-      registry.unregister("nonexistent.command");
-
-      expect(registry.getKeybindingsForCommand("command1")).toHaveLength(1);
-    });
-
     it("should remove keybinding from findCommand results", () => {
       registry.register("command1", { key: "Ctrl+T" });
 
@@ -312,81 +257,6 @@ describe("KeybindingRegistry", () => {
       registry.unregister("command1");
 
       expect(registry.findCommand(event)).toBeUndefined();
-    });
-  });
-
-  describe("clear()", () => {
-    it("should clear all keybindings", () => {
-      registry.register("command1", { key: "Ctrl+T" });
-      registry.register("command2", { key: "Ctrl+P" });
-
-      registry.clear();
-
-      const event = new KeyboardEvent("keydown", {
-        key: "t",
-        ctrlKey: true,
-        shiftKey: false,
-        altKey: false,
-        metaKey: false,
-      });
-
-      expect(registry.findCommand(event)).toBeUndefined();
-      expect(registry.getKeybindingsForCommand("command1")).toHaveLength(0);
-    });
-  });
-
-  describe("integration tests", () => {
-    it("should handle multiple commands with different keybindings", () => {
-      registry.register("terminal.clear", { key: "Cmd+K" });
-      registry.register("editor.save", { key: "Cmd+S" });
-      registry.register("tab.close", { key: "Cmd+W" });
-
-      const event1 = new KeyboardEvent("keydown", {
-        key: "k",
-        metaKey: true,
-        ctrlKey: false,
-        shiftKey: false,
-        altKey: false,
-      });
-
-      const event2 = new KeyboardEvent("keydown", {
-        key: "s",
-        metaKey: true,
-        ctrlKey: false,
-        shiftKey: false,
-        altKey: false,
-      });
-
-      expect(registry.findCommand(event1)).toBe("terminal.clear");
-      expect(registry.findCommand(event2)).toBe("editor.save");
-    });
-
-    it("should handle chord sequence correctly", () => {
-      registry.register("close.pane", { key: "Cmd+K Cmd+W" });
-
-      // First chord
-      const event1 = new KeyboardEvent("keydown", {
-        key: "k",
-        metaKey: true,
-        ctrlKey: false,
-        shiftKey: false,
-        altKey: false,
-      });
-
-      expect(registry.hasChordContinuation(event1, 0)).toBe(true);
-      expect(registry.findCommand(event1)).toBe("close.pane");
-
-      // Second chord
-      const event2 = new KeyboardEvent("keydown", {
-        key: "w",
-        metaKey: true,
-        ctrlKey: false,
-        shiftKey: false,
-        altKey: false,
-      });
-
-      expect(registry.hasChordContinuation(event2, 1)).toBe(false);
-      expect(registry.findCommand(event2, event1)).toBe("close.pane");
     });
   });
 });

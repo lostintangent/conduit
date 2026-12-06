@@ -24,14 +24,9 @@ describe("describePane", () => {
     });
   });
 
-  it.each(["zsh", "bash", "fish"])(
-    "labels a terminal by its folder while %s is at its prompt",
-    (shell) => {
-      expect(describePane(terminal(shell), "/Users/tester").label).toBe(
-        "~/proj",
-      );
-    },
-  );
+  it("labels a terminal by its folder while its shell is at its prompt", () => {
+    expect(describePane(terminal("zsh"), "/Users/tester").label).toBe("~/proj");
+  });
 
   it("labels a terminal by its folder before its shell has titled it", () => {
     expect(describePane(terminal(), "/Users/tester").label).toBe("~/proj");

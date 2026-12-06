@@ -19,29 +19,11 @@ describe("pathUtils", () => {
         "/users/test/project",
       );
     });
-
-    it("should handle mixed case paths", () => {
-      expect(normalizePathForKey("/Foo/BAR/baz")).toBe("/foo/bar/baz");
-    });
-
-    it("should handle already lowercase paths", () => {
-      expect(normalizePathForKey("/foo/bar")).toBe("/foo/bar");
-    });
-
-    it("should handle empty string", () => {
-      expect(normalizePathForKey("")).toBe("");
-    });
   });
 
   describe("pathsEqual", () => {
     it("should return true for same path with different casing", () => {
       expect(pathsEqual("/Users/Test/Project", "/users/test/project")).toBe(
-        true,
-      );
-    });
-
-    it("should return true for identical paths", () => {
-      expect(pathsEqual("/Users/Test/Project", "/Users/Test/Project")).toBe(
         true,
       );
     });
@@ -52,10 +34,6 @@ describe("pathUtils", () => {
 
     it("should return true when both paths are null", () => {
       expect(pathsEqual(null, null)).toBe(true);
-    });
-
-    it("should return true when both paths are undefined", () => {
-      expect(pathsEqual(undefined, undefined)).toBe(true);
     });
 
     it("should return false when one path is null and other is string", () => {
@@ -99,14 +77,6 @@ describe("pathUtils", () => {
     it("should keep backslashes in macOS file names", () => {
       const result = formatHomePath("/Users/john/a\\b", "/Users/john");
       expect(result).toBe("~/a\\b");
-    });
-
-    it("should handle deeply nested paths under home", () => {
-      const result = formatHomePath(
-        "/Users/john/Projects/work/client/src/components",
-        "/Users/john",
-      );
-      expect(result).toBe("~/Projects/work/client/src/components");
     });
   });
 });

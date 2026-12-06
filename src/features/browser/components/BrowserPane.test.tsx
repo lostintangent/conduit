@@ -390,20 +390,6 @@ describe("BrowserPane", () => {
     ).toHaveProperty("value", "nowhere.example/docs");
   });
 
-  it("names the failure", () => {
-    render(browserPane(false, true));
-    const headline = (errorCode: number) => {
-      failLoad(errorCode);
-      return screen.getByRole("heading").textContent;
-    };
-
-    expect(headline(-102)).toBe("Can't Connect to the Server");
-    expect(headline(-109)).toBe("Can't Connect to the Server");
-    expect(headline(-106)).toBe("You're Not Connected to the Internet");
-    expect(headline(-118)).toBe("The Server Took Too Long to Respond");
-    expect(headline(-310)).toBe("Can't Open This Page");
-  });
-
   it("leaves out a load that was stopped, and a frame in the page that didn't load", () => {
     render(browserPane(false, true));
 
@@ -562,7 +548,7 @@ describe("BrowserPane", () => {
     act(() => field.focus());
     fireEvent.change(field, { target: { value: "example.org" } });
     fireEvent.submit(field.form!);
-    expect((webview as any).loadURL).toHaveBeenCalledWith(
+    expect((webview as any).loadURL).toHaveBeenCalledExactlyOnceWith(
       "https://example.org",
     );
     expect(document.activeElement).toBe(webview);

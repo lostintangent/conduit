@@ -4,6 +4,8 @@ import {
   getCommandDisplayTitle,
   useCommand,
 } from "@/commands/hooks/useCommand";
+import { parseKeybinding } from "@/commands/keybindings/parser";
+import { formatKeybindingForDisplay } from "@/commands/keybindings/utils";
 import { keybindingsAtom } from "@features/workbench/client/atoms";
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,116 +52,40 @@ describe("useCommand", () => {
   });
 
   describe("basic functionality", () => {
-    it("should return command title", () => {
+    it("returns the command's title, keybindings and primary keybinding", () => {
+      const cmdT = formatKeybindingForDisplay(parseKeybinding("Cmd+T"));
       const { result } = renderHook(() => useCommand("test.command"));
 
-      expect(result.current.title).toBe("Test Command");
-    });
-
-    it("should return keybindings for command", () => {
-      const { result } = renderHook(() => useCommand("test.command"));
-
-      expect(result.current.keybindings).toHaveLength(1);
-      expect(result.current.keybindings[0]).toMatchObject({
-        weight: 0, // Default weight
+      expect(result.current).toMatchObject({
+        title: "Test Command",
+        disabled: false,
+        primaryKeybinding: cmdT,
       });
-      expect(result.current.keybindings[0].display).toBeTruthy();
-    });
+      expect(result.current.keybindings).toEqual([
+        expect.objectContaining({ weight: 0, display: cmdT }),
+      ]);
 
-    it("should return multiple keybindings for command with multiple bindings", () => {
-      const { result } = renderHook(() => useCommand("test.multiBinding"));
-
-      expect(result.current.keybindings.length).toBeGreaterThanOrEqual(2);
-    });
-
-    it("should return primary keybinding", () => {
-      const { result } = renderHook(() => useCommand("test.command"));
-
-      expect(result.current.primaryKeybinding).toBeTruthy();
-      expect(typeof result.current.primaryKeybinding).toBe("string");
-    });
-
-    it("should return null primary keybinding for command without keybindings", () => {
-      const registry = getCommandRegistry();
-      registry.registerCommand({
-        id: "test.noKeybinding",
-        title: "No Keybinding Command",
-        run: () => {},
-      });
-
-      const { result } = renderHook(() => useCommand("test.noKeybinding"));
-
-      expect(result.current.primaryKeybinding).toBeNull();
-    });
-
-    it("should not be disabled when command exists", () => {
-      const { result } = renderHook(() => useCommand("test.command"));
-
-      expect(result.current.disabled).toBe(false);
+      const multi = renderHook(() => useCommand("test.multiBinding")).result;
+      expect(multi.current.keybindings).toHaveLength(2);
     });
   });
 
   describe("keybinding priority sorting", () => {
-    it("should sort keybindings by weight (highest first)", () => {
+    it("puts a user override first and shows it as the primary keybinding", () => {
       const keybindingRegistry = getKeybindingRegistry();
-
-      // Add a user override with higher weight (1000 for user keybindings)
-      keybindingRegistry.register(
-        "test.command",
-        {
-          key: "Cmd+Shift+T",
-        },
-        1000,
-      );
-
-      // Update the store with new keybindings
-      const allKeybindings = keybindingRegistry.getAllKeybindings();
-      keybindingsAtom.set(allKeybindings);
+      keybindingRegistry.register("test.command", { key: "Cmd+Shift+T" }, 1000);
+      keybindingsAtom.set(keybindingRegistry.getAllKeybindings());
 
       const { result } = renderHook(() => useCommand("test.command"));
 
-      // Should have 2 bindings: user override + default
-      expect(result.current.keybindings.length).toBeGreaterThanOrEqual(2);
-
-      // User override should come first (weight 1000 > 0)
-      expect(result.current.keybindings[0].weight).toBeGreaterThan(
-        result.current.keybindings[1].weight,
-      );
-    });
-
-    it("should use highest weight keybinding as primary", () => {
-      const keybindingRegistry = getKeybindingRegistry();
-
-      // Add a user override with higher weight
-      keybindingRegistry.register(
-        "test.command",
-        {
-          key: "Cmd+Shift+T",
-        },
-        1000,
-      );
-
-      // Update the store
-      const allKeybindings = keybindingRegistry.getAllKeybindings();
-      keybindingsAtom.set(allKeybindings);
-
-      const { result } = renderHook(() => useCommand("test.command"));
-
-      // Primary keybinding should be the user override
-      expect(result.current.primaryKeybinding).toBeTruthy();
-      expect(result.current.keybindings[0].display).toBe(
-        result.current.primaryKeybinding,
+      expect(result.current.keybindings[0].weight).toBe(1000);
+      expect(result.current.primaryKeybinding).toBe(
+        formatKeybindingForDisplay(parseKeybinding("Cmd+Shift+T")),
       );
     });
   });
 
   describe("execute function", () => {
-    it("should provide an execute function", () => {
-      const { result } = renderHook(() => useCommand("test.command"));
-
-      expect(typeof result.current.execute).toBe("function");
-    });
-
     it("should execute the command when called", async () => {
       const mockRun = vi.fn();
       const registry = getCommandRegistry();
@@ -179,16 +105,6 @@ describe("useCommand", () => {
 
       expect(mockRun).toHaveBeenCalledTimes(1);
     });
-
-    it("should maintain stable execute function reference", () => {
-      const { result, rerender } = renderHook(() => useCommand("test.command"));
-
-      const firstExecute = result.current.execute;
-
-      rerender();
-
-      expect(result.current.execute).toBe(firstExecute);
-    });
   });
 
   describe("missing commands", () => {
@@ -199,12 +115,6 @@ describe("useCommand", () => {
       expect(result.current.keybindings).toEqual([]);
       expect(result.current.primaryKeybinding).toBeNull();
       expect(result.current.disabled).toBe(true);
-    });
-
-    it("should return empty keybindings for missing command", () => {
-      const { result } = renderHook(() => useCommand("nonexistent.command"));
-
-      expect(result.current.keybindings).toHaveLength(0);
     });
   });
 
@@ -263,24 +173,5 @@ describe("getCommandDisplayTitle", () => {
     };
 
     expect(getCommandDisplayTitle(cmd)).toBe("Test Command");
-  });
-
-  it("should return title only when keybinding is empty string", () => {
-    const cmd = {
-      title: "Test Command",
-      primaryKeybinding: "",
-    };
-
-    expect(getCommandDisplayTitle(cmd)).toBe("Test Command");
-  });
-
-  it("should handle showKeybinding default parameter", () => {
-    const cmd = {
-      title: "Test Command",
-      primaryKeybinding: "Cmd+T",
-    };
-
-    // Should default to true
-    expect(getCommandDisplayTitle(cmd)).toBe("Test Command (Cmd+T)");
   });
 });

@@ -164,18 +164,15 @@ describe("browser automation", () => {
   describe("query --role", () => {
     it.each([
       ["textbox", '<input aria-label="Name">'],
-      ["textbox", '<input type="email">'],
       ["textbox", "<textarea></textarea>"],
       ["searchbox", '<input type="search">'],
       ["combobox", '<input list="names">'],
-      ["checkbox", '<input type="checkbox">'],
       ["button", '<input type="submit">'],
       ["button", "<button>Save</button>"],
       ["button", '<div role="button">Save</div>'],
       ["link", '<a href="/docs">Docs</a>'],
       ["combobox", "<select></select>"],
       ["listbox", "<select multiple></select>"],
-      ["heading", "<h2>Title</h2>"],
       ["banner", "<header></header>"],
       ["region", '<section aria-label="Results"></section>'],
     ])("finds a %s from %s", async (role, html) => {

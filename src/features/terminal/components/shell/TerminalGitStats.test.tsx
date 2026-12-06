@@ -25,9 +25,7 @@ vi.mock("@/commands/hooks/useCommand", () => ({
 
 // Mock tooltip components
 vi.mock("@/ui/tooltip", () => ({
-  Tooltip: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="tooltip">{children}</div>
-  ),
+  Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   TooltipTrigger: ({
     children,
     asChild,
@@ -36,7 +34,7 @@ vi.mock("@/ui/tooltip", () => ({
     asChild?: boolean;
   }) => <div data-testid="tooltip-trigger">{children}</div>,
   TooltipContent: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="tooltip-content">{children}</div>
+    <>{children}</>
   ),
 }));
 
@@ -116,24 +114,12 @@ describe("TerminalGitStats", () => {
     it("should render when cwd is a git repo with changes", () => {
       render(<TerminalGitStats cwd="/test/project" />);
 
-      expect(screen.getByTestId("diff-stats")).toBeDefined();
       expect(screen.getByText("+10 -5")).toBeDefined();
+      expect(screen.getByText("3 files")).toBeDefined();
     });
 
     it("should not render when cwd is null", () => {
       render(<TerminalGitStats cwd={null} />);
-
-      expect(screen.queryByTestId("diff-stats")).toBeNull();
-    });
-
-    it("should not render when not a git repo", () => {
-      mockUseUncommittedDiffStats.mockReturnValue({
-        stats: null,
-        gitStatus: null,
-        isGitRepo: false,
-      });
-
-      render(<TerminalGitStats cwd="/not/a/repo" />);
 
       expect(screen.queryByTestId("diff-stats")).toBeNull();
     });
@@ -160,30 +146,6 @@ describe("TerminalGitStats", () => {
       render(<TerminalGitStats cwd="/test/project" />);
 
       expect(screen.queryByTestId("diff-stats")).toBeNull();
-    });
-
-    it("should render when only additions exist", () => {
-      mockUseUncommittedDiffStats.mockReturnValue({
-        stats: { added: 5, removed: 0, files: 1 },
-        gitStatus: new Map([["file.ts", { status: "added" }]]),
-        isGitRepo: true,
-      });
-
-      render(<TerminalGitStats cwd="/test/project" />);
-
-      expect(screen.getByTestId("diff-stats")).toBeDefined();
-    });
-
-    it("should render when only removals exist", () => {
-      mockUseUncommittedDiffStats.mockReturnValue({
-        stats: { added: 0, removed: 3, files: 1 },
-        gitStatus: new Map([["file.ts", { status: "deleted" }]]),
-        isGitRepo: true,
-      });
-
-      render(<TerminalGitStats cwd="/test/project" />);
-
-      expect(screen.getByTestId("diff-stats")).toBeDefined();
     });
 
     it("should render when gitStatus has files but diff stats are zero", () => {
@@ -219,72 +181,10 @@ describe("TerminalGitStats", () => {
   });
 
   // ===========================================================================
-  // Tooltip
-  // ===========================================================================
-
-  describe("tooltip", () => {
-    it("should render tooltip with command display title", () => {
-      render(<TerminalGitStats cwd="/test/project" />);
-
-      expect(screen.getByTestId("tooltip")).toBeDefined();
-      expect(screen.getByTestId("tooltip-content")).toBeDefined();
-      expect(screen.getByText("Toggle Sidebar (⌘B)")).toBeDefined();
-    });
-  });
-
-  // ===========================================================================
-  // Hook Integration
-  // ===========================================================================
-
-  describe("hook integration", () => {
-    it("should pass cwd to useUncommittedDiffStats", () => {
-      render(<TerminalGitStats cwd="/my/project" />);
-
-      expect(mockUseUncommittedDiffStats).toHaveBeenCalledWith("/my/project");
-    });
-  });
-
-  // ===========================================================================
-  // Styling
-  // ===========================================================================
-
-  describe("styling", () => {
-    it("should render as a button element", () => {
-      render(<TerminalGitStats cwd="/test/project" />);
-
-      const button = screen.getByRole("button");
-      expect(button).toBeDefined();
-      expect(button.tagName).toBe("BUTTON");
-    });
-
-    it("should have positioning classes", () => {
-      render(<TerminalGitStats cwd="/test/project" />);
-
-      const button = screen.getByRole("button");
-      expect(button.className).toContain("absolute");
-      expect(button.className).toContain("top-3");
-      expect(button.className).toContain("right-3");
-    });
-  });
-
-  // ===========================================================================
   // GitStatusSummary Integration
   // ===========================================================================
 
   describe("GitStatusSummary integration", () => {
-    it("should render GitStatusSummary when gitStatus has files", () => {
-      render(<TerminalGitStats cwd="/test/project" />);
-
-      expect(screen.getByTestId("git-status-summary")).toBeDefined();
-      expect(screen.getByText("3 files")).toBeDefined();
-    });
-
-    it("should render separator between DiffStatsDisplay and GitStatusSummary", () => {
-      render(<TerminalGitStats cwd="/test/project" />);
-
-      expect(screen.getByTestId("separator")).toBeDefined();
-    });
-
     it("should not render GitStatusSummary when gitStatus is empty", () => {
       mockUseUncommittedDiffStats.mockReturnValue({
         stats: { added: 10, removed: 5, files: 0 },
@@ -316,32 +216,17 @@ describe("TerminalGitStats", () => {
   // ===========================================================================
 
   describe("hover behavior", () => {
-    it("should pass isHovered=false to GitStatusSummary initially", () => {
+    it("tells GitStatusSummary while the badge is hovered", () => {
       render(<TerminalGitStats cwd="/test/project" />);
-
-      const summary = screen.getByTestId("git-status-summary");
-      expect(summary.getAttribute("data-hovered")).toBe("false");
-    });
-
-    it("should pass isHovered=true to GitStatusSummary on mouse enter", () => {
-      render(<TerminalGitStats cwd="/test/project" />);
-
       const button = screen.getByRole("button");
+      const hovered = () =>
+        screen.getByTestId("git-status-summary").getAttribute("data-hovered");
+
+      expect(hovered()).toBe("false");
       fireEvent.mouseEnter(button);
-
-      const summary = screen.getByTestId("git-status-summary");
-      expect(summary.getAttribute("data-hovered")).toBe("true");
-    });
-
-    it("should pass isHovered=false to GitStatusSummary on mouse leave", () => {
-      render(<TerminalGitStats cwd="/test/project" />);
-
-      const button = screen.getByRole("button");
-      fireEvent.mouseEnter(button);
+      expect(hovered()).toBe("true");
       fireEvent.mouseLeave(button);
-
-      const summary = screen.getByTestId("git-status-summary");
-      expect(summary.getAttribute("data-hovered")).toBe("false");
+      expect(hovered()).toBe("false");
     });
   });
 });

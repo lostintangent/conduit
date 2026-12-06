@@ -89,15 +89,14 @@ describe("BrowserToolbar shown for its address bar", () => {
   afterEach(() => vi.useRealTimers());
 
   function revealedToolbar() {
-    const onDismiss = vi.fn();
     const onFocusLeave = vi.fn();
     render(
       <TooltipProvider>
         <button type="button">Elsewhere</button>
-        {toolbar({ currentPage: page, onDismiss, onFocusLeave })}
+        {toolbar({ currentPage: page, onFocusLeave })}
       </TooltipProvider>,
     );
-    return { onDismiss, onFocusLeave };
+    return { onFocusLeave };
   }
 
   it("says when focus leaves it, not when focus moves to its buttons", () => {
@@ -123,14 +122,6 @@ describe("BrowserToolbar shown for its address bar", () => {
     vi.runAllTimers();
     expect(onFocusLeave).not.toHaveBeenCalled();
   });
-
-  it("is dismissed by Escape, which keeps the address", () => {
-    const { onDismiss } = revealedToolbar();
-    act(() => urlInput().focus());
-    fireEvent.keyDown(urlInput(), { key: "Escape" });
-    expect(onDismiss).toHaveBeenCalledOnce();
-    expect(urlInput()).toHaveProperty("value", page.url);
-  });
 });
 
 describe("BrowserToolbar's address field", () => {
@@ -139,25 +130,16 @@ describe("BrowserToolbar's address field", () => {
   /** A toolbar whose field has an address typed in */
   function typedIn(address: string) {
     const ref = createRef<BrowserToolbarHandle>();
-    const onNavigate = vi.fn();
     const onDismiss = vi.fn();
     render(
       <TooltipProvider>
-        {toolbar({ currentPage: page, onNavigate, onDismiss, ref })}
+        {toolbar({ currentPage: page, onDismiss, ref })}
       </TooltipProvider>,
     );
     act(() => ref.current!.focusAddressBar());
     fireEvent.change(urlInput(), { target: { value: address } });
-    return { onNavigate, onDismiss };
+    return { onDismiss };
   }
-  const submit = () => fireEvent.submit(urlInput().form!);
-
-  it("goes to the address on Enter, and leaves the field for the page", () => {
-    const { onNavigate, onDismiss } = typedIn("example.org");
-    submit();
-    expect(onNavigate).toHaveBeenCalledExactlyOnceWith("https://example.org");
-    expect(onDismiss).toHaveBeenCalledOnce();
-  });
 
   it("puts the page's address back on the first Escape, and leaves for the page on the second", () => {
     const { onDismiss } = typedIn("foo");
@@ -172,6 +154,8 @@ describe("BrowserToolbar's address field", () => {
 
     fireEvent.keyDown(urlInput(), { key: "Escape" });
     expect(onDismiss).toHaveBeenCalledOnce();
+    // A dismissing Escape keeps the page's address
+    expect(urlInput()).toHaveProperty("value", page.url);
   });
 
   // A quick pane closes on an Escape that reaches it

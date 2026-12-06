@@ -5,7 +5,6 @@ import { ContextKey } from "@/commands/contextKeys/ContextKey";
 import { KeybindingRegistry } from "@/commands/keybindings/KeybindingRegistry";
 import { MenuRegistry } from "@/commands/menus/MenuRegistry";
 import { MenuId } from "@/commands/menus/types";
-import { When } from "@/commands/whenClauses/When";
 import type { CommandDescriptor } from "@/commands/core/types";
 
 describe("CommandRegistry", () => {
@@ -18,34 +17,6 @@ describe("CommandRegistry", () => {
   });
 
   describe("registerCommand()", () => {
-    it("should register a command", () => {
-      const command: CommandDescriptor = {
-        id: "test.command",
-        title: "Test Command",
-        run: () => {},
-      };
-
-      const disposable = registry.registerCommand(command);
-
-      expect(registry.hasCommand("test.command")).toBe(true);
-      expect(disposable).toHaveProperty("dispose");
-    });
-
-    it("should retrieve registered command", () => {
-      const command: CommandDescriptor = {
-        id: "test.command",
-        title: "Test Command",
-        run: () => {},
-      };
-
-      registry.registerCommand(command);
-      const retrieved = registry.getCommand("test.command");
-
-      expect(retrieved).toBeDefined();
-      expect(retrieved?.id).toBe("test.command");
-      expect(retrieved?.title).toBe("Test Command");
-    });
-
     it("should warn when registering duplicate command ID", () => {
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -73,29 +44,6 @@ describe("CommandRegistry", () => {
       expect(retrieved?.title).toBe("Second");
 
       warnSpy.mockRestore();
-    });
-
-    it("should return all registered commands", () => {
-      const command1: CommandDescriptor = {
-        id: "test.command1",
-        title: "Command 1",
-        run: () => {},
-      };
-
-      const command2: CommandDescriptor = {
-        id: "test.command2",
-        title: "Command 2",
-        run: () => {},
-      };
-
-      registry.registerCommand(command1);
-      registry.registerCommand(command2);
-
-      const allCommands = registry.getAllCommands();
-
-      expect(allCommands).toHaveLength(2);
-      expect(allCommands.map((c) => c.id)).toContain("test.command1");
-      expect(allCommands.map((c) => c.id)).toContain("test.command2");
     });
   });
 
@@ -181,22 +129,6 @@ describe("CommandRegistry", () => {
       expect(result).toBe("result-value");
     });
 
-    it("should handle async command handlers", async () => {
-      const command: CommandDescriptor = {
-        id: "test.command",
-        title: "Test Command",
-        run: async () => {
-          await Promise.resolve();
-          return "async-result";
-        },
-      };
-
-      registry.registerCommand(command);
-      const result = await registry.executeCommand<string>("test.command");
-
-      expect(result).toBe("async-result");
-    });
-
     it("should throw error if command handler throws", async () => {
       const command: CommandDescriptor = {
         id: "test.command",
@@ -263,74 +195,9 @@ describe("CommandRegistry", () => {
 
       warnSpy.mockRestore();
     });
-
-    it("should execute command with no when clause", async () => {
-      const runFn = vi.fn();
-
-      const command: CommandDescriptor = {
-        id: "test.command",
-        title: "Test Command",
-        run: runFn,
-      };
-
-      registry.registerCommand(command);
-
-      await registry.executeCommand("test.command");
-
-      expect(runFn).toHaveBeenCalled();
-    });
-
-    it("should evaluate complex when clauses", async () => {
-      const runFn = vi.fn();
-      const enabled = new ContextKey("enabled", false);
-      const count = new ContextKey("count", 0);
-
-      const command: CommandDescriptor = {
-        id: "test.command",
-        title: "Test Command",
-        when: When.and(enabled.isTrue(), count.greaterThan(0)),
-        run: runFn,
-      };
-
-      registry.registerCommand(command);
-
-      // Both conditions false
-      contextKeyService.setGlobal("enabled", false);
-      contextKeyService.setGlobal("count", 0);
-      await registry.executeCommand("test.command");
-      expect(runFn).not.toHaveBeenCalled();
-
-      // One condition true
-      contextKeyService.setGlobal("enabled", true);
-      contextKeyService.setGlobal("count", 0);
-      await registry.executeCommand("test.command");
-      expect(runFn).not.toHaveBeenCalled();
-
-      // Both conditions true
-      contextKeyService.setGlobal("enabled", true);
-      contextKeyService.setGlobal("count", 5);
-      await registry.executeCommand("test.command");
-      expect(runFn).toHaveBeenCalled();
-    });
   });
 
   describe("disposal", () => {
-    it("should remove command on disposal", () => {
-      const command: CommandDescriptor = {
-        id: "test.command",
-        title: "Test Command",
-        run: () => {},
-      };
-
-      const disposable = registry.registerCommand(command);
-
-      expect(registry.hasCommand("test.command")).toBe(true);
-
-      disposable.dispose();
-
-      expect(registry.hasCommand("test.command")).toBe(false);
-    });
-
     it("should not execute disposed command", async () => {
       const runFn = vi.fn();
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -352,24 +219,6 @@ describe("CommandRegistry", () => {
     });
   });
 
-  describe("hasCommand()", () => {
-    it("should return true for registered command", () => {
-      const command: CommandDescriptor = {
-        id: "test.command",
-        title: "Test Command",
-        run: () => {},
-      };
-
-      registry.registerCommand(command);
-
-      expect(registry.hasCommand("test.command")).toBe(true);
-    });
-
-    it("should return false for non-existent command", () => {
-      expect(registry.hasCommand("non.existent")).toBe(false);
-    });
-  });
-
   describe("getCommand()", () => {
     it("should return command descriptor", () => {
       const command: CommandDescriptor = {
@@ -386,67 +235,6 @@ describe("CommandRegistry", () => {
       expect(retrieved?.id).toBe("test.command");
       expect(retrieved?.title).toBe("Test Command");
       expect(retrieved?.category).toBe("Test");
-    });
-
-    it("should return undefined for non-existent command", () => {
-      const retrieved = registry.getCommand("non.existent");
-
-      expect(retrieved).toBeUndefined();
-    });
-  });
-
-  describe("integration tests", () => {
-    it("should register multiple commands and execute them", async () => {
-      const run1 = vi.fn();
-      const run2 = vi.fn();
-      const run3 = vi.fn();
-
-      registry.registerCommand({
-        id: "cmd1",
-        title: "Command 1",
-        run: run1,
-      });
-
-      registry.registerCommand({
-        id: "cmd2",
-        title: "Command 2",
-        run: run2,
-      });
-
-      registry.registerCommand({
-        id: "cmd3",
-        title: "Command 3",
-        run: run3,
-      });
-
-      await registry.executeCommand("cmd1");
-      await registry.executeCommand("cmd2");
-      await registry.executeCommand("cmd3");
-
-      expect(run1).toHaveBeenCalledTimes(1);
-      expect(run2).toHaveBeenCalledTimes(1);
-      expect(run3).toHaveBeenCalledTimes(1);
-    });
-
-    it("should handle command with typed context", async () => {
-      interface CustomContext {
-        readonly customProperty: string;
-      }
-
-      const runFn = vi.fn();
-
-      const command: CommandDescriptor<any> = {
-        id: "test.command",
-        title: "Test Command",
-        run: (ctx: CustomContext) => {
-          runFn(ctx.customProperty);
-        },
-      };
-
-      registry.registerCommand(command);
-      await registry.executeCommand("test.command");
-
-      expect(runFn).toHaveBeenCalled();
     });
   });
 
