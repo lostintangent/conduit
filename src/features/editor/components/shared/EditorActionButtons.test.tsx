@@ -103,27 +103,6 @@ describe("EditorActionButtons", () => {
   // ===========================================================================
 
   describe("disabled states", () => {
-    it("should disable undo button when canUndo is false", () => {
-      renderButtons({ canUndo: false });
-
-      const button = screen.getByTestId("undo-button") as HTMLButtonElement;
-      expect(button.disabled).toBe(true);
-    });
-
-    it("should disable redo button when canRedo is false", () => {
-      renderButtons({ canRedo: false });
-
-      const button = screen.getByTestId("redo-button") as HTMLButtonElement;
-      expect(button.disabled).toBe(true);
-    });
-
-    it("should disable save button when canSave is false", () => {
-      renderButtons({ canSave: false });
-
-      const button = screen.getByTestId("save-button") as HTMLButtonElement;
-      expect(button.disabled).toBe(true);
-    });
-
     it("should not call onUndo when button is disabled", () => {
       const onUndo = vi.fn();
       renderButtons({ onUndo, canUndo: false });
@@ -179,28 +158,6 @@ describe("EditorActionButtons", () => {
 
       // Parent should not receive the click
       expect(parentClickHandler).not.toHaveBeenCalled();
-    });
-  });
-
-  // ===========================================================================
-  // All Buttons Disabled
-  // ===========================================================================
-
-  describe("all buttons disabled", () => {
-    it("should render all buttons disabled when all can* props are false", () => {
-      renderButtons({
-        canUndo: false,
-        canRedo: false,
-        canSave: false,
-      });
-
-      const undoButton = screen.getByTestId("undo-button") as HTMLButtonElement;
-      const redoButton = screen.getByTestId("redo-button") as HTMLButtonElement;
-      const saveButton = screen.getByTestId("save-button") as HTMLButtonElement;
-
-      expect(undoButton.disabled).toBe(true);
-      expect(redoButton.disabled).toBe(true);
-      expect(saveButton.disabled).toBe(true);
     });
   });
 });

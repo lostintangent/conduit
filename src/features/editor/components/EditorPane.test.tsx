@@ -360,32 +360,6 @@ describe("EditorPane", () => {
     });
   });
 
-  describe("initial state", () => {
-    it("should initialize with no file selected when pane has no file", () => {
-      renderPane();
-
-      expect(text("editor-file-path")).toBe("no-file");
-    });
-
-    it("should initialize with file selected when pane has a file", () => {
-      renderPane({ file: "/project/src/index.ts" });
-
-      expect(text("editor-file-path")).toBe("/project/src/index.ts");
-    });
-
-    it("should initialize with editor view mode", () => {
-      renderPane();
-
-      expect(text("editor-view-mode")).toBe("editor");
-    });
-
-    it("should initialize tree view mode from pane treeMode", () => {
-      renderPane({ treeMode: "changes" });
-
-      expect(text("tree-view-mode")).toBe("changes");
-    });
-  });
-
   describe("file selection", () => {
     it("should select the file and mark it seen when file is selected from tree", () => {
       renderPane();
@@ -398,13 +372,20 @@ describe("EditorPane", () => {
   });
 
   describe("tree view mode", () => {
-    it("should toggle tree view mode", () => {
-      renderPane();
+    it("should toggle tree view mode, and tell the parent", () => {
+      const onTreeModeChange = vi.fn();
+      renderPane({}, { onTreeModeChange });
       expect(text("tree-view-mode")).toBe("files");
 
       fireEvent.click(screen.getByTestId("toggle-tree-mode"));
 
       expect(text("tree-view-mode")).toBe("changes");
+      expect(onTreeModeChange).toHaveBeenLastCalledWith("changes");
+
+      fireEvent.click(screen.getByTestId("toggle-tree-mode"));
+
+      expect(text("tree-view-mode")).toBe("files");
+      expect(onTreeModeChange).toHaveBeenLastCalledWith("all");
     });
   });
 
@@ -421,12 +402,6 @@ describe("EditorPane", () => {
   });
 
   describe("responsive layout", () => {
-    it("should show both panels in split mode", () => {
-      renderPane();
-
-      expect(shown()).toBe("both");
-    });
-
     it("should show only tree panel initially in single mode", () => {
       mockLayout.mockReturnValue("single");
 
@@ -685,34 +660,6 @@ describe("EditorPane", () => {
         });
       });
     });
-
-    it("should call onTreeModeChange when tree mode changes", () => {
-      const onTreeModeChange = vi.fn();
-      renderPane({}, { onTreeModeChange });
-
-      fireEvent.click(screen.getByTestId("toggle-tree-mode"));
-
-      expect(onTreeModeChange).toHaveBeenCalledWith("changes");
-    });
-
-    it("should call onTreeModeChange with 'all' when switching back to files", () => {
-      const onTreeModeChange = vi.fn();
-      renderPane({ treeMode: "changes" }, { onTreeModeChange });
-
-      fireEvent.click(screen.getByTestId("toggle-tree-mode"));
-
-      expect(onTreeModeChange).toHaveBeenCalledWith("all");
-    });
-  });
-
-  describe("git-derived editor mode", () => {
-    it("should fetch git status on mount", async () => {
-      renderPane();
-
-      await waitFor(() => {
-        expect(reads.getStatus).toHaveBeenCalledWith("/project");
-      });
-    });
   });
 
   describe("non-git CWD recovery", () => {
@@ -756,17 +703,6 @@ describe("EditorPane", () => {
       await waitFor(() => {
         expect(text("tree-view-mode")).toBe("files");
       });
-    });
-
-    it("should not switch when already in files view and CWD is not a git repo", async () => {
-      notARepo();
-
-      renderPane();
-      await waitFor(() => {
-        expect(reads.getStatus).toHaveBeenCalledWith("/project");
-      });
-
-      expect(text("tree-view-mode")).toBe("files");
     });
   });
 
@@ -901,6 +837,7 @@ describe("EditorPane", () => {
     it("opens an image in preview when the pane mounts on it", () => {
       renderPane({ file: "/project/pixel.png" });
 
+      expect(text("editor-file-path")).toBe("/project/pixel.png");
       expect(text("editor-view-mode")).toBe("preview");
     });
 

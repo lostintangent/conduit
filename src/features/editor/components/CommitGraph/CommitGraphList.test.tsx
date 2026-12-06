@@ -78,15 +78,6 @@ describe("CommitGraphList", () => {
   });
 
   describe("rendering", () => {
-    it("should render all commit rows", () => {
-      const nodes = createNodes(3);
-      renderWithProvider(
-        <CommitGraphList nodes={nodes} expandedCommits={new Set()} />,
-      );
-
-      expect(screen.getAllByTestId("commit-graph-row")).toHaveLength(3);
-    });
-
     it("should display commit subjects", () => {
       const nodes = createNodes(2);
       renderWithProvider(
@@ -163,6 +154,7 @@ describe("CommitGraphList", () => {
       // The keyboard cursor has no ARIA state in a plain list (it would need
       // the listbox or tree focus pattern), so this checks the highlight.
       const summaryRows = screen.getAllByTestId("commit-summary-row");
+      expect(summaryRows[0].classList.contains("bg-accent/20")).toBe(false);
       expect(summaryRows[1].classList.contains("bg-accent/20")).toBe(true);
     });
   });
@@ -177,17 +169,6 @@ describe("CommitGraphList", () => {
         />,
       );
       expect(screen.queryByTestId("load-more-button")).toBeNull();
-    });
-
-    it("should show load more button when hasMore is true", () => {
-      renderWithProvider(
-        <CommitGraphList
-          nodes={createNodes(2)}
-          expandedCommits={new Set()}
-          hasMore={true}
-        />,
-      );
-      expect(screen.getByRole("button", { name: "Load More" })).toBeDefined();
     });
 
     it("should call onLoadMore when button is clicked", () => {
@@ -218,7 +199,9 @@ describe("CommitGraphList", () => {
         />,
       );
 
-      fireEvent.click(screen.getByTestId("load-more-button"));
+      const button = screen.getByTestId("load-more-button");
+      expect(button.hasAttribute("disabled")).toBe(true);
+      fireEvent.click(button);
 
       expect(onLoadMore).not.toHaveBeenCalled();
     });
@@ -234,20 +217,6 @@ describe("CommitGraphList", () => {
       );
 
       expect(screen.getByText("Loading...")).toBeTruthy();
-    });
-
-    it("should disable button when isLoadingMore is true", () => {
-      renderWithProvider(
-        <CommitGraphList
-          nodes={createNodes(2)}
-          expandedCommits={new Set()}
-          hasMore={true}
-          isLoadingMore={true}
-        />,
-      );
-
-      const button = screen.getByTestId("load-more-button");
-      expect(button.hasAttribute("disabled")).toBe(true);
     });
   });
 
@@ -277,7 +246,11 @@ describe("CommitGraphList", () => {
         />,
       );
 
-      fireEvent.click(screen.getAllByTestId("view-all-button")[0]);
+      fireEvent.click(
+        screen.getAllByRole("button", {
+          name: "View all changes in this commit",
+        })[0],
+      );
 
       expect(onViewAll).toHaveBeenCalledWith("commit1");
     });

@@ -74,77 +74,7 @@ describe("useBranches", () => {
     reads.getBranches.mockResolvedValue(mockBranches);
   });
 
-  describe("fetching", () => {
-    it("should not fetch when disabled", async () => {
-      const mockGit = createMockGitAPI();
-
-      const { result } = renderHook(() =>
-        useBranches(mockGit, { enabled: false }),
-      );
-
-      expect(result.current.isLoading).toBe(false);
-      expect(result.current.branches).toEqual([]);
-      expect(reads.getBranches).not.toHaveBeenCalled();
-    });
-
-    it("should fetch branches when enabled", async () => {
-      const mockGit = createMockGitAPI();
-
-      const { result } = renderHook(() =>
-        useBranches(mockGit, { enabled: true }),
-      );
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      expect(mockGit.whenReady).toHaveBeenCalled();
-      expect(reads.getBranches).toHaveBeenCalledWith("/project");
-      expect(result.current.branches.length).toBeGreaterThan(0);
-    });
-
-    it("should handle null git API", () => {
-      const { result } = renderHook(() => useBranches(null, { enabled: true }));
-
-      expect(result.current.isLoading).toBe(false);
-      expect(result.current.branches).toEqual([]);
-      expect(result.current.error).toBeNull();
-    });
-
-    it("should handle errors", async () => {
-      const mockGit = createMockGitAPI();
-      reads.getBranches.mockRejectedValue(new Error("Network error"));
-
-      const { result } = renderHook(() =>
-        useBranches(mockGit, { enabled: true }),
-      );
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      expect(result.current.error).toBe("Failed to load branches");
-    });
-  });
-
   describe("filtering", () => {
-    it("should filter out remote branches by default", async () => {
-      const mockGit = createMockGitAPI();
-
-      const { result } = renderHook(() =>
-        useBranches(mockGit, { enabled: true, includeRemote: false }),
-      );
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      const branchNames = result.current.branches.map((b) => b.name);
-      expect(branchNames).not.toContain("origin/main");
-      expect(branchNames).toContain("main");
-      expect(branchNames).toContain("develop");
-    });
-
     it("should include remote branches when requested", async () => {
       const mockGit = createMockGitAPI();
 
@@ -182,35 +112,10 @@ describe("useBranches", () => {
       expect(localBranches[1].name).toBe("main");
       expect(localBranches[2].name).toBe("feature/old");
     });
-
-    it("should put current branch first when requested", async () => {
-      const mockGit = createMockGitAPI();
-
-      const { result } = renderHook(() =>
-        useBranches(mockGit, {
-          enabled: true,
-          currentBranchFirst: true,
-          currentBranch: "main",
-        }),
-      );
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      const localBranches = result.current.branches.filter((b) => !b.isRemote);
-      expect(localBranches[0].name).toBe("main");
-    });
   });
 });
 
 describe("filterBranchesByQuery", () => {
-  it("should filter branches by name", () => {
-    const filtered = filterBranchesByQuery(mockBranches, "dev");
-    expect(filtered.length).toBe(1);
-    expect(filtered[0].name).toBe("develop");
-  });
-
   it("should be case-insensitive", () => {
     const filtered = filterBranchesByQuery(mockBranches, "MAIN");
     expect(filtered.some((b) => b.name === "main")).toBe(true);

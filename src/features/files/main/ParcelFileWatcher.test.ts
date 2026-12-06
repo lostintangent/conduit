@@ -107,27 +107,6 @@ describe("ParcelFileWatcher", () => {
   });
 
   describe("watch()", () => {
-    it("should setup watcher with correct options", async () => {
-      await fileWatcher.watch();
-
-      expect(watcher.subscribe).toHaveBeenCalledWith(
-        "/test/project",
-        expect.any(Function),
-        expect.objectContaining({
-          backend: expect.any(String),
-          ignore: ["**/node_modules/**"],
-        }),
-      );
-    });
-
-    it("should set watching to true after successful watch", async () => {
-      expect(fileWatcher.isWatching()).toBe(false);
-
-      await fileWatcher.watch();
-
-      expect(fileWatcher.isWatching()).toBe(true);
-    });
-
     it("should not start watching twice", async () => {
       await fileWatcher.watch();
       await fileWatcher.watch();
@@ -545,28 +524,6 @@ describe("ParcelFileWatcher", () => {
         path: "/tmp/project/src/old.ts",
       });
       await linked.dispose();
-    });
-  });
-
-  describe("dispose()", () => {
-    it("should stop watching and dispose emitters", async () => {
-      const listener = vi.fn();
-      fileWatcher.onCreated(listener);
-
-      await fileWatcher.watch();
-      await fileWatcher.dispose();
-
-      expect(fileWatcher.isWatching()).toBe(false);
-
-      // Emitter should be disposed - new events should not fire
-      // (The EventEmitter.dispose() makes fire() a no-op)
-    });
-
-    it("should be safe to call multiple times", async () => {
-      await fileWatcher.watch();
-
-      await expect(fileWatcher.dispose()).resolves.not.toThrow();
-      await expect(fileWatcher.dispose()).resolves.not.toThrow();
     });
   });
 

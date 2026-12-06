@@ -5,8 +5,8 @@
  * the list of files changed in a commit.
  */
 
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect } from "vitest";
+import { render, screen } from "@testing-library/react";
 import { CommitFilesPanel } from "@features/editor/components/CommitGraph/files/CommitFilesPanel";
 import type { CommitFile } from "@features/editor/components/CommitGraph/types";
 
@@ -44,15 +44,11 @@ function createFiles(): CommitFile[] {
 
 describe("CommitFilesPanel", () => {
   describe("loading state", () => {
-    it("should display 'Loading files...' text", () => {
-      render(<CommitFilesPanel isLoading />);
+    it("should show loading text instead of the file list", () => {
+      render(<CommitFilesPanel isLoading files={createFiles()} />);
       expect(screen.getByTestId("files-loading").textContent).toContain(
         "Loading files...",
       );
-    });
-
-    it("should not display file list when loading", () => {
-      render(<CommitFilesPanel isLoading files={createFiles()} />);
       expect(screen.queryByTestId("commit-files-list")).toBeNull();
     });
   });
@@ -72,9 +68,12 @@ describe("CommitFilesPanel", () => {
   });
 
   describe("populated state", () => {
-    it("should render all file items", () => {
+    it("should render all file items in a named list", () => {
       const files = createFiles();
       render(<CommitFilesPanel files={files} />);
+      expect(screen.getByRole("list", { name: "Changed files" })).toBe(
+        screen.getByTestId("commit-files-list"),
+      );
       expect(screen.getByTestId("commit-file-item-index.ts")).toBeTruthy();
       expect(screen.getByTestId("commit-file-item-helper.ts")).toBeTruthy();
       expect(screen.getByTestId("commit-file-item-README.md")).toBeTruthy();
@@ -94,43 +93,6 @@ describe("CommitFilesPanel", () => {
       expect(screen.getByTestId("file-count").textContent).toBe(
         "3 files changed",
       );
-    });
-  });
-
-  describe("file selection", () => {
-    it("should call onFileSelect when file is clicked", () => {
-      const onFileSelect = vi.fn();
-      const files = createFiles();
-      render(<CommitFilesPanel files={files} onFileSelect={onFileSelect} />);
-
-      fireEvent.click(screen.getByTestId("commit-file-item-index.ts"));
-
-      expect(onFileSelect).toHaveBeenCalledWith(files[0]);
-    });
-
-    it("should mark only the selected file as current", () => {
-      const files = createFiles();
-      render(
-        <CommitFilesPanel files={files} selectedFilePath="src/index.ts" />,
-      );
-
-      expect(screen.getByRole("button", { current: true })).toBe(
-        screen.getByTestId("commit-file-item-index.ts"),
-      );
-    });
-  });
-
-  describe("accessibility", () => {
-    it("should have list role on file container", () => {
-      render(<CommitFilesPanel files={createFiles()} />);
-      const list = screen.getByTestId("commit-files-list");
-      expect(list.getAttribute("role")).toBe("list");
-    });
-
-    it("should have aria-label on file list", () => {
-      render(<CommitFilesPanel files={createFiles()} />);
-      const list = screen.getByTestId("commit-files-list");
-      expect(list.getAttribute("aria-label")).toBe("Changed files");
     });
   });
 

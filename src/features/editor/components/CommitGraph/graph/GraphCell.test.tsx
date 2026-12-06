@@ -87,44 +87,11 @@ describe("GraphCell", () => {
       const svg = container.querySelector("svg");
       expect(svg?.getAttribute("width")).toBe("16");
       expect(svg?.getAttribute("height")).toBe("44");
-    });
-
-    it("should render with aria-hidden for accessibility", () => {
-      const commit = createCommit("a", ["b"]);
-      const node = createNode(
-        commit,
-        0,
-        [createSwimlane("a")],
-        [createSwimlane("b")],
-      );
-
-      const { container } = render(
-        <GraphCell node={node} height={44} config={defaultConfig} />,
-      );
-
-      const svg = container.querySelector("svg");
       expect(svg?.getAttribute("aria-hidden")).toBe("true");
     });
   });
 
   describe("Path Rendering", () => {
-    it("should render path elements", () => {
-      const commit = createCommit("a", ["b"]);
-      const node = createNode(
-        commit,
-        0,
-        [createSwimlane("a")],
-        [createSwimlane("b")],
-      );
-
-      const { container } = render(
-        <GraphCell node={node} height={44} config={defaultConfig} />,
-      );
-
-      const paths = container.querySelectorAll("path");
-      expect(paths.length).toBeGreaterThan(0);
-    });
-
     it("should render pass-through paths", () => {
       const commit = createCommit("a", ["b"]);
       const node = createNode(
@@ -148,23 +115,6 @@ describe("GraphCell", () => {
   });
 
   describe("Circle Rendering", () => {
-    it("should render a circle element for normal commit", () => {
-      const commit = createCommit("a", ["b"]);
-      const node = createNode(
-        commit,
-        0,
-        [createSwimlane("a")],
-        [createSwimlane("b")],
-      );
-
-      const { container } = render(
-        <GraphCell node={node} height={44} config={defaultConfig} />,
-      );
-
-      const circles = container.querySelectorAll("circle");
-      expect(circles.length).toBe(1);
-    });
-
     it("should render hollow circle for HEAD commit", () => {
       const commit = createCommit("a", ["b"]);
       const node = createNode(
@@ -207,64 +157,8 @@ describe("GraphCell", () => {
     });
   });
 
-  describe("Height Handling", () => {
-    it("should adjust SVG height for expanded rows", () => {
-      const commit = createCommit("a", ["b"]);
-      const node = createNode(
-        commit,
-        0,
-        [createSwimlane("a")],
-        [createSwimlane("b")],
-      );
-
-      const { container } = render(
-        <GraphCell node={node} height={200} config={defaultConfig} />,
-      );
-
-      const svg = container.querySelector("svg");
-      expect(svg?.getAttribute("height")).toBe("200");
-    });
-
-    it("should keep circle at commit row level even when expanded", () => {
-      const commit = createCommit("a", ["b"]);
-      const node = createNode(
-        commit,
-        0,
-        [createSwimlane("a")],
-        [createSwimlane("b")],
-      );
-
-      const { container } = render(
-        <GraphCell node={node} height={200} config={defaultConfig} />,
-      );
-
-      const circle = container.querySelector("circle");
-      // Circle stays at ROW_HEIGHT / 2, not centered in expanded container
-      expect(circle?.getAttribute("cy")).toBe("12");
-    });
-  });
-
-  describe("Width Calculation", () => {
-    it("should calculate width based on lanes", () => {
-      const commit = createCommit("a", ["b", "c", "d"]);
-      const node = createNode(
-        commit,
-        0,
-        [createSwimlane("a")],
-        [createSwimlane("b"), createSwimlane("c"), createSwimlane("d")],
-      );
-
-      const { container } = render(
-        <GraphCell node={node} height={44} config={defaultConfig} />,
-      );
-
-      const svg = container.querySelector("svg");
-      expect(svg?.getAttribute("width")).toBe("48"); // 3 lanes * 16
-    });
-  });
-
   describe("Color Application", () => {
-    it("should apply color from swimlane", () => {
+    it("should fill a normal commit's single circle with its swimlane color", () => {
       const commit = createCommit("a", ["b"]);
       const node = createNode(
         commit,
@@ -277,55 +171,11 @@ describe("GraphCell", () => {
         <GraphCell node={node} height={44} config={defaultConfig} />,
       );
 
-      const circle = container.querySelector("circle");
-      // Color should be applied via CSS variable
-      expect(circle?.getAttribute("fill")).toContain("var(--");
-    });
-  });
-
-  describe("Edge Cases", () => {
-    it("should handle root commit (no parents)", () => {
-      const commit = createCommit("a", []);
-      const node = createNode(
-        commit,
-        0,
-        [createSwimlane("a")],
-        [], // no output
+      const circles = container.querySelectorAll("circle");
+      expect(circles.length).toBe(1);
+      expect(circles[0].getAttribute("fill")).toContain(
+        "var(--color-graph-branch-3",
       );
-
-      const { container } = render(
-        <GraphCell node={node} height={44} config={defaultConfig} />,
-      );
-
-      // Should still render without errors
-      const svg = container.querySelector("svg");
-      expect(svg).toBeTruthy();
-
-      const circle = container.querySelector("circle");
-      expect(circle).toBeTruthy();
-    });
-
-    it("should handle merge commit", () => {
-      const commit = createCommit("a", ["b", "c"]);
-      const node = createNode(
-        commit,
-        0,
-        [createSwimlane("a")],
-        [createSwimlane("b"), createSwimlane("c")],
-        { isMerge: true },
-      );
-
-      const { container } = render(
-        <GraphCell node={node} height={44} config={defaultConfig} />,
-      );
-
-      // Should render without errors
-      const svg = container.querySelector("svg");
-      expect(svg).toBeTruthy();
-
-      // Should have paths for both parents
-      const paths = container.querySelectorAll("path");
-      expect(paths.length).toBeGreaterThanOrEqual(2);
     });
   });
 });

@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, waitFor } from "@testing-library/react";
+import { act } from "@testing-library/react";
 import { mockGitWrites } from "../../../../../../tests/renderer/git";
 import { renderHook } from "../../../../../../tests/renderer/queryRender";
 import { useCreateBranch } from "@features/editor/components/FileTreePanel/hooks/useCreateBranch";
@@ -34,96 +34,8 @@ describe("useCreateBranch", () => {
     writes = mockGitWrites();
   });
 
-  describe("initial state", () => {
-    it("should start with isCreating false", () => {
-      const mockGit = createMockGitAPI();
-
-      const { result } = renderHook(() =>
-        useCreateBranch(mockGit, { isOpen: true }),
-      );
-
-      expect(result.current.isCreating).toBe(false);
-      expect(result.current.branchName).toBe("");
-      expect(result.current.error).toBeNull();
-      expect(result.current.isSubmitting).toBe(false);
-    });
-  });
-
-  describe("startCreating", () => {
-    it("should set isCreating to true", () => {
-      const mockGit = createMockGitAPI();
-
-      const { result } = renderHook(() =>
-        useCreateBranch(mockGit, { isOpen: true }),
-      );
-
-      act(() => {
-        result.current.startCreating();
-      });
-
-      expect(result.current.isCreating).toBe(true);
-    });
-
-    it("should clear any previous error", () => {
-      const mockGit = createMockGitAPI();
-      writes.createBranch.mockRejectedValue(new Error("Failed"));
-
-      const { result } = renderHook(() =>
-        useCreateBranch(mockGit, { isOpen: true }),
-      );
-
-      // Start creating and submit to get an error
-      act(() => {
-        result.current.startCreating();
-        result.current.setBranchName("test");
-      });
-
-      act(() => {
-        result.current.submit();
-      });
-
-      // Wait for error to appear
-      waitFor(() => {
-        expect(result.current.error).not.toBeNull();
-      });
-
-      // Start creating again
-      act(() => {
-        result.current.startCreating();
-      });
-
-      expect(result.current.error).toBeNull();
-    });
-  });
-
-  describe("cancel", () => {
-    it("should reset all state", () => {
-      const mockGit = createMockGitAPI();
-
-      const { result } = renderHook(() =>
-        useCreateBranch(mockGit, { isOpen: true }),
-      );
-
-      act(() => {
-        result.current.startCreating();
-        result.current.setBranchName("my-branch");
-      });
-
-      expect(result.current.isCreating).toBe(true);
-      expect(result.current.branchName).toBe("my-branch");
-
-      act(() => {
-        result.current.cancel();
-      });
-
-      expect(result.current.isCreating).toBe(false);
-      expect(result.current.branchName).toBe("");
-      expect(result.current.error).toBeNull();
-    });
-  });
-
   describe("submit", () => {
-    it("should call createBranch with trimmed name", async () => {
+    it("should call createBranch with trimmed name, then reset", async () => {
       const mockGit = createMockGitAPI();
       const onBranchCreated = vi.fn();
 
@@ -145,6 +57,8 @@ describe("useCreateBranch", () => {
         "feature/new-branch",
       );
       expect(onBranchCreated).toHaveBeenCalledWith("feature/new-branch");
+      expect(result.current.isCreating).toBe(false);
+      expect(result.current.branchName).toBe("");
     });
 
     it("should not submit empty branch name", async () => {
@@ -168,27 +82,7 @@ describe("useCreateBranch", () => {
       expect(onBranchCreated).not.toHaveBeenCalled();
     });
 
-    it("should reset state on successful submit", async () => {
-      const mockGit = createMockGitAPI();
-
-      const { result } = renderHook(() =>
-        useCreateBranch(mockGit, { isOpen: true }),
-      );
-
-      act(() => {
-        result.current.startCreating();
-        result.current.setBranchName("new-branch");
-      });
-
-      await act(async () => {
-        await result.current.submit();
-      });
-
-      expect(result.current.isCreating).toBe(false);
-      expect(result.current.branchName).toBe("");
-    });
-
-    it("should set error on failure", async () => {
+    it("should set error on failure, until creating starts again", async () => {
       const mockGit = createMockGitAPI();
       writes.createBranch.mockRejectedValue(new Error("Branch already exists"));
 
@@ -207,43 +101,12 @@ describe("useCreateBranch", () => {
 
       expect(result.current.error).toBe("Branch already exists");
       expect(result.current.isCreating).toBe(true); // Should stay in create mode
-    });
-
-    it("should set isSubmitting during submission", async () => {
-      let resolveCreate: (() => void) | undefined;
-      const createPromise = new Promise<void>((resolve) => {
-        resolveCreate = resolve;
-      });
-
-      const mockGit = createMockGitAPI();
-      writes.createBranch.mockReturnValue(createPromise);
-
-      const { result } = renderHook(() =>
-        useCreateBranch(mockGit, { isOpen: true }),
-      );
 
       act(() => {
         result.current.startCreating();
-        result.current.setBranchName("new-branch");
       });
 
-      // Start submit but don't await
-      let submitPromise: Promise<void>;
-      act(() => {
-        submitPromise = result.current.submit();
-      });
-
-      expect(result.current.isSubmitting).toBe(true);
-
-      // Resolve and wait
-      await act(async () => {
-        if (resolveCreate) {
-          resolveCreate();
-        }
-        await submitPromise;
-      });
-
-      expect(result.current.isSubmitting).toBe(false);
+      expect(result.current.error).toBeNull();
     });
   });
 

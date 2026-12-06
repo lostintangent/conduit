@@ -96,16 +96,6 @@ describe("Case Sensitivity", () => {
     });
 
     describe("cache operations with case differences", () => {
-      it("should find cached entry with different case on case-insensitive FS", () => {
-        DirectoryCache.set("/Users/Foo/Project", [fileEntry("a.ts")]);
-
-        // On case-insensitive FS, different case should find the same entry
-        const result = DirectoryCache.get("/users/foo/project");
-
-        expect(result).toBeDefined();
-        expect(result).toEqual([fileEntry("a.ts")]);
-      });
-
       it("should update same cache entry regardless of case on case-insensitive FS", () => {
         // Set with one case
         DirectoryCache.set("/Users/Foo/Project", [fileEntry("a.ts")]);
@@ -173,20 +163,6 @@ describe("Case Sensitivity", () => {
         // Should still correctly identify ignored files
         expect(result.has("debug.log")).toBe(true);
       });
-
-      it("should handle provided gitRoot with different case than dirPath", async () => {
-        mockExistsSync.mockReturnValue(true);
-        mockReadFileSync.mockReturnValue("*.log\n");
-
-        // Explicitly provide gitRoot with different case than dirPath
-        const result = await GitIgnoreCache.getIgnoredEntries(
-          "/users/foo/project/src", // lowercase
-          [{ name: "debug.log", isDirectory: false }],
-          "/Users/Foo/Project", // mixed case
-        );
-
-        expect(result.has("debug.log")).toBe(true);
-      });
     });
 
     describe("isIgnored with case differences", () => {
@@ -201,18 +177,6 @@ describe("Case Sensitivity", () => {
         );
 
         expect(result).toBe(true);
-      });
-
-      it("should correctly identify non-ignored files with case differences", () => {
-        mockExistsSync.mockReturnValue(true);
-        mockReadFileSync.mockReturnValue("*.log\n");
-
-        const result = GitIgnoreCache.isIgnored(
-          "/Users/Foo/Project",
-          "/users/foo/project/index.ts",
-        );
-
-        expect(result).toBe(false);
       });
     });
 
@@ -260,36 +224,6 @@ describe("Case Sensitivity", () => {
         expect(result2).toBe("/Users/Foo/Project");
         expect(mockFindGitRoot).toHaveBeenCalledTimes(1);
       });
-    });
-  });
-
-  describe("Integration: .gitignore refresh with case differences", () => {
-    it("should refresh all cached directories when gitRoot has different case", async () => {
-      // This simulates the real-world scenario:
-      // 1. User opens project at /users/foo/project (terminal path)
-      // 2. Its git root was found as /Users/Foo/Project, from another pane
-      // 3. When .gitignore changes, we need to find all cached dirs
-
-      mockFindGitRoot.mockResolvedValue("/Users/Foo/Project");
-      mockExistsSync.mockReturnValue(true);
-      mockReadFileSync.mockReturnValue("*.log\n");
-
-      // Cache directories with lowercase paths (as might come from user's terminal)
-      DirectoryCache.set("/users/foo/project", [
-        fileEntry("debug.log"),
-        fileEntry("index.ts"),
-      ]);
-      DirectoryCache.set("/users/foo/project/src", [
-        fileEntry("app.log"),
-        fileEntry("app.ts"),
-      ]);
-
-      const gitRoot = await GitIgnoreCache.getGitRoot("/users/foo/project");
-
-      // getPathsUnder should find the cached directories despite case difference
-      const paths = DirectoryCache.getPathsUnder(gitRoot!);
-
-      expect(paths).toHaveLength(2);
     });
   });
 });

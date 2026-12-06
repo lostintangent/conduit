@@ -26,7 +26,7 @@ function mockStatus(
 // ============================================================================
 
 describe("buildFolderTree", () => {
-  it("should create correct folder hierarchy for nested files", () => {
+  it("should create correct folder hierarchy for nested files, keeping their status", () => {
     const files: Array<[string, GitFileStatus]> = [
       ["src/index.ts", mockStatus("src/index.ts", "modified")],
       ["src/utils/helpers.ts", mockStatus("src/utils/helpers.ts", "added")],
@@ -42,12 +42,14 @@ describe("buildFolderTree", () => {
     expect(srcFolder.path).toBe("src");
     expect(srcFolder.files).toHaveLength(1);
     expect(srcFolder.files[0].name).toBe("index.ts");
+    expect(srcFolder.files[0].status.status).toBe("modified");
 
     // Should have 'utils' subfolder
     expect(srcFolder.folders.has("utils")).toBe(true);
     const utilsFolder = srcFolder.folders.get("utils")!;
     expect(utilsFolder.files).toHaveLength(1);
     expect(utilsFolder.files[0].name).toBe("helpers.ts");
+    expect(utilsFolder.files[0].status.status).toBe("added");
   });
 
   it("should handle root-level files", () => {
@@ -66,76 +68,6 @@ describe("buildFolderTree", () => {
       "README.md",
       "package.json",
     ]);
-  });
-
-  it("should handle mixed root and nested files", () => {
-    const files: Array<[string, GitFileStatus]> = [
-      ["README.md", mockStatus("README.md", "modified")],
-      ["src/index.ts", mockStatus("src/index.ts", "added")],
-    ];
-
-    const tree = buildFolderTree(files);
-
-    // Should have root folder with README.md
-    expect(tree.has("")).toBe(true);
-    expect(tree.get("")!.files).toHaveLength(1);
-
-    // Should have src folder
-    expect(tree.has("src")).toBe(true);
-    expect(tree.get("src")!.files).toHaveLength(1);
-  });
-
-  it("should preserve git status on files", () => {
-    const files: Array<[string, GitFileStatus]> = [
-      ["src/added.ts", mockStatus("src/added.ts", "added")],
-      ["src/modified.ts", mockStatus("src/modified.ts", "modified")],
-      ["src/deleted.ts", mockStatus("src/deleted.ts", "deleted")],
-    ];
-
-    const tree = buildFolderTree(files);
-    const srcFolder = tree.get("src")!;
-
-    const addedFile = srcFolder.files.find((f) => f.name === "added.ts");
-    const modifiedFile = srcFolder.files.find((f) => f.name === "modified.ts");
-    const deletedFile = srcFolder.files.find((f) => f.name === "deleted.ts");
-
-    expect(addedFile?.status.status).toBe("added");
-    expect(modifiedFile?.status.status).toBe("modified");
-    expect(deletedFile?.status.status).toBe("deleted");
-  });
-
-  it("should handle deeply nested folder structures", () => {
-    const files: Array<[string, GitFileStatus]> = [
-      ["a/b/c/d/file.ts", mockStatus("a/b/c/d/file.ts", "modified")],
-    ];
-
-    const tree = buildFolderTree(files);
-
-    expect(tree.has("a")).toBe(true);
-    const a = tree.get("a")!;
-    expect(a.folders.has("b")).toBe(true);
-    const b = a.folders.get("b")!;
-    expect(b.folders.has("c")).toBe(true);
-    const c = b.folders.get("c")!;
-    expect(c.folders.has("d")).toBe(true);
-    const d = c.folders.get("d")!;
-    expect(d.files).toHaveLength(1);
-    expect(d.files[0].name).toBe("file.ts");
-  });
-
-  it("should store both mapKey and path on file entries", () => {
-    const files: Array<[string, GitFileStatus]> = [
-      ["src/index.ts", mockStatus("src/index.ts", "modified")],
-    ];
-
-    const tree = buildFolderTree(files);
-    const srcFolder = tree.get("src")!;
-    const file = srcFolder.files[0];
-
-    // When mapKey equals path, both should have same value
-    expect(file.mapKey).toBe("src/index.ts");
-    expect(file.path).toBe("src/index.ts");
-    expect(file.name).toBe("index.ts");
   });
 
   it("should store separate mapKey and path for partially staged files", () => {
@@ -299,22 +231,6 @@ describe("buildVisualOrderFromTree", () => {
     expect(order).toEqual([{ path: "src", type: "folder" }]);
   });
 
-  it("should use mapKey for file paths in visual order", () => {
-    // When mapKey equals path, the output path should be the mapKey
-    const files: Array<[string, GitFileStatus]> = [
-      ["src/index.ts", mockStatus("src/index.ts", "modified")],
-    ];
-
-    const tree = buildFolderTree(files);
-    const expandedFolders = new Set(["src"]);
-
-    const order = buildVisualOrderFromTree(tree, expandedFolders);
-
-    // The file's path in visual order should be its mapKey
-    const fileItem = order.find((item) => item.type === "file");
-    expect(fileItem?.path).toBe("src/index.ts");
-  });
-
   it("should use mapKey (with suffix) for partially staged files in visual order", () => {
     // For partially staged files, mapKey has a suffix but path is the actual file path
     const stagedMapKey = "src/index.ts";
@@ -356,25 +272,6 @@ describe("expandFoldersToFiles", () => {
     "README.md",
   ];
 
-  it("should return file paths unchanged", () => {
-    const selected = new Set(["src/index.ts", "README.md"]);
-
-    const result = expandFoldersToFiles(selected, allFilePaths);
-
-    expect(result.sort()).toEqual(["README.md", "src/index.ts"]);
-  });
-
-  it("should expand folder to all contained files", () => {
-    const selected = new Set(["src/components"]);
-
-    const result = expandFoldersToFiles(selected, allFilePaths);
-
-    expect(result.sort()).toEqual([
-      "src/components/Button.tsx",
-      "src/components/Input.tsx",
-    ]);
-  });
-
   it("should expand parent folder to include nested files", () => {
     const selected = new Set(["src"]);
 
@@ -411,14 +308,6 @@ describe("expandFoldersToFiles", () => {
       "src/components/Input.tsx",
     ]);
   });
-
-  it("should return empty array for empty selection", () => {
-    const selected = new Set<string>();
-
-    const result = expandFoldersToFiles(selected, allFilePaths);
-
-    expect(result).toEqual([]);
-  });
 });
 
 // ============================================================================
@@ -426,10 +315,10 @@ describe("expandFoldersToFiles", () => {
 // ============================================================================
 
 describe("buildFlatVisualOrder", () => {
-  it("should combine staged and unstaged files", () => {
+  it("should combine staged and unstaged files, keeping their order", () => {
     const stagedFiles: Array<[string, GitFileStatus]> = [
-      ["staged1.ts", mockStatus("staged1.ts", "added", true)],
       ["staged2.ts", mockStatus("staged2.ts", "modified", true)],
+      ["staged1.ts", mockStatus("staged1.ts", "added", true)],
     ];
     const unstagedFiles: Array<[string, GitFileStatus]> = [
       ["unstaged1.ts", mockStatus("unstaged1.ts", "modified")],
@@ -439,58 +328,10 @@ describe("buildFlatVisualOrder", () => {
     const result = buildFlatVisualOrder(stagedFiles, unstagedFiles);
 
     expect(result).toEqual([
-      { path: "staged1.ts", type: "file" },
       { path: "staged2.ts", type: "file" },
+      { path: "staged1.ts", type: "file" },
       { path: "unstaged1.ts", type: "file" },
       { path: "unstaged2.ts", type: "file" },
     ]);
-  });
-
-  it("should maintain order within each section", () => {
-    const stagedFiles: Array<[string, GitFileStatus]> = [
-      ["z-file.ts", mockStatus("z-file.ts", "added", true)],
-      ["a-file.ts", mockStatus("a-file.ts", "added", true)],
-    ];
-    const unstagedFiles: Array<[string, GitFileStatus]> = [];
-
-    const result = buildFlatVisualOrder(stagedFiles, unstagedFiles);
-
-    // Order should be preserved as passed in
-    expect(result.map((item) => item.path)).toEqual(["z-file.ts", "a-file.ts"]);
-  });
-
-  it("should handle empty staged files", () => {
-    const stagedFiles: Array<[string, GitFileStatus]> = [];
-    const unstagedFiles: Array<[string, GitFileStatus]> = [
-      ["file.ts", mockStatus("file.ts", "modified")],
-    ];
-
-    const result = buildFlatVisualOrder(stagedFiles, unstagedFiles);
-
-    expect(result).toEqual([{ path: "file.ts", type: "file" }]);
-  });
-
-  it("should handle empty unstaged files", () => {
-    const stagedFiles: Array<[string, GitFileStatus]> = [
-      ["file.ts", mockStatus("file.ts", "added", true)],
-    ];
-    const unstagedFiles: Array<[string, GitFileStatus]> = [];
-
-    const result = buildFlatVisualOrder(stagedFiles, unstagedFiles);
-
-    expect(result).toEqual([{ path: "file.ts", type: "file" }]);
-  });
-
-  it("should return all items as type file", () => {
-    const stagedFiles: Array<[string, GitFileStatus]> = [
-      ["src/index.ts", mockStatus("src/index.ts", "added", true)],
-    ];
-    const unstagedFiles: Array<[string, GitFileStatus]> = [
-      ["src/utils.ts", mockStatus("src/utils.ts", "modified")],
-    ];
-
-    const result = buildFlatVisualOrder(stagedFiles, unstagedFiles);
-
-    expect(result.every((item) => item.type === "file")).toBe(true);
   });
 });

@@ -127,36 +127,13 @@ describe("FileTreeNormal", () => {
       ),
     );
 
-  describe("initial rendering", () => {
-    it("should show loading state initially", () => {
-      files.readDirectory.mockReturnValue(new Promise(() => {}));
-
-      render(tree());
-
-      expect(screen.getByText("Loading...")).toBeDefined();
-    });
-
-    it("should render root directory entries after loading", async () => {
-      await renderTree();
-
-      expect(screen.getByTestId("tree-item-src")).toBeDefined();
-      expect(screen.getByTestId("tree-item-package.json")).toBeDefined();
-      expect(screen.getByTestId("tree-item-README.md")).toBeDefined();
-    });
-
-    it("should call readDirectory with cwd on mount", async () => {
-      await renderTree();
-
-      expect(files.readDirectory).toHaveBeenCalledWith(TEST_CWD, TEST_CWD);
-    });
-  });
-
   describe("directory sorting", () => {
-    it("should show directories before files", async () => {
+    it("should list the folder, with directories before files", async () => {
       files.readDirectory.mockResolvedValue([file("a.txt"), dir("src")]);
 
       await renderTree();
 
+      expect(files.readDirectory).toHaveBeenCalledWith(TEST_CWD, TEST_CWD);
       const items = screen.getAllByRole("treeitem");
       expect(items[0].textContent).toContain("src");
       expect(items[1].textContent).toContain("a.txt");
@@ -349,15 +326,6 @@ describe("FileTreeNormal", () => {
         expect.any(Error),
       );
       consoleError.mockRestore();
-    });
-  });
-
-  describe("accessibility", () => {
-    it("should have data-path attributes on items", async () => {
-      await renderTree();
-
-      const readmeItem = screen.getByTestId("tree-item-README.md");
-      expect(readmeItem.getAttribute("data-path")).toBe("/project/README.md");
     });
   });
 

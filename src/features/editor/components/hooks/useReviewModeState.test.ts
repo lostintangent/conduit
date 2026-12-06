@@ -36,19 +36,6 @@ describe("useReviewModeState", () => {
       expect(result.current.isReviewMode).toBe(true);
     });
 
-    it("should enter review mode with baseBranch", () => {
-      const { result } = renderHook(() => useReviewModeState());
-
-      act(() => {
-        result.current.enterReviewMode("main");
-      });
-
-      expect(result.current.viewMode).toEqual({
-        type: "changesReview",
-        baseBranch: "main",
-      });
-    });
-
     it("should exit review mode", () => {
       const { result } = renderHook(() => useReviewModeState());
 
@@ -61,42 +48,6 @@ describe("useReviewModeState", () => {
       });
 
       expect(result.current.viewMode).toEqual({ type: "editor" });
-      expect(result.current.isReviewMode).toBe(false);
-    });
-  });
-
-  // ===========================================================================
-  // Set View Mode
-  // ===========================================================================
-
-  describe("setViewMode", () => {
-    it("should set view mode directly", () => {
-      const { result } = renderHook(() => useReviewModeState());
-
-      act(() => {
-        result.current.setViewMode({
-          type: "diff",
-          filePath: "/test/file.ts",
-        });
-      });
-
-      expect(result.current.viewMode).toEqual({
-        type: "diff",
-        filePath: "/test/file.ts",
-      });
-    });
-
-    it("should allow exiting review mode via setViewMode", () => {
-      const { result } = renderHook(() => useReviewModeState());
-
-      act(() => {
-        result.current.enterReviewMode();
-      });
-
-      act(() => {
-        result.current.setViewMode({ type: "editor" });
-      });
-
       expect(result.current.isReviewMode).toBe(false);
     });
   });

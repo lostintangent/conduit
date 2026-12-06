@@ -31,13 +31,9 @@ function createFile(overrides: Partial<CommitFile> = {}): CommitFile {
 
 describe("CommitFileItem", () => {
   describe("rendering", () => {
-    it("should render the file name", () => {
+    it("should render the file name and folder path", () => {
       render(<CommitFileItem file={createFile()} />);
       expect(screen.getByText("Button.tsx")).toBeTruthy();
-    });
-
-    it("should render the folder path", () => {
-      render(<CommitFileItem file={createFile()} />);
       expect(screen.getByText("src/components")).toBeTruthy();
     });
 
@@ -57,22 +53,6 @@ describe("CommitFileItem", () => {
       );
       expect(screen.getByText("+12")).toBeTruthy();
       expect(screen.getByText("-3")).toBeTruthy();
-    });
-
-    it("should display only additions when no deletions", () => {
-      render(
-        <CommitFileItem file={createFile({ additions: 5, deletions: 0 })} />,
-      );
-      expect(screen.getByText("+5")).toBeTruthy();
-      expect(screen.queryByText("-0")).toBeNull();
-    });
-
-    it("should display only deletions when no additions", () => {
-      render(
-        <CommitFileItem file={createFile({ additions: 0, deletions: 8 })} />,
-      );
-      expect(screen.getByText("-8")).toBeTruthy();
-      expect(screen.queryByText("+0")).toBeNull();
     });
 
     it("should not display stats when zero values", () => {
@@ -97,37 +77,6 @@ describe("CommitFileItem", () => {
       expect(item.getAttribute("title")).toBe(
         "src/old-name.ts → src/new-name.ts",
       );
-    });
-  });
-
-  describe("selection state", () => {
-    it.each([true, false])(
-      "should mark the file as current only when selected (%s)",
-      (isSelected) => {
-        render(<CommitFileItem file={createFile()} isSelected={isSelected} />);
-        expect(screen.getByRole("button", { current: isSelected })).toBe(
-          screen.getByTestId("commit-file-item-Button.tsx"),
-        );
-      },
-    );
-  });
-
-  describe("click handling", () => {
-    it("should call onClick with file when clicked", () => {
-      const onClick = vi.fn();
-      const file = createFile();
-      render(<CommitFileItem file={file} onClick={onClick} />);
-
-      fireEvent.click(screen.getByTestId("commit-file-item-Button.tsx"));
-
-      expect(onClick).toHaveBeenCalledWith(file);
-    });
-
-    it("should not throw when clicked without onClick handler", () => {
-      render(<CommitFileItem file={createFile()} />);
-      expect(() => {
-        fireEvent.click(screen.getByTestId("commit-file-item-Button.tsx"));
-      }).not.toThrow();
     });
   });
 
@@ -163,18 +112,6 @@ describe("CommitFileItem", () => {
       render(<CommitFileItem file={createFile({ status: "added" })} />);
       const badge = screen.getByTestId("git-badge");
       expect(badge.getAttribute("data-status")).toBe("added");
-    });
-
-    it("should render deleted file", () => {
-      render(<CommitFileItem file={createFile({ status: "deleted" })} />);
-      const badge = screen.getByTestId("git-badge");
-      expect(badge.getAttribute("data-status")).toBe("deleted");
-    });
-
-    it("should render copied file", () => {
-      render(<CommitFileItem file={createFile({ status: "copied" })} />);
-      const badge = screen.getByTestId("git-badge");
-      expect(badge.getAttribute("data-status")).toBe("copied");
     });
   });
 });

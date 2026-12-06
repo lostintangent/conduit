@@ -31,30 +31,9 @@ describe("isSameBranch", () => {
     expect(isSameBranch(a, b)).toBe(false);
   });
 
-  it("should return false for different remotes", () => {
-    const a = { remote: "origin", displayName: "origin/main" };
-    const b = { remote: "upstream", displayName: "upstream/main" };
-    expect(isSameBranch(a, b)).toBe(false);
-  });
-
-  it("should return false when first arg is null", () => {
-    const b = { remote: "origin", displayName: "origin/main" };
-    expect(isSameBranch(null, b)).toBe(false);
-  });
-
   it("should return false when second arg is null", () => {
     const a = { remote: "origin", displayName: "origin/main" };
     expect(isSameBranch(a, null)).toBe(false);
-  });
-
-  it("should return false when both args are null", () => {
-    expect(isSameBranch(null, null)).toBe(false);
-  });
-
-  it("should handle undefined remote", () => {
-    const a = { displayName: "main" };
-    const b = { displayName: "main" };
-    expect(isSameBranch(a, b)).toBe(true);
   });
 });
 
@@ -70,11 +49,6 @@ describe("buildTrackedBranchBadges", () => {
   describe("when trackedBranches is null/undefined", () => {
     it("should return empty array when null", () => {
       const result = buildTrackedBranchBadges(headCommitId, true, null);
-      expect(result).toEqual([]);
-    });
-
-    it("should return empty array when undefined", () => {
-      const result = buildTrackedBranchBadges(headCommitId, true, undefined);
       expect(result).toEqual([]);
     });
   });

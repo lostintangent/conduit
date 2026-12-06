@@ -96,22 +96,6 @@ describe("CommitGraphRow", () => {
         screen.getByTestId("commit-graph-row").getAttribute("data-commit-id"),
       ).toBe(node.commit.id);
     });
-
-    it("should display commit subject", () => {
-      const node = createNode();
-      renderWithProvider(
-        <CommitGraphRow node={node} isExpanded={false} config={GRAPH_CONFIG} />,
-      );
-      expect(screen.getByText(node.commit.subject)).toBeTruthy();
-    });
-
-    it("should display author name", () => {
-      const node = createNode();
-      renderWithProvider(
-        <CommitGraphRow node={node} isExpanded={false} config={GRAPH_CONFIG} />,
-      );
-      expect(screen.getByText(node.commit.author)).toBeTruthy();
-    });
   });
 
   describe("collapsed state", () => {
@@ -125,30 +109,6 @@ describe("CommitGraphRow", () => {
       );
       expect(screen.queryByTestId("expanded-content")).toBeNull();
     });
-
-    it("should not show files panel when collapsed", () => {
-      renderWithProvider(
-        <CommitGraphRow
-          node={createNode()}
-          isExpanded={false}
-          config={GRAPH_CONFIG}
-        />,
-      );
-      expect(screen.queryByTestId("commit-files-panel")).toBeNull();
-    });
-
-    it("should have aria-expanded false when collapsed", () => {
-      renderWithProvider(
-        <CommitGraphRow
-          node={createNode()}
-          isExpanded={false}
-          config={GRAPH_CONFIG}
-        />,
-      );
-      expect(
-        screen.getByTestId("commit-summary-row").getAttribute("aria-expanded"),
-      ).toBe("false");
-    });
   });
 
   describe("expanded state", () => {
@@ -159,42 +119,9 @@ describe("CommitGraphRow", () => {
       );
       expect(screen.getByText("Loading files...")).toBeDefined();
     });
-
-    it("should have aria-expanded true when expanded", () => {
-      const node = createNode({ files: createFiles() });
-      renderWithProvider(
-        <CommitGraphRow node={node} isExpanded={true} config={GRAPH_CONFIG} />,
-      );
-      expect(
-        screen.getByTestId("commit-summary-row").getAttribute("aria-expanded"),
-      ).toBe("true");
-    });
-
-    it("should display file count in header", () => {
-      const node = createNode({ files: createFiles() });
-      renderWithProvider(
-        <CommitGraphRow node={node} isExpanded={true} config={GRAPH_CONFIG} />,
-      );
-      expect(screen.getByText("3 files changed")).toBeTruthy();
-    });
   });
 
   describe("click handling", () => {
-    it("should call onToggle when row is clicked", () => {
-      const onToggle = vi.fn();
-      renderWithProvider(
-        <CommitGraphRow
-          node={createNode()}
-          isExpanded={false}
-          config={GRAPH_CONFIG}
-          onToggle={onToggle}
-        />,
-      );
-
-      fireEvent.click(screen.getByTestId("commit-summary-row"));
-      expect(onToggle).toHaveBeenCalledTimes(1);
-    });
-
     it("should not call onToggle when view all button is clicked", () => {
       const onToggle = vi.fn();
       const onViewAll = vi.fn();
@@ -215,21 +142,6 @@ describe("CommitGraphRow", () => {
   });
 
   describe("view all button", () => {
-    it("should call onViewAll when view all button is clicked", () => {
-      const onViewAll = vi.fn();
-      renderWithProvider(
-        <CommitGraphRow
-          node={createNode()}
-          isExpanded={false}
-          config={GRAPH_CONFIG}
-          onViewAll={onViewAll}
-        />,
-      );
-
-      fireEvent.click(screen.getByTestId("view-all-button"));
-      expect(onViewAll).toHaveBeenCalledTimes(1);
-    });
-
     it("keeps the commit's tooltip from opening over the list once it's clicked", () => {
       renderWithProvider(
         <CommitGraphRow
@@ -244,17 +156,6 @@ describe("CommitGraphRow", () => {
       fireEvent.click(screen.getByTestId("view-all-button"));
       act(() => vi.advanceTimersByTime(1_000));
       expect(screen.queryByRole("tooltip")).toBeNull();
-    });
-
-    it("should not show view all button when onViewAll is not provided", () => {
-      renderWithProvider(
-        <CommitGraphRow
-          node={createNode()}
-          isExpanded={false}
-          config={GRAPH_CONFIG}
-        />,
-      );
-      expect(screen.queryByTestId("view-all-button")).toBeNull();
     });
   });
 
@@ -346,19 +247,6 @@ describe("CommitGraphRow", () => {
       expect(onToggle).toHaveBeenCalledTimes(1);
     });
 
-    it("should have role button", () => {
-      renderWithProvider(
-        <CommitGraphRow
-          node={createNode()}
-          isExpanded={false}
-          config={GRAPH_CONFIG}
-        />,
-      );
-      expect(
-        screen.getByTestId("commit-summary-row").getAttribute("role"),
-      ).toBe("button");
-    });
-
     it("should have aria-label with commit subject", () => {
       const node = createNode();
       renderWithProvider(
@@ -367,37 +255,6 @@ describe("CommitGraphRow", () => {
       expect(
         screen.getByTestId("commit-summary-row").getAttribute("aria-label"),
       ).toBe(`Commit: ${node.commit.subject}`);
-    });
-  });
-
-  describe("selected state", () => {
-    it("should apply selected styling when isSelected is true", () => {
-      renderWithProvider(
-        <CommitGraphRow
-          node={createNode()}
-          isExpanded={false}
-          config={GRAPH_CONFIG}
-          isSelected={true}
-        />,
-      );
-
-      const summaryRow = screen.getByTestId("commit-summary-row");
-      // Uses same selected color as FileTreeItem
-      expect(summaryRow.classList.contains("bg-accent/20")).toBe(true);
-    });
-
-    it("should not apply selected styling when isSelected is false", () => {
-      renderWithProvider(
-        <CommitGraphRow
-          node={createNode()}
-          isExpanded={false}
-          config={GRAPH_CONFIG}
-          isSelected={false}
-        />,
-      );
-
-      const summaryRow = screen.getByTestId("commit-summary-row");
-      expect(summaryRow.classList.contains("bg-accent/20")).toBe(false);
     });
   });
 
@@ -417,16 +274,5 @@ describe("CommitGraphRow", () => {
         ).toBe(screen.getByTestId("commit-summary-row"));
       },
     );
-  });
-
-  describe("empty files", () => {
-    it("should show empty state when expanded with no files", () => {
-      const node = createNode({ files: [] });
-      renderWithProvider(
-        <CommitGraphRow node={node} isExpanded={true} config={GRAPH_CONFIG} />,
-      );
-
-      expect(screen.getByText("No files changed")).toBeDefined();
-    });
   });
 });

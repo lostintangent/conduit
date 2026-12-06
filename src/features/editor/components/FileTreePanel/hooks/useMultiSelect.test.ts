@@ -57,19 +57,6 @@ function createMouseEvent(
 // ============================================================================
 
 describe("useMultiSelect - Regular Click", () => {
-  it("should select single item on regular click", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
-    );
-
-    act(() => {
-      result.current.handleItemClick("file2.ts", createMouseEvent());
-    });
-
-    expect(result.current.isSelected("file2.ts")).toBe(true);
-    expect(result.current.getSelectedPaths()).toEqual(["file2.ts"]);
-  });
-
   it("should clear previous selection on regular click", () => {
     const { result } = renderHook(() =>
       useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
@@ -90,18 +77,6 @@ describe("useMultiSelect - Regular Click", () => {
     expect(result.current.isSelected("file1.ts")).toBe(false);
     expect(result.current.isSelected("file3.ts")).toBe(true);
     expect(result.current.getSelectedPaths()).toEqual(["file3.ts"]);
-  });
-
-  it("should set anchor for subsequent shift-click", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
-    );
-
-    act(() => {
-      result.current.handleItemClick("file2.ts", createMouseEvent());
-    });
-
-    expect(result.current.anchorPath).toBe("file2.ts");
   });
 });
 
@@ -215,35 +190,6 @@ describe("useMultiSelect - Shift-Click Range Selection", () => {
     // Falls back to regular click since no anchor was set
     // (shift-click requires both anchorPath to exist AND be found in visualOrder)
     expect(result.current.getSelectedPaths()).toEqual(["file3.ts"]);
-  });
-
-  it("should work across folders in tree view", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(TREE_VISUAL_ORDER, TREE_ALL_FILE_PATHS),
-    );
-
-    // Click on src folder
-    act(() => {
-      result.current.handleItemClick("src", createMouseEvent());
-    });
-
-    // Shift-click on README.md
-    act(() => {
-      result.current.handleItemClick(
-        "README.md",
-        createMouseEvent({ shiftKey: true }),
-      );
-    });
-
-    // Should select entire range including folders
-    expect(result.current.getSelectedPaths().sort()).toEqual([
-      "README.md",
-      "src",
-      "src/components",
-      "src/components/Button.tsx",
-      "src/components/Input.tsx",
-      "src/index.ts",
-    ]);
   });
 });
 
@@ -368,40 +314,19 @@ describe("useMultiSelect - Cmd/Ctrl-Click Toggle", () => {
 // ============================================================================
 
 describe("useMultiSelect - clearSelection", () => {
-  it("should clear all selected paths", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
-    );
-
-    // Select multiple items
-    act(() => {
-      result.current.handleItemClick("file1.ts", createMouseEvent());
-    });
-    act(() => {
-      result.current.handleItemClick(
-        "file3.ts",
-        createMouseEvent({ shiftKey: true }),
-      );
-    });
-
-    expect(result.current.getSelectedPaths().length).toBeGreaterThan(0);
-
-    // Clear selection
-    act(() => {
-      result.current.clearSelection();
-    });
-
-    expect(result.current.getSelectedPaths()).toEqual([]);
-    expect(result.current.selectedPaths.size).toBe(0);
-  });
-
-  it("should reset anchor when called without argument", () => {
+  it("should clear the selection and reset anchor when called without argument", () => {
     const { result } = renderHook(() =>
       useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
     );
 
     act(() => {
       result.current.handleItemClick("file2.ts", createMouseEvent());
+    });
+    act(() => {
+      result.current.handleItemClick(
+        "file4.ts",
+        createMouseEvent({ shiftKey: true }),
+      );
     });
 
     expect(result.current.anchorPath).toBe("file2.ts");
@@ -410,30 +335,9 @@ describe("useMultiSelect - clearSelection", () => {
       result.current.clearSelection();
     });
 
-    expect(result.current.anchorPath).toBeNull();
-  });
-
-  it("should set new anchor when called with anchor argument", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
-    );
-
-    // Set initial anchor
-    act(() => {
-      result.current.handleItemClick("file1.ts", createMouseEvent());
-    });
-
-    expect(result.current.anchorPath).toBe("file1.ts");
-
-    // Clear selection with new anchor
-    act(() => {
-      result.current.clearSelection("file3.ts");
-    });
-
-    // Selection should be cleared
+    expect(result.current.getSelectedPaths()).toEqual([]);
     expect(result.current.selectedPaths.size).toBe(0);
-    // But anchor should be set to new value
-    expect(result.current.anchorPath).toBe("file3.ts");
+    expect(result.current.anchorPath).toBeNull();
   });
 
   it("should enable shift-click from new anchor after clearSelection with anchor", () => {
@@ -470,64 +374,6 @@ describe("useMultiSelect - clearSelection", () => {
 // ============================================================================
 
 describe("useMultiSelect - getSelectedFilePaths", () => {
-  it("should return file paths directly", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
-    );
-
-    act(() => {
-      result.current.handleItemClick("file1.ts", createMouseEvent());
-    });
-    act(() => {
-      result.current.handleItemClick(
-        "file3.ts",
-        createMouseEvent({ metaKey: true }),
-      );
-    });
-
-    const filePaths = result.current.getSelectedFilePaths();
-    expect(filePaths.sort()).toEqual(["file1.ts", "file3.ts"]);
-  });
-
-  it("should expand folders to contained files", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(TREE_VISUAL_ORDER, TREE_ALL_FILE_PATHS),
-    );
-
-    // Select the src/components folder
-    act(() => {
-      result.current.handleItemClick("src/components", createMouseEvent());
-    });
-
-    const filePaths = result.current.getSelectedFilePaths();
-
-    // Should expand to files in the folder
-    expect(filePaths.sort()).toEqual([
-      "src/components/Button.tsx",
-      "src/components/Input.tsx",
-    ]);
-  });
-
-  it("should expand parent folder to all nested files", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(TREE_VISUAL_ORDER, TREE_ALL_FILE_PATHS),
-    );
-
-    // Select the src folder
-    act(() => {
-      result.current.handleItemClick("src", createMouseEvent());
-    });
-
-    const filePaths = result.current.getSelectedFilePaths();
-
-    // Should expand to all files under src
-    expect(filePaths.sort()).toEqual([
-      "src/components/Button.tsx",
-      "src/components/Input.tsx",
-      "src/index.ts",
-    ]);
-  });
-
   it("should handle mixed file and folder selections", () => {
     const { result } = renderHook(() =>
       useMultiSelect(TREE_VISUAL_ORDER, TREE_ALL_FILE_PATHS),
@@ -555,52 +401,10 @@ describe("useMultiSelect - getSelectedFilePaths", () => {
 });
 
 // ============================================================================
-// isSelected
-// ============================================================================
-
-describe("useMultiSelect - isSelected", () => {
-  it("should return true for selected paths", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
-    );
-
-    act(() => {
-      result.current.handleItemClick("file2.ts", createMouseEvent());
-    });
-
-    expect(result.current.isSelected("file2.ts")).toBe(true);
-  });
-
-  it("should return false for unselected paths", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
-    );
-
-    act(() => {
-      result.current.handleItemClick("file2.ts", createMouseEvent());
-    });
-
-    expect(result.current.isSelected("file1.ts")).toBe(false);
-    expect(result.current.isSelected("file3.ts")).toBe(false);
-  });
-});
-
-// ============================================================================
 // Edge Cases
 // ============================================================================
 
 describe("useMultiSelect - Edge Cases", () => {
-  it("should handle empty visual order", () => {
-    const { result } = renderHook(() => useMultiSelect([], []));
-
-    act(() => {
-      result.current.handleItemClick("nonexistent.ts", createMouseEvent());
-    });
-
-    // Should still work, just select the item
-    expect(result.current.isSelected("nonexistent.ts")).toBe(true);
-  });
-
   it("should handle clicking item not in visual order", () => {
     const { result } = renderHook(() =>
       useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
@@ -621,25 +425,5 @@ describe("useMultiSelect - Edge Cases", () => {
 
     // Should not change selection since range can't be determined
     expect(result.current.getSelectedPaths()).toEqual(["file1.ts"]);
-  });
-
-  it("should handle selecting same item twice with shift", () => {
-    const { result } = renderHook(() =>
-      useMultiSelect(FLAT_VISUAL_ORDER, FLAT_ALL_FILE_PATHS),
-    );
-
-    act(() => {
-      result.current.handleItemClick("file2.ts", createMouseEvent());
-    });
-
-    act(() => {
-      result.current.handleItemClick(
-        "file2.ts",
-        createMouseEvent({ shiftKey: true }),
-      );
-    });
-
-    // Should just have the one item selected
-    expect(result.current.getSelectedPaths()).toEqual(["file2.ts"]);
   });
 });

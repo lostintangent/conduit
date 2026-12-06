@@ -33,24 +33,14 @@ describe("CommitGraphHeader", () => {
         screen.getByRole("heading", { level: 3, name: "Commits" }),
       ).toBeDefined();
     });
-
-    it("should display custom title when provided", () => {
-      renderWithProvider(<CommitGraphHeader title="History" />);
-      expect(screen.getByTestId("header-title").textContent).toBe("History");
-    });
   });
 
   describe("refresh button", () => {
-    it("should not show refresh button when onRefresh is not provided", () => {
-      renderWithProvider(<CommitGraphHeader />);
-      expect(screen.queryByTestId("refresh-button")).toBeNull();
-    });
-
     it("should call onRefresh when button is clicked", () => {
       const onRefresh = vi.fn();
       renderWithProvider(<CommitGraphHeader onRefresh={onRefresh} />);
 
-      fireEvent.click(screen.getByTestId("refresh-button"));
+      fireEvent.click(screen.getByRole("button", { name: "Refresh commits" }));
 
       expect(onRefresh).toHaveBeenCalledTimes(1);
     });
@@ -61,25 +51,11 @@ describe("CommitGraphHeader", () => {
         <CommitGraphHeader onRefresh={onRefresh} isRefreshing={true} />,
       );
 
-      fireEvent.click(screen.getByTestId("refresh-button"));
-
-      expect(onRefresh).not.toHaveBeenCalled();
-    });
-
-    it("should disable button when isRefreshing is true", () => {
-      renderWithProvider(
-        <CommitGraphHeader onRefresh={() => {}} isRefreshing={true} />,
-      );
-
       const button = screen.getByTestId("refresh-button");
       expect(button.hasAttribute("disabled")).toBe(true);
-    });
+      fireEvent.click(button);
 
-    it("should have aria-label for accessibility", () => {
-      renderWithProvider(<CommitGraphHeader onRefresh={() => {}} />);
-
-      const button = screen.getByTestId("refresh-button");
-      expect(button.getAttribute("aria-label")).toBe("Refresh commits");
+      expect(onRefresh).not.toHaveBeenCalled();
     });
   });
 });

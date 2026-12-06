@@ -5,7 +5,13 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor, act } from "@testing-library/react";
+import {
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+  within,
+} from "@testing-library/react";
 import { mockGitReads } from "../../../../../tests/renderer/git";
 import { render } from "../../../../../tests/renderer/queryRender";
 import { BranchSelector } from "@features/editor/components/FileTreePanel/BranchSelector";
@@ -86,63 +92,7 @@ describe("BranchSelector", () => {
       expect(screen.queryByText("Select Base Branch")).toBeNull();
     });
 
-    it("should render dialog when open", async () => {
-      const mockGit = createMockGitAPI();
-
-      render(
-        <BranchSelector
-          git={mockGit}
-          open={true}
-          currentBaseBranch={null}
-          onSelectBranch={mockOnSelectBranch}
-          onOpenChange={mockOnOpenChange}
-        />,
-      );
-
-      expect(screen.getByText("Select Base Branch")).toBeDefined();
-      expect(screen.getByTestId("branch-selector-filter")).toBeDefined();
-    });
-
-    it("should show HEAD option after loading", async () => {
-      const mockGit = createMockGitAPI();
-
-      render(
-        <BranchSelector
-          git={mockGit}
-          open={true}
-          currentBaseBranch={null}
-          onSelectBranch={mockOnSelectBranch}
-          onOpenChange={mockOnOpenChange}
-        />,
-      );
-
-      // Wait for loading to complete
-      await waitFor(() => {
-        expect(screen.getByTestId("branch-selector-head")).toBeDefined();
-      });
-      expect(screen.getByText("HEAD")).toBeDefined();
-    });
-
-    it("should show branches after loading", async () => {
-      const mockGit = createMockGitAPI();
-
-      render(
-        <BranchSelector
-          git={mockGit}
-          open={true}
-          currentBaseBranch={null}
-          onSelectBranch={mockOnSelectBranch}
-          onOpenChange={mockOnOpenChange}
-        />,
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText("main")).toBeDefined();
-        expect(screen.getByText("develop")).toBeDefined();
-      });
-    });
-
-    it("should show 'comparing' badge for current base branch", async () => {
+    it("should show 'comparing' badge only on the current base branch", async () => {
       const mockGit = createMockGitAPI();
 
       render(
@@ -155,13 +105,14 @@ describe("BranchSelector", () => {
         />,
       );
 
-      await waitFor(() => {
-        const comparingBadges = screen.getAllByText("comparing");
-        expect(comparingBadges.length).toBeGreaterThan(0);
-      });
+      const develop = await screen.findByTestId(
+        "branch-selector-option-develop",
+      );
+      expect(within(develop).getByText("comparing")).toBeDefined();
+      expect(screen.getAllByText("comparing")).toHaveLength(1);
     });
 
-    it("should show 'current' badge for current branch", async () => {
+    it("should show 'current' badge only on the checked-out branch", async () => {
       const mockGit = createMockGitAPI();
 
       render(
@@ -174,9 +125,9 @@ describe("BranchSelector", () => {
         />,
       );
 
-      await waitFor(() => {
-        expect(screen.getByText("current")).toBeDefined();
-      });
+      const main = await screen.findByTestId("branch-selector-option-main");
+      expect(within(main).getByText("current")).toBeDefined();
+      expect(screen.getAllByText("current")).toHaveLength(1);
     });
   });
 
@@ -234,7 +185,7 @@ describe("BranchSelector", () => {
   });
 
   describe("filtering", () => {
-    it("should filter branches by search query", async () => {
+    it("should filter branches by search query, and say when none match", async () => {
       const mockGit = createMockGitAPI();
 
       render(
@@ -258,26 +209,7 @@ describe("BranchSelector", () => {
         expect(screen.getByText("feature/old-branch")).toBeDefined();
         expect(screen.queryByText("develop")).toBeNull();
       });
-    });
 
-    it("should show 'no branches found' when filter matches nothing", async () => {
-      const mockGit = createMockGitAPI();
-
-      render(
-        <BranchSelector
-          git={mockGit}
-          open={true}
-          currentBaseBranch={null}
-          onSelectBranch={mockOnSelectBranch}
-          onOpenChange={mockOnOpenChange}
-        />,
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText("develop")).toBeDefined();
-      });
-
-      const filterInput = screen.getByTestId("branch-selector-filter");
       fireEvent.change(filterInput, { target: { value: "nonexistent" } });
 
       await waitFor(() => {

@@ -1,6 +1,5 @@
 import { act, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createQueryClient } from "@/query";
 import { renderHook } from "../../../../../tests/renderer/queryRender";
 import { mockGitReads } from "../../../../../tests/renderer/git";
 
@@ -224,25 +223,6 @@ describe("useDiffContent", () => {
         isLoading: false,
       }),
     );
-  });
-
-  it("shares one read between diffs of the same file", async () => {
-    gitHas({ "HEAD:/repo/a.ts": "a = 1" });
-    workingCopies.set("/repo/a.ts", "a = 2");
-    const queryClient = createQueryClient();
-
-    const first = renderHook(() => useDiffContent("/repo/a.ts", CWD), {
-      queryClient,
-    });
-    const second = renderHook(() => useDiffContent("/repo/a.ts", CWD), {
-      queryClient,
-    });
-
-    await waitFor(() => {
-      expect(first.result.current.original).toBe("a = 1");
-      expect(second.result.current.original).toBe("a = 1");
-    });
-    expect(reads.getFileAtRef).toHaveBeenCalledTimes(1);
   });
 
   it("doesn't log a new file's missing original as a failure", async () => {

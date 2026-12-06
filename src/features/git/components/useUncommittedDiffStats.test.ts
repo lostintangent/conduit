@@ -150,7 +150,7 @@ describe("useUncommittedDiffStats", () => {
   // ===========================================================================
 
   describe("non-git repo handling", () => {
-    it("should set isGitRepo to false when not a git repo", async () => {
+    it("should set isGitRepo to false, and fetch neither stats nor status", async () => {
       reads.findRoot.mockResolvedValue(null);
 
       const { result } = renderHook(() =>
@@ -161,20 +161,9 @@ describe("useUncommittedDiffStats", () => {
         expect(result.current.isGitRepo).toBe(false);
       });
 
+      expect(reads.findRoot).toHaveBeenCalledWith("/not/a/repo");
       expect(result.current.stats).toBeNull();
       expect(result.current.gitStatus).toBeNull();
-    });
-
-    it("should not fetch stats or status when not a git repo", async () => {
-      reads.findRoot.mockResolvedValue(null);
-
-      renderHook(() => useUncommittedDiffStats("/not/a/repo"));
-
-      await waitFor(() => {
-        expect(reads.findRoot).toHaveBeenCalledWith("/not/a/repo");
-      });
-
-      // Neither should be called for non-git repos
       expect(reads.getUncommittedDiffStats).not.toHaveBeenCalled();
       expect(reads.getStatus).not.toHaveBeenCalled();
     });
@@ -211,25 +200,6 @@ describe("useUncommittedDiffStats", () => {
   // ===========================================================================
 
   describe("cwd changes", () => {
-    it("should reset stats when cwd changes", async () => {
-      const { result, rerender } = renderHook(
-        ({ cwd }) => useUncommittedDiffStats(cwd),
-        { initialProps: { cwd: "/project/a" } },
-      );
-
-      await waitFor(() => {
-        expect(result.current.stats).not.toBeNull();
-      });
-
-      // Change cwd
-      rerender({ cwd: "/project/b" });
-
-      // Stats should update (may briefly be null during transition)
-      await waitFor(() => {
-        expect(result.current.stats).not.toBeNull();
-      });
-    });
-
     it("should use different git instances for different cwds", async () => {
       const statsByCwd = new Map([
         ["/project/a", { added: 100, removed: 50, files: 10 }],

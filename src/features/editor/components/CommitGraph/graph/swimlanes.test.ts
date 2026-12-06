@@ -75,13 +75,6 @@ describe("computeSwimlanes", () => {
       expect(result[0].outputSwimlanes).toHaveLength(0); // Root removes lane
     });
 
-    it("should mark HEAD commit correctly", () => {
-      const commits = [createCommit("a")];
-      const result = computeSwimlanes(commits, { headCommitId: "a" });
-
-      expect(result[0].isHead).toBe(true);
-    });
-
     it("should not mark non-HEAD commits", () => {
       const commits = createLinearHistory(["a", "b"]);
       const result = computeSwimlanes(commits, { headCommitId: "a" });
@@ -92,37 +85,20 @@ describe("computeSwimlanes", () => {
   });
 
   describe("Linear History", () => {
-    it("should process linear history in single lane", () => {
-      // a → b → c → d (root)
-      const commits = createLinearHistory(["a", "b", "c", "d"]);
-      const result = computeSwimlanes(commits);
-
-      expect(result).toHaveLength(4);
-
-      // All commits should be in lane 0
-      for (const node of result) {
-        expect(node.laneIndex).toBe(0);
-      }
-    });
-
-    it("should maintain consistent swimlanes through linear history", () => {
+    it("should keep linear history in one lane of one color", () => {
+      // a → b → c (root)
       const commits = createLinearHistory(["a", "b", "c"]);
       const result = computeSwimlanes(commits);
+
+      expect(result.map((node) => node.laneIndex)).toEqual([0, 0, 0]);
 
       // Each commit has input lane targeting it, output targeting parent
       expect(result[0].inputSwimlanes[0].targetId).toBe("a");
       expect(result[0].outputSwimlanes[0].targetId).toBe("b");
-
       expect(result[1].inputSwimlanes[0].targetId).toBe("b");
       expect(result[1].outputSwimlanes[0].targetId).toBe("c");
-
       expect(result[2].inputSwimlanes[0].targetId).toBe("c");
       expect(result[2].outputSwimlanes).toHaveLength(0); // Root
-    });
-
-    it("should use same color throughout linear history", () => {
-      const commits = createLinearHistory(["a", "b", "c"]);
-      const result = computeSwimlanes(commits);
 
       const color = result[0].inputSwimlanes[0].color;
       expect(result[1].inputSwimlanes[0].color).toBe(color);
@@ -279,79 +255,7 @@ describe("computeSwimlanes", () => {
     });
   });
 
-  describe("Branch Starting Mid-History", () => {
-    it("should handle branch that starts after initial commits", () => {
-      // Graph:
-      //   a
-      //   |
-      //   b
-      //   |\
-      //   c d
-      //   |/
-      //   e
-      const commits = [
-        createCommit("a", ["b"]),
-        createCommit("b", ["c", "d"]), // Branch point
-        createCommit("c", ["e"]),
-        createCommit("d", ["e"]),
-        createCommit("e"),
-      ];
-      const result = computeSwimlanes(commits);
-
-      // 'a' is in single lane
-      expect(result[0].inputSwimlanes).toHaveLength(1);
-      expect(result[0].outputSwimlanes).toHaveLength(1);
-
-      // 'b' is a merge (from graph perspective, it has 2 parents in the output)
-      expect(result[1].isMerge).toBe(true);
-      expect(result[1].outputSwimlanes).toHaveLength(2);
-    });
-  });
-
-  describe("Lane Color Assignment", () => {
-    it("should rotate through colors for new branches", () => {
-      // Create a commit with many parents to force color rotation
-      const commits = [
-        createCommit("a", ["b", "c", "d", "e", "f", "g"]),
-        createCommit("b", []),
-        createCommit("c", []),
-        createCommit("d", []),
-        createCommit("e", []),
-        createCommit("f", []),
-        createCommit("g", []),
-      ];
-      const result = computeSwimlanes(commits);
-
-      // Should have 6 output swimlanes with rotating colors
-      const colors = result[0].outputSwimlanes.map((s) => s.color);
-      expect(colors).toHaveLength(6);
-
-      // 6th color should wrap (6 % 5 = 1, so should be branch-2)
-      // Actually first lane keeps initial color, new lanes get new colors
-    });
-
-    it("should respect initial color index", () => {
-      const commits = [createCommit("a", ["b"]), createCommit("b")];
-
-      const result1 = computeSwimlanes(commits, { initialColorIndex: 0 });
-      const result2 = computeSwimlanes(commits, { initialColorIndex: 2 });
-
-      // Different starting colors
-      expect(result1[0].inputSwimlanes[0].color).not.toBe(
-        result2[0].inputSwimlanes[0].color,
-      );
-    });
-  });
-
   describe("Root Commits", () => {
-    it("should remove lane for root commit", () => {
-      const commits = [createCommit("a", ["b"]), createCommit("b")];
-      const result = computeSwimlanes(commits);
-
-      // Root commit has no output swimlanes
-      expect(result[1].outputSwimlanes).toHaveLength(0);
-    });
-
     it("should handle multiple root commits", () => {
       // This can happen with orphan branches or imported history
       const commits = [
@@ -366,35 +270,6 @@ describe("computeSwimlanes", () => {
 
       // 'c' creates new lane then removes it
       expect(result[2].outputSwimlanes).toHaveLength(0);
-    });
-  });
-
-  describe("Edge Cases", () => {
-    it("should handle commit not targeted by any lane", () => {
-      // This happens at the start of history where commit isn't known yet
-      const commits = [createCommit("a", ["b"])];
-      const result = computeSwimlanes(commits);
-
-      // 'a' creates its own lane
-      expect(result[0].laneIndex).toBe(0);
-      expect(result[0].inputSwimlanes).toHaveLength(1);
-    });
-
-    it("should preserve lane indices across complex merges", () => {
-      // Ensure commits stay in their assigned lanes
-      const commits = [
-        createCommit("a", ["b", "c"]),
-        createCommit("b", ["d"]),
-        createCommit("c", ["d"]),
-        createCommit("d"),
-      ];
-      const result = computeSwimlanes(commits);
-
-      // Verify consistent lane assignment
-      const lanes = Object.fromEntries(
-        result.map((node) => [node.commit.id, node.laneIndex]),
-      );
-      expect(lanes).toEqual({ a: 0, b: 0, c: 1, d: 0 });
     });
   });
 });

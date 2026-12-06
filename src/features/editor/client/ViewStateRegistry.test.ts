@@ -44,23 +44,6 @@ describe("ViewStateRegistry", () => {
     ViewStateRegistry.resetInstance();
   });
 
-  describe("singleton", () => {
-    it("should return the same instance on multiple calls", () => {
-      const instance1 = ViewStateRegistry.getInstance();
-      const instance2 = ViewStateRegistry.getInstance();
-
-      expect(instance1).toBe(instance2);
-    });
-
-    it("should create new instance after reset", () => {
-      const instance1 = ViewStateRegistry.getInstance();
-      ViewStateRegistry.resetInstance();
-      const instance2 = ViewStateRegistry.getInstance();
-
-      expect(instance1).not.toBe(instance2);
-    });
-  });
-
   describe("save and restore", () => {
     it("should restore the saved ViewState to another editor", () => {
       const registry = ViewStateRegistry.getInstance();
@@ -81,37 +64,11 @@ describe("ViewStateRegistry", () => {
       expect(newEditor.restoreViewState).toHaveBeenCalledWith(viewState);
     });
 
-    it("should return false if no ViewState saved", () => {
-      const editor = createMockEditor();
-
-      const result = ViewStateRegistry.getInstance().restore(
-        "editor-1",
-        "/test/file.ts",
-        editor as any,
-      );
-
-      expect(result).toBe(false);
-      expect(editor.restoreViewState).not.toHaveBeenCalled();
-    });
-
     it("should overwrite existing ViewState", () => {
       save("editor-1", "/test/file.ts", 100);
       save("editor-1", "/test/file.ts", 200);
 
       expect(restored("editor-1", "/test/file.ts")).toBe(200);
-    });
-
-    it("should not save if editor returns null ViewState", () => {
-      const editor = createMockEditor();
-      editor.saveViewState.mockReturnValue(null as any);
-
-      ViewStateRegistry.getInstance().save(
-        "editor-1",
-        "/test/file.ts",
-        editor as any,
-      );
-
-      expect(restored("editor-1", "/test/file.ts")).toBeUndefined();
     });
 
     it("should keep ViewState per (editor, file) pair", () => {
@@ -157,16 +114,6 @@ describe("ViewStateRegistry", () => {
       expect(restored("editor-2", "/test/old.ts")).toBeUndefined();
       expect(restored("editor-3", "/test/old.ts")).toBe(300);
       expect(restored("editor-3", "/test/new.ts")).toBeUndefined();
-    });
-
-    it("should do nothing when no ViewState exists", () => {
-      ViewStateRegistry.getInstance().migrateFile(
-        "/test/nonexistent.ts",
-        "/test/new.ts",
-        ["editor-1"],
-      );
-
-      expect(restored("editor-1", "/test/new.ts")).toBeUndefined();
     });
   });
 

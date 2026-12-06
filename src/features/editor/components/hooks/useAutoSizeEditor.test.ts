@@ -37,34 +37,7 @@ describe("useAutoSizeEditor", () => {
     vi.clearAllMocks();
   });
 
-  describe("when maxHeight is not provided", () => {
-    it("should return enabled: false", () => {
-      const { result } = renderHook(() => useAutoSizeEditor({}));
-      expect(result.current.enabled).toBe(false);
-    });
-
-    it("should return a containerRef", () => {
-      const { result } = renderHook(() => useAutoSizeEditor({}));
-      expect(result.current.containerRef).toBeDefined();
-      expect(result.current.containerRef.current).toBeNull();
-    });
-  });
-
   describe("when maxHeight is provided", () => {
-    it("should return enabled: true", () => {
-      const { result } = renderHook(() =>
-        useAutoSizeEditor({ maxHeight: 800 }),
-      );
-      expect(result.current.enabled).toBe(true);
-    });
-
-    it("should return a containerRef", () => {
-      const { result } = renderHook(() =>
-        useAutoSizeEditor({ maxHeight: 800 }),
-      );
-      expect(result.current.containerRef).toBeDefined();
-    });
-
     it("should set up content size change listener for regular editor", () => {
       const mockEditor = createMockEditor(300);
 

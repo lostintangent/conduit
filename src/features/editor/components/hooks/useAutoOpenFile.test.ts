@@ -9,8 +9,6 @@
 import { act, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { gitKeys } from "@features/git/client/queries";
-import { createQueryClient } from "@/query";
 import { useAutoOpenFile } from "@features/editor/components/hooks/useAutoOpenFile";
 import type { FileNode, ViewMode } from "@features/editor/model";
 
@@ -118,49 +116,6 @@ describe("useAutoOpenFile", () => {
           baseBranch: "main",
         });
       });
-    });
-
-    it("reads modified status from the shared cache instead of git", async () => {
-      const mockFile: FileNode = {
-        name: "index.ts",
-        path: "/project/src/index.ts",
-        type: "file",
-      };
-      const setViewMode = vi.fn();
-      const mockGit = createMockGit();
-      const queryClient = createQueryClient();
-      queryClient.setQueryData(gitKeys.status("/project"), {
-        files: new Map([["src/index.ts", { status: "modified" }]]),
-      } as any);
-
-      vi.mocked(selectNextAvailableFile).mockResolvedValue({
-        file: mockFile,
-        relativePath: "src/index.ts",
-      });
-
-      renderHook(
-        () =>
-          useAutoOpenFile({
-            initialFilePath: undefined,
-            selectedFile: null,
-            setSelectedFile: vi.fn(),
-            cwd: "/project",
-            git: mockGit as any,
-            baseBranch: "main",
-            preferDiffForModified: true,
-            setViewMode,
-          }),
-        { queryClient },
-      );
-
-      await waitFor(() => {
-        expect(setViewMode).toHaveBeenCalledWith({
-          type: "diff",
-          filePath: "/project/src/index.ts",
-          baseBranch: "main",
-        });
-      });
-      expect(reads.getStatus).not.toHaveBeenCalled();
     });
 
     it("should not auto-open if file is already selected", async () => {

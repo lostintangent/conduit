@@ -47,19 +47,6 @@ describe("CommitGraphPanel", () => {
     vi.restoreAllMocks();
   });
 
-  describe("rendering", () => {
-    it("should render header with title", async () => {
-      const git = createMockGitApi();
-
-      await act(async () => {
-        renderWithProvider(<CommitGraphPanel git={git} />);
-      });
-
-      expect(screen.getByTestId("commit-graph-header")).toBeTruthy();
-      expect(screen.getByText("Commits")).toBeTruthy();
-    });
-  });
-
   describe("empty state", () => {
     it("should show empty state when no commits", async () => {
       const git = createMockGitApi();

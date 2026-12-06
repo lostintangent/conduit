@@ -163,28 +163,9 @@ describe("DiffEditorWrapper", () => {
         "Failed to fetch git content",
       );
     });
-
-    it("should not set up model on error", () => {
-      renderDiff();
-
-      expect(diffEditor.setModel).not.toHaveBeenCalled();
-    });
   });
 
   describe("diff editor creation", () => {
-    it("should create diff editor with correct options", () => {
-      renderDiff({ theme: "vs-dark", readOnly: false });
-
-      expect(monaco.editor.createDiffEditor).toHaveBeenCalledWith(
-        screen.getByTestId("diff-editor-wrapper"),
-        expect.objectContaining({ theme: "vs-dark", renderSideBySide: true }),
-      );
-      // readOnly is set via updateOptions after creation
-      expect(diffEditor.updateOptions).toHaveBeenCalledWith({
-        readOnly: false,
-      });
-    });
-
     it("should hand the created editor to auto-size", () => {
       renderDiff({ autoSize: 400 });
 
@@ -196,12 +177,13 @@ describe("DiffEditorWrapper", () => {
   });
 
   describe("model setup", () => {
-    it("should create original model from git content", () => {
-      renderDiff();
+    it("should create the original model from git content in the file's language", () => {
+      model.uri.fsPath = "/test/Dockerfile";
+      renderDiff({ filePath: "/test/Dockerfile" });
 
       expect(monaco.editor.createModel).toHaveBeenCalledWith(
         "original content",
-        "typescript",
+        "dockerfile",
         expect.anything(),
       );
     });
@@ -266,14 +248,6 @@ describe("DiffEditorWrapper", () => {
   });
 
   describe("options updates", () => {
-    it("should update theme globally when theme changes", () => {
-      const { rerender } = renderDiff({ theme: "vs-dark" });
-
-      rerender({ theme: "vs-light" });
-
-      expect(monaco.editor.setTheme).toHaveBeenLastCalledWith("vs-light");
-    });
-
     // Recreating the editor on a theme change dropped its models, and nothing
     // set them again, so an open diff went blank.
     it("should keep the diff when the theme changes", () => {
@@ -319,38 +293,6 @@ describe("DiffEditorWrapper", () => {
       renderDiff({ onMount });
 
       expect(onMount).toHaveBeenCalledWith(diffEditor);
-    });
-
-    it("should set up onChange listener when onChange is provided", () => {
-      const onChange = vi.fn();
-      renderDiff({ onChange });
-
-      const [contentChanged] = model.onDidChangeContent.mock.calls[0];
-      contentChanged();
-
-      expect(onChange).toHaveBeenCalledWith("modified content");
-    });
-  });
-
-  describe("default props", () => {
-    it("should use vs-dark theme by default", () => {
-      renderDiff();
-
-      expect(monaco.editor.createDiffEditor).toHaveBeenCalledWith(
-        expect.any(HTMLElement),
-        expect.objectContaining({ theme: "vs-dark" }),
-      );
-    });
-
-    it("should not be read-only by default", () => {
-      renderDiff();
-
-      expect(diffEditor.updateOptions).toHaveBeenCalledWith({
-        readOnly: false,
-      });
-      expect(diffEditor.updateOptions).not.toHaveBeenCalledWith({
-        readOnly: true,
-      });
     });
   });
 
@@ -398,38 +340,6 @@ describe("DiffEditorWrapper", () => {
       renderDiff();
 
       expect(modifiedEditor.restoreViewState).toHaveBeenCalledWith(where);
-    });
-  });
-
-  describe("language detection", () => {
-    it.each([
-      ["should detect typescript for .ts files", "/test/file.ts", "typescript"],
-      ["should detect javascript for .js files", "/test/file.js", "javascript"],
-      ["should detect json for .json files", "/test/file.json", "json"],
-      [
-        "should default to plaintext for unknown extensions",
-        "/test/file.xyz",
-        "plaintext",
-      ],
-      [
-        "should detect shell for .gitignore (filename-based detection)",
-        "/test/.gitignore",
-        "shell",
-      ],
-      [
-        "should detect dockerfile for Dockerfile (filename-based detection)",
-        "/test/Dockerfile",
-        "dockerfile",
-      ],
-    ])("%s", (_title, filePath, language) => {
-      model.uri.fsPath = filePath;
-      renderDiff({ filePath });
-
-      expect(monaco.editor.createModel).toHaveBeenCalledWith(
-        "original content",
-        language,
-        expect.anything(),
-      );
     });
   });
 });

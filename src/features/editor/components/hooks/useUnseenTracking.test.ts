@@ -5,10 +5,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  DISABLED_UNSEEN_TRACKING,
-  useUnseenTracking,
-} from "@features/editor/components/hooks/useUnseenTracking";
+import { useUnseenTracking } from "@features/editor/components/hooks/useUnseenTracking";
 
 // Mock filesystem API with capturable callbacks
 let fileContentChangedCallback: ((path: string) => void) | null = null;
@@ -65,25 +62,6 @@ function createMockGit() {
 }
 
 describe("useUnseenTracking", () => {
-  describe("DISABLED_UNSEEN_TRACKING", () => {
-    it("should have no-op functions that don't throw", () => {
-      expect(DISABLED_UNSEEN_TRACKING.isUnseen("any")).toBe(false);
-      expect(DISABLED_UNSEEN_TRACKING.getTimestamp("any")).toBeNull();
-      expect(DISABLED_UNSEEN_TRACKING.unseenCount).toBe(0);
-      expect(DISABLED_UNSEEN_TRACKING.getUnseenCount()).toBe(0);
-      expect(() => DISABLED_UNSEEN_TRACKING.markSeen("any")).not.toThrow();
-      expect(() => DISABLED_UNSEEN_TRACKING.markAllSeen()).not.toThrow();
-    });
-
-    it("should return files unchanged from sortByTimestamp", () => {
-      const files: Array<[string, { status: string }]> = [
-        ["a.ts", { status: "modified" }],
-        ["b.ts", { status: "modified" }],
-      ];
-      expect(DISABLED_UNSEEN_TRACKING.sortByTimestamp(files)).toBe(files);
-    });
-  });
-
   describe("when disabled", () => {
     let mockGit: ReturnType<typeof createMockGit>;
 
@@ -104,6 +82,11 @@ describe("useUnseenTracking", () => {
 
       expect(result.current.isUnseen("any")).toBe(false);
       expect(result.current.unseenCount).toBe(0);
+      const files: Array<[string, { status: string }]> = [
+        ["b.ts", { status: "modified" }],
+        ["a.ts", { status: "modified" }],
+      ];
+      expect(result.current.sortByTimestamp(files)).toBe(files);
     });
   });
 
@@ -112,43 +95,6 @@ describe("useUnseenTracking", () => {
 
     beforeEach(() => {
       mockGit = createMockGit();
-    });
-
-    it("should start with no unseen files", () => {
-      const { result } = renderHook(() =>
-        useUnseenTracking({
-          git: mockGit as any,
-          cwd: "/test",
-          enabled: true,
-          currentlyOpenFile: null,
-          gitChangedFiles: new Set(),
-        }),
-      );
-
-      expect(result.current.unseenCount).toBe(0);
-    });
-
-    it("should mark new files as unseen when git status changes", () => {
-      const { result } = renderHook(() =>
-        useUnseenTracking({
-          git: mockGit as any,
-          cwd: "/test",
-          enabled: true,
-          currentlyOpenFile: null,
-          gitChangedFiles: new Set(),
-        }),
-      );
-
-      act(() => {
-        mockGit._triggerStatusChange({
-          status: null,
-          added: ["new-file.ts"],
-          modified: [],
-        });
-      });
-
-      expect(result.current.isUnseen("new-file.ts")).toBe(true);
-      expect(result.current.unseenCount).toBe(1);
     });
 
     it("should NOT mark currently open file as unseen", () => {
@@ -175,36 +121,6 @@ describe("useUnseenTracking", () => {
       // Other file should be marked unseen
       expect(result.current.isUnseen("other-file.ts")).toBe(true);
       expect(result.current.unseenCount).toBe(1);
-    });
-
-    it("should mark file as seen when markSeen is called", () => {
-      const { result } = renderHook(() =>
-        useUnseenTracking({
-          git: mockGit as any,
-          cwd: "/test",
-          enabled: true,
-          currentlyOpenFile: null,
-          gitChangedFiles: new Set(),
-        }),
-      );
-
-      // First, add a file as unseen
-      act(() => {
-        mockGit._triggerStatusChange({
-          status: null,
-          added: ["file.ts"],
-          modified: [],
-        });
-      });
-
-      expect(result.current.isUnseen("file.ts")).toBe(true);
-
-      // Now mark it as seen
-      act(() => {
-        result.current.markSeen("file.ts");
-      });
-
-      expect(result.current.isUnseen("file.ts")).toBe(false);
     });
 
     it("should mark all files as seen when markAllSeen is called", () => {

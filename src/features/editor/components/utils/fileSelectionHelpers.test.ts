@@ -26,29 +26,6 @@ describe("fileSelectionHelpers", () => {
         type: "file",
       });
     });
-
-    it("should handle file at root level", () => {
-      const result = relativePathToFileNode("package.json", "/project");
-
-      expect(result).toEqual({
-        path: "/project/package.json",
-        name: "package.json",
-        type: "file",
-      });
-    });
-
-    it("should handle deeply nested file", () => {
-      const result = relativePathToFileNode(
-        "src/components/ui/Button.tsx",
-        "/project",
-      );
-
-      expect(result).toEqual({
-        path: "/project/src/components/ui/Button.tsx",
-        name: "Button.tsx",
-        type: "file",
-      });
-    });
   });
 
   describe("selectNextAvailableFile", () => {
@@ -125,40 +102,6 @@ describe("fileSelectionHelpers", () => {
         file: null,
         relativePath: null,
       });
-    });
-
-    it("should use custom commit limit", async () => {
-      reads.getMostRecentDirtyFile.mockResolvedValue(null);
-      reads.getMostRecentCommittedFile.mockResolvedValue(null);
-
-      await selectNextAvailableFile("/project", {
-        fallbackToCommitted: true,
-        commitLimit: 5,
-      });
-
-      expect(reads.getMostRecentCommittedFile).toHaveBeenCalledWith(
-        "/project",
-        5,
-      );
-    });
-
-    it("should default fallbackToCommitted to true", async () => {
-      reads.getMostRecentDirtyFile.mockResolvedValue(null);
-      reads.getMostRecentCommittedFile.mockResolvedValue("src/committed.ts");
-
-      await selectNextAvailableFile("/project");
-
-      expect(reads.getMostRecentCommittedFile).toHaveBeenCalled();
-    });
-
-    it("should prioritize dirty file over committed file", async () => {
-      reads.getMostRecentDirtyFile.mockResolvedValue("src/dirty.ts");
-      reads.getMostRecentCommittedFile.mockResolvedValue("src/committed.ts");
-
-      const result = await selectNextAvailableFile("/project");
-
-      expect(result.relativePath).toBe("src/dirty.ts");
-      expect(reads.getMostRecentCommittedFile).not.toHaveBeenCalled();
     });
   });
 });

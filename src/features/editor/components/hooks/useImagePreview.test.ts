@@ -14,31 +14,12 @@ import {
 // ============================================================================
 
 describe("isBinaryImage", () => {
-  it("should return true for PNG files", () => {
-    expect(isBinaryImage("/path/to/image.png")).toBe(true);
+  it("should return true for raster image files, in any case", () => {
+    for (const ext of ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico"]) {
+      expect(isBinaryImage(`/path/to/image.${ext}`)).toBe(true);
+    }
     expect(isBinaryImage("/path/to/IMAGE.PNG")).toBe(true);
-  });
-
-  it("should return true for JPG/JPEG files", () => {
-    expect(isBinaryImage("/path/to/image.jpg")).toBe(true);
-    expect(isBinaryImage("/path/to/image.jpeg")).toBe(true);
     expect(isBinaryImage("/path/to/IMAGE.JPEG")).toBe(true);
-  });
-
-  it("should return true for GIF files", () => {
-    expect(isBinaryImage("/path/to/image.gif")).toBe(true);
-  });
-
-  it("should return true for WebP files", () => {
-    expect(isBinaryImage("/path/to/image.webp")).toBe(true);
-  });
-
-  it("should return true for BMP files", () => {
-    expect(isBinaryImage("/path/to/image.bmp")).toBe(true);
-  });
-
-  it("should return true for ICO files", () => {
-    expect(isBinaryImage("/path/to/favicon.ico")).toBe(true);
   });
 
   it("should return false for SVG files", () => {
@@ -64,33 +45,9 @@ describe("isSvg", () => {
 });
 
 describe("getMimeType", () => {
-  it("should return correct MIME type for PNG", () => {
-    expect(getMimeType("/path/to/image.png")).toBe("image/png");
-  });
-
   it("should return correct MIME type for JPG/JPEG", () => {
     expect(getMimeType("/path/to/image.jpg")).toBe("image/jpeg");
     expect(getMimeType("/path/to/image.jpeg")).toBe("image/jpeg");
-  });
-
-  it("should return correct MIME type for GIF", () => {
-    expect(getMimeType("/path/to/image.gif")).toBe("image/gif");
-  });
-
-  it("should return correct MIME type for WebP", () => {
-    expect(getMimeType("/path/to/image.webp")).toBe("image/webp");
-  });
-
-  it("should return correct MIME type for BMP", () => {
-    expect(getMimeType("/path/to/image.bmp")).toBe("image/bmp");
-  });
-
-  it("should return correct MIME type for ICO", () => {
-    expect(getMimeType("/path/to/favicon.ico")).toBe("image/x-icon");
-  });
-
-  it("should return correct MIME type for SVG", () => {
-    expect(getMimeType("/path/to/image.svg")).toBe("image/svg+xml");
   });
 
   it("should return octet-stream for unknown types", () => {
@@ -107,15 +64,9 @@ describe("uint8ArrayToBase64", () => {
     expect(uint8ArrayToBase64(bytes)).toBe("SGVsbG8=");
   });
 
-  it("should handle empty array", () => {
-    const bytes = new Uint8Array([]);
-    expect(uint8ArrayToBase64(bytes)).toBe("");
-  });
-
-  it("should handle binary data", () => {
+  it("should keep every bit of binary data", () => {
     const bytes = new Uint8Array([0, 255, 128, 64]);
-    const result = uint8ArrayToBase64(bytes);
-    expect(result).toBe(btoa(String.fromCharCode(0, 255, 128, 64)));
+    expect(uint8ArrayToBase64(bytes)).toBe("AP+AQA==");
   });
 });
 
@@ -173,36 +124,6 @@ describe("useImagePreview", () => {
       expect(result.current.error).toBe(null);
       expect(result.current.imageUrl).toMatch(/^data:image\/png;base64,/);
       expect(mockFs.readFile).toHaveBeenCalledWith("/path/to/image.png");
-    });
-
-    it("should load JPG file with correct MIME type", async () => {
-      const jpgData = new Uint8Array([255, 216, 255, 224]);
-      mockFs.readFile.mockResolvedValue(jpgData);
-
-      const { result } = renderHook(() =>
-        useImagePreview("/path/to/photo.jpg"),
-      );
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      expect(result.current.imageUrl).toMatch(/^data:image\/jpeg;base64,/);
-    });
-
-    it("should load GIF file with correct MIME type", async () => {
-      const gifData = new Uint8Array([71, 73, 70, 56, 57, 97]);
-      mockFs.readFile.mockResolvedValue(gifData);
-
-      const { result } = renderHook(() =>
-        useImagePreview("/path/to/animation.gif"),
-      );
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      expect(result.current.imageUrl).toMatch(/^data:image\/gif;base64,/);
     });
   });
 
@@ -263,21 +184,6 @@ describe("useImagePreview", () => {
       });
 
       expect(result.current.error).toBe("File not found");
-      expect(result.current.imageUrl).toBe(null);
-    });
-
-    it("should handle SVG read error", async () => {
-      mockFs.readTextFile.mockRejectedValue(new Error("Permission denied"));
-
-      const { result } = renderHook(() =>
-        useImagePreview("/path/to/protected.svg"),
-      );
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      expect(result.current.error).toBe("Permission denied");
       expect(result.current.imageUrl).toBe(null);
     });
 

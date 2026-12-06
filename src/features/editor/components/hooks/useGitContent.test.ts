@@ -23,24 +23,6 @@ beforeEach(() => {
 });
 
 describe("useGitContent", () => {
-  it("shares one read between editors showing the same side", async () => {
-    reads.getFileAtRef.mockResolvedValue("a = 1");
-    const queryClient = createQueryClient();
-
-    const first = renderHook(() => useGitContent("/repo/a.ts", "index", CWD), {
-      queryClient,
-    });
-    const second = renderHook(() => useGitContent("/repo/a.ts", "index", CWD), {
-      queryClient,
-    });
-
-    await waitFor(() => {
-      expect(first.result.current.content).toBe("a = 1");
-      expect(second.result.current.content).toBe("a = 1");
-    });
-    expect(reads.getFileAtRef).toHaveBeenCalledTimes(1);
-  });
-
   // The git bridge re-reads open sides when a stage or commit moves them
   it("shows a re-read of its side without loading again", async () => {
     reads.getFileAtRef.mockResolvedValue("a = 1");

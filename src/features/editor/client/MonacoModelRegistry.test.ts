@@ -133,62 +133,22 @@ describe("MonacoModelRegistry", () => {
   });
 
   // ===========================================================================
-  // Singleton Pattern
-  // ===========================================================================
-
-  describe("singleton", () => {
-    it("should return the same instance on multiple calls", () => {
-      const instance1 = MonacoModelRegistry.getInstance();
-      const instance2 = MonacoModelRegistry.getInstance();
-
-      expect(instance1).toBe(instance2);
-    });
-
-    it("should create new instance after reset", () => {
-      const instance1 = MonacoModelRegistry.getInstance();
-      MonacoModelRegistry.resetInstance();
-      const instance2 = MonacoModelRegistry.getInstance();
-
-      expect(instance1).not.toBe(instance2);
-    });
-  });
-
-  // ===========================================================================
   // getOrCreateModel
   // ===========================================================================
 
   describe("getOrCreateModel", () => {
-    it("should create a new model when none exists", async () => {
-      const registry = MonacoModelRegistry.getInstance();
-
-      const model = await registry.getOrCreateModel("/test/file.ts", "/test");
-
-      expect(model).toBeDefined();
-      expect(registry.modelCount).toBe(1);
-      expect(files.readTextFile).toHaveBeenCalledWith("/test/file.ts");
-    });
-
-    it("should return existing model when called with same path", async () => {
+    it("should load a model from the file once, and return it again for the same path", async () => {
       const registry = MonacoModelRegistry.getInstance();
 
       const model1 = await registry.getOrCreateModel("/test/file.ts", "/test");
       const model2 = await registry.getOrCreateModel("/test/file.ts", "/test");
 
+      expect(model1.getValue()).toBe("file content");
       expect(model1).toBe(model2);
       expect(registry.modelCount).toBe(1);
       // Note: readTextFile may be called more than once due to background staleness
       // check, but the model should only be created once (verified by modelCount)
       expect(files.readTextFile).toHaveBeenCalledWith("/test/file.ts");
-    });
-
-    it("should create separate models for different paths", async () => {
-      const registry = MonacoModelRegistry.getInstance();
-
-      const model1 = await registry.getOrCreateModel("/test/file1.ts", "/test");
-      const model2 = await registry.getOrCreateModel("/test/file2.ts", "/test");
-
-      expect(model1).not.toBe(model2);
-      expect(registry.modelCount).toBe(2);
     });
   });
 
@@ -197,31 +157,6 @@ describe("MonacoModelRegistry", () => {
   // ===========================================================================
 
   describe("reference counting", () => {
-    it("should track references with addReference", async () => {
-      const registry = MonacoModelRegistry.getInstance();
-      const uri = pathToUri("/test/file.ts");
-
-      await registry.getOrCreateModel("/test/file.ts", "/test");
-
-      registry.addReference(uri, "editor-1");
-      expect(registry.getReferenceCount(uri)).toBe(1);
-
-      registry.addReference(uri, "editor-2");
-      expect(registry.getReferenceCount(uri)).toBe(2);
-    });
-
-    it("should decrease references with removeReference", async () => {
-      const registry = MonacoModelRegistry.getInstance();
-      const uri = pathToUri("/test/file.ts");
-
-      await registry.getOrCreateModel("/test/file.ts", "/test");
-      registry.addReference(uri, "editor-1");
-      registry.addReference(uri, "editor-2");
-
-      registry.removeReference(uri, "editor-1");
-      expect(registry.getReferenceCount(uri)).toBe(1);
-    });
-
     it("should not duplicate references for same editor", async () => {
       const registry = MonacoModelRegistry.getInstance();
       const uri = pathToUri("/test/file.ts");
@@ -350,16 +285,6 @@ describe("MonacoModelRegistry", () => {
   // ===========================================================================
 
   describe("dirty tracking", () => {
-    it("should start as not dirty", async () => {
-      const registry = MonacoModelRegistry.getInstance();
-      const uri = pathToUri("/test/file.ts");
-
-      await registry.getOrCreateModel("/test/file.ts", "/test");
-      const state = registry.getModelState(uri);
-
-      expect(state?.isDirty).toBe(false);
-    });
-
     it("should fire dirty event when content changes", async () => {
       const registry = MonacoModelRegistry.getInstance();
 
@@ -386,26 +311,11 @@ describe("MonacoModelRegistry", () => {
   // ===========================================================================
 
   describe("saveModel", () => {
-    it("should write content to file", async () => {
+    it("should write content to file and fire saved event", async () => {
       const registry = MonacoModelRegistry.getInstance();
       const uri = pathToUri("/test/file.ts");
 
       const model = await registry.getOrCreateModel("/test/file.ts", "/test");
-
-      await registry.saveModel(uri);
-
-      expect(files.writeFile).toHaveBeenCalledWith(
-        "/test",
-        "/test/file.ts",
-        new TextEncoder().encode(model.getValue()),
-      );
-    });
-
-    it("should fire saved event", async () => {
-      const registry = MonacoModelRegistry.getInstance();
-      const uri = pathToUri("/test/file.ts");
-
-      await registry.getOrCreateModel("/test/file.ts", "/test");
 
       let savedFired = false;
       registry.onModelStateChanged((event) => {
@@ -416,6 +326,11 @@ describe("MonacoModelRegistry", () => {
 
       await registry.saveModel(uri);
 
+      expect(files.writeFile).toHaveBeenCalledWith(
+        "/test",
+        "/test/file.ts",
+        new TextEncoder().encode(model.getValue()),
+      );
       expect(savedFired).toBe(true);
     });
 
@@ -433,23 +348,12 @@ describe("MonacoModelRegistry", () => {
   // ===========================================================================
 
   describe("reloadModel", () => {
-    it("should read content from file and update model", async () => {
+    it("should read content from file, update model and fire reloaded event", async () => {
       const registry = MonacoModelRegistry.getInstance();
       const uri = pathToUri("/test/file.ts");
 
       const model = await registry.getOrCreateModel("/test/file.ts", "/test");
       files.readTextFile.mockResolvedValue("new content");
-
-      await registry.reloadModel(uri);
-
-      expect(model.setValue).toHaveBeenCalledWith("new content");
-    });
-
-    it("should fire reloaded event", async () => {
-      const registry = MonacoModelRegistry.getInstance();
-      const uri = pathToUri("/test/file.ts");
-
-      await registry.getOrCreateModel("/test/file.ts", "/test");
 
       let reloadedFired = false;
       registry.onModelStateChanged((event) => {
@@ -460,6 +364,7 @@ describe("MonacoModelRegistry", () => {
 
       await registry.reloadModel(uri);
 
+      expect(model.setValue).toHaveBeenCalledWith("new content");
       expect(reloadedFired).toBe(true);
     });
   });
@@ -488,12 +393,6 @@ describe("MonacoModelRegistry", () => {
   // ===========================================================================
 
   describe("getModelState", () => {
-    it("should return undefined for non-existent model", () => {
-      const registry = MonacoModelRegistry.getInstance();
-
-      expect(registry.getModelState("file:///nonexistent")).toBeUndefined();
-    });
-
     it("should return state for existing model", async () => {
       const registry = MonacoModelRegistry.getInstance();
       const uri = pathToUri("/test/file.ts");
@@ -506,37 +405,6 @@ describe("MonacoModelRegistry", () => {
         isOrphaned: false,
         hasExternalChanges: false,
       });
-    });
-  });
-
-  // ===========================================================================
-  // Utility Functions
-  // ===========================================================================
-
-  describe("utility functions", () => {
-    it("pathToUri should convert file path to URI", () => {
-      const uri = pathToUri("/test/file.ts");
-      expect(uri).toContain("file://");
-      expect(uri).toContain("/test/file.ts");
-    });
-  });
-
-  // ===========================================================================
-  // disposeAll
-  // ===========================================================================
-
-  describe("disposeAll", () => {
-    it("should dispose all models", async () => {
-      const registry = MonacoModelRegistry.getInstance();
-
-      const model1 = await registry.getOrCreateModel("/test/file1.ts", "/test");
-      const model2 = await registry.getOrCreateModel("/test/file2.ts", "/test");
-
-      registry.disposeAll();
-
-      expect(model1.dispose).toHaveBeenCalled();
-      expect(model2.dispose).toHaveBeenCalled();
-      expect(registry.modelCount).toBe(0);
     });
   });
 

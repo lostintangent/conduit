@@ -51,60 +51,15 @@ describe("EditorPaneRegistry", () => {
     return listener;
   }
 
-  describe("Singleton Pattern", () => {
-    it("should return the same instance from getInstance()", () => {
-      expect(EditorPaneRegistry.getInstance()).toBe(
-        EditorPaneRegistry.getInstance(),
-      );
-    });
-
-    it("should create a new instance after resetInstance()", () => {
-      const instance1 = EditorPaneRegistry.getInstance();
-      EditorPaneRegistry.resetInstance();
-      expect(EditorPaneRegistry.getInstance()).not.toBe(instance1);
-    });
-  });
-
   describe("Lifecycle - Create", () => {
-    it("should create a new pane entry with getOrCreate()", () => {
-      const paneConfig = config();
-
-      const entry = registry.getOrCreate("pane-1", paneConfig);
-
-      expect(entry.paneId).toBe("pane-1");
-      expect(entry.config).toBe(paneConfig);
-      expect(entry.wrapperElement).toBeDefined();
-      expect(entry.currentContainer).toBeNull();
-    });
-
-    it("should return existing entry on subsequent getOrCreate() calls", () => {
-      const entry1 = registry.getOrCreate("pane-1", config());
-      const entry2 = registry.getOrCreate("pane-1", config());
-
-      expect(entry1).toBe(entry2);
-    });
-
-    it("should update config on subsequent getOrCreate() calls", () => {
+    it("should return the existing entry, with the new config, on later getOrCreate() calls", () => {
       const config2 = config("pane-1", "/test/file.ts");
 
-      registry.getOrCreate("pane-1", config());
-      const entry = registry.getOrCreate("pane-1", config2);
+      const entry1 = registry.getOrCreate("pane-1", config());
+      const entry2 = registry.getOrCreate("pane-1", config2);
 
-      expect(entry.config).toBe(config2);
-    });
-
-    it("should fire paneAdded event when creating new pane", () => {
-      const listener = vi.fn();
-      registry.onEvent(listener);
-      const paneConfig = config();
-
-      registry.getOrCreate("pane-1", paneConfig);
-
-      expect(listener).toHaveBeenCalledWith({
-        type: "paneAdded",
-        paneId: "pane-1",
-        config: paneConfig,
-      });
+      expect(entry2).toBe(entry1);
+      expect(entry2.config).toBe(config2);
     });
 
     it("should fire paneUpdated event when config changes", () => {
@@ -146,12 +101,6 @@ describe("EditorPaneRegistry", () => {
 
       expect(entry.pendingContainer).toBeNull();
       expect(entry.currentContainer).toBe(mockContainer);
-      expect(mockContainer.contains(entry.wrapperElement)).toBe(true);
-    });
-
-    it("should attach rootElement to container immediately if rootElement already set", () => {
-      const entry = attached(mockContainer);
-
       expect(mockContainer.contains(entry.wrapperElement)).toBe(true);
     });
 
@@ -206,15 +155,7 @@ describe("EditorPaneRegistry", () => {
   });
 
   describe("Lifecycle - Dispose", () => {
-    it("should remove pane from registry on dispose()", () => {
-      registry.getOrCreate("pane-1", config());
-      expect(registry.has("pane-1")).toBe(true);
-
-      registry.dispose("pane-1");
-      expect(registry.has("pane-1")).toBe(false);
-    });
-
-    it("should remove rootElement from DOM on dispose()", () => {
+    it("should remove the pane and its rootElement on dispose()", () => {
       const mockContainer = document.createElement("div");
       document.body.appendChild(mockContainer);
       const entry = attached(mockContainer);
@@ -223,6 +164,7 @@ describe("EditorPaneRegistry", () => {
       registry.dispose("pane-1");
 
       expect(document.body.contains(entry.wrapperElement)).toBe(false);
+      expect(registry.has("pane-1")).toBe(false);
     });
 
     it("should fire paneRemoved event on dispose()", () => {
@@ -265,27 +207,6 @@ describe("EditorPaneRegistry", () => {
       registry.updateScrollPosition("pane-1", "testScroll", 250);
       return registry.get("pane-1")!.scrollContainers.get("testScroll")!;
     }
-
-    it("should register scroll container", () => {
-      registry.getOrCreate("pane-1", config());
-
-      registry.registerScrollContainer(
-        "pane-1",
-        "testScroll",
-        mockScrollElement,
-      );
-
-      const entry = registry.get("pane-1")!;
-      expect(entry.scrollContainers.has("testScroll")).toBe(true);
-    });
-
-    it("should update scroll position when updateScrollPosition() is called", () => {
-      registry.getOrCreate("pane-1", config());
-
-      const scrollEntry = scrolledTo250();
-
-      expect(scrollEntry.savedScrollTop).toBe(250);
-    });
 
     it("should preserve scroll position during detach/attach cycle", async () => {
       attached(mockContainer);
@@ -331,34 +252,6 @@ describe("EditorPaneRegistry", () => {
       registry.registerScrollContainer("pane-1", "testScroll", remounted);
       await nextFrame();
       expect(remounted.scrollTop).toBe(250);
-    });
-  });
-
-  describe("Query Methods", () => {
-    it("should return true from has() for existing pane", () => {
-      registry.getOrCreate("pane-1", config());
-      expect(registry.has("pane-1")).toBe(true);
-    });
-
-    it("should return false from has() for non-existent pane", () => {
-      expect(registry.has("non-existent")).toBe(false);
-    });
-
-    it("should return pane entry from get()", () => {
-      const entry = registry.getOrCreate("pane-1", config());
-      expect(registry.get("pane-1")).toBe(entry);
-    });
-
-    it("should return undefined from get() for non-existent pane", () => {
-      expect(registry.get("non-existent")).toBeUndefined();
-    });
-
-    it("should return all pane entries from getAll()", () => {
-      registry.getOrCreate("pane-1", config("pane-1"));
-      registry.getOrCreate("pane-2", config("pane-2"));
-
-      const ids = registry.getAll().map((entry) => entry.paneId);
-      expect(ids.sort()).toEqual(["pane-1", "pane-2"]);
     });
   });
 

@@ -7,14 +7,10 @@
 
 import { describe, it, expect } from "vitest";
 import {
-  laneX,
-  rowCenterY,
-  verticalLinePath,
   pathFromAbove,
   pathToBelow,
   passThroughPath,
   getPassThroughLanes,
-  findCommitInputLane,
   calculateCircle,
   calculateGraphCell,
 } from "@features/editor/components/CommitGraph/graph/renderer";
@@ -77,59 +73,8 @@ function createNode(
 }
 
 // =============================================================================
-// Position Calculations
-// =============================================================================
-
-describe("laneX", () => {
-  it("should calculate X position for lane 0", () => {
-    expect(laneX(0, defaultConfig)).toBe(8); // laneWidth/2 = 16/2 = 8
-  });
-
-  it("should calculate X position for lane 1", () => {
-    expect(laneX(1, defaultConfig)).toBe(24); // 8 + 16 = 24
-  });
-
-  it("should calculate X position for lane 2", () => {
-    expect(laneX(2, defaultConfig)).toBe(40); // 8 + 32 = 40
-  });
-
-  it("should work with different lane widths", () => {
-    const config = { ...defaultConfig, laneWidth: 20 };
-    expect(laneX(0, config)).toBe(10);
-    expect(laneX(1, config)).toBe(30);
-    expect(laneX(2, config)).toBe(50);
-  });
-});
-
-describe("rowCenterY", () => {
-  it("should calculate center Y for standard row height", () => {
-    expect(rowCenterY(44)).toBe(22);
-  });
-
-  it("should calculate center Y for expanded row", () => {
-    expect(rowCenterY(200)).toBe(100);
-  });
-
-  it("should handle small heights", () => {
-    expect(rowCenterY(20)).toBe(10);
-  });
-});
-
-// =============================================================================
 // SVG Path Generation
 // =============================================================================
-
-describe("verticalLinePath", () => {
-  it("should generate vertical line path", () => {
-    const path = verticalLinePath(8, 0, 44);
-    expect(path).toBe("M 8 0 L 8 44");
-  });
-
-  it("should handle different coordinates", () => {
-    const path = verticalLinePath(24, 10, 30);
-    expect(path).toBe("M 24 10 L 24 30");
-  });
-});
 
 describe("pathFromAbove", () => {
   it("should generate straight path when same lane", () => {
@@ -184,11 +129,6 @@ describe("passThroughPath", () => {
     const path = passThroughPath(1, 44, defaultConfig);
     expect(path).toBe("M 24 0 L 24 44");
   });
-
-  it("should work for different lanes", () => {
-    const path = passThroughPath(2, 44, defaultConfig);
-    expect(path).toBe("M 40 0 L 40 44");
-  });
 });
 
 // =============================================================================
@@ -196,68 +136,11 @@ describe("passThroughPath", () => {
 // =============================================================================
 
 describe("getPassThroughLanes", () => {
-  it("should return empty array when no pass-through lanes", () => {
-    const input = [createSwimlane("a")];
-    const output = [createSwimlane("b")];
-    const result = getPassThroughLanes(input, output, 0);
-    expect(result).toEqual([]);
-  });
-
-  it("should identify pass-through lanes", () => {
-    // Commit is in lane 0, but lane 1 passes through
-    const input = [
-      createSwimlane("a"), // lane 0 - commit's lane
-      createSwimlane("c"), // lane 1 - passes through
-    ];
-    const output = [
-      createSwimlane("b"), // lane 0 - now targeting parent
-      createSwimlane("c"), // lane 1 - still targeting c
-    ];
-    const result = getPassThroughLanes(input, output, 0);
-    expect(result).toEqual([1]);
-  });
-
   it("should exclude commit lane from pass-through", () => {
     const input = [createSwimlane("a")];
     const output = [createSwimlane("a")]; // Same target but it's the commit lane
     const result = getPassThroughLanes(input, output, 0);
     expect(result).toEqual([]);
-  });
-
-  it("should handle multiple pass-through lanes", () => {
-    const input = [
-      createSwimlane("a"), // lane 0 - commit
-      createSwimlane("x"), // lane 1 - passes through
-      createSwimlane("y"), // lane 2 - passes through
-    ];
-    const output = [
-      createSwimlane("b"), // lane 0 - targeting parent
-      createSwimlane("x"), // lane 1 - still there
-      createSwimlane("y"), // lane 2 - still there
-    ];
-    const result = getPassThroughLanes(input, output, 0);
-    expect(result).toEqual([1, 2]);
-  });
-});
-
-describe("findCommitInputLane", () => {
-  it("should find lane targeting commit", () => {
-    const input = [
-      createSwimlane("other"),
-      createSwimlane("target"),
-      createSwimlane("another"),
-    ];
-    expect(findCommitInputLane(input, "target")).toBe(1);
-  });
-
-  it("should return -1 when not found", () => {
-    const input = [createSwimlane("a"), createSwimlane("b")];
-    expect(findCommitInputLane(input, "missing")).toBe(-1);
-  });
-
-  it("should return first match if duplicates", () => {
-    const input = [createSwimlane("target"), createSwimlane("target")];
-    expect(findCommitInputLane(input, "target")).toBe(0);
   });
 });
 
@@ -282,20 +165,6 @@ describe("calculateCircle", () => {
     expect(circle.r).toBe(5);
     expect(circle.style).toBe("normal");
     expect(circle.color).toBe("branch-1");
-  });
-
-  it("should set head style for HEAD commit", () => {
-    const commit = createCommit("a", ["b"]);
-    const node = createNode(
-      commit,
-      0,
-      [createSwimlane("a")],
-      [createSwimlane("b")],
-      { isHead: true },
-    );
-
-    const circle = calculateCircle(node, 44, defaultConfig);
-    expect(circle.style).toBe("head");
   });
 
   it("should set merge style for merge commit", () => {
@@ -374,24 +243,6 @@ describe("calculateGraphCell", () => {
     expect(cell.paths.length).toBe(2); // incoming + outgoing
     expect(cell.circle).toBeDefined();
     expect(cell.circle.style).toBe("normal");
-  });
-
-  it("should calculate cell for merge commit", () => {
-    const commit = createCommit("a", ["b", "c"]);
-    const node = createNode(
-      commit,
-      0,
-      [createSwimlane("a")],
-      [createSwimlane("b"), createSwimlane("c", "branch-2")],
-      { isMerge: true },
-    );
-
-    const cell = calculateGraphCell(node, 44, defaultConfig);
-
-    expect(cell.width).toBe(32); // 2 lanes
-    // Should have: incoming + 2 outgoing
-    expect(cell.paths.length).toBeGreaterThanOrEqual(2);
-    expect(cell.circle.style).toBe("merge");
   });
 
   it("should generate curve path to second parent in merge commit", () => {

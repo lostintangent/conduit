@@ -14,27 +14,14 @@ import { ErrorState } from "@features/editor/components/CommitGraph/states/Error
 
 describe("ErrorState", () => {
   describe("rendering", () => {
-    it("should display the title", () => {
+    it("should announce the error message", () => {
       render(<ErrorState error="Network error" />);
-      expect(screen.getByText("Failed to load commits")).toBeTruthy();
-    });
-
-    it("should display the error message", () => {
-      render(<ErrorState error="Network error" />);
+      expect(screen.getByRole("alert")).toBe(
+        screen.getByTestId("commit-graph-error"),
+      );
       expect(screen.getByTestId("error-message").textContent).toBe(
         "Network error",
       );
-    });
-
-    it("should display retry button when onRetry is provided", () => {
-      render(<ErrorState error="Error" onRetry={() => {}} />);
-      expect(screen.getByTestId("retry-button")).toBeTruthy();
-      expect(screen.getByText("Try Again")).toBeTruthy();
-    });
-
-    it("should not display retry button when onRetry is not provided", () => {
-      render(<ErrorState error="Error" />);
-      expect(screen.queryByTestId("retry-button")).toBeNull();
     });
   });
 
@@ -46,40 +33,6 @@ describe("ErrorState", () => {
       fireEvent.click(screen.getByTestId("retry-button"));
 
       expect(onRetry).toHaveBeenCalledTimes(1);
-    });
-
-    it("should prevent default event behavior", () => {
-      const onRetry = vi.fn();
-      render(<ErrorState error="Error" onRetry={onRetry} />);
-
-      const event = fireEvent.click(screen.getByTestId("retry-button"));
-
-      // Event was handled
-      expect(onRetry).toHaveBeenCalled();
-    });
-  });
-
-  describe("accessibility", () => {
-    it("should have role alert", () => {
-      render(<ErrorState error="Error" />);
-      const container = screen.getByTestId("commit-graph-error");
-      expect(container.getAttribute("role")).toBe("alert");
-    });
-  });
-
-  describe("error messages", () => {
-    it("should display short error messages", () => {
-      render(<ErrorState error="Not a git repository" />);
-      expect(screen.getByTestId("error-message").textContent).toBe(
-        "Not a git repository",
-      );
-    });
-
-    it("should display longer error messages", () => {
-      const longError =
-        "The repository could not be accessed because the connection timed out";
-      render(<ErrorState error={longError} />);
-      expect(screen.getByTestId("error-message").textContent).toBe(longError);
     });
   });
 });

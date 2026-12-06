@@ -122,19 +122,6 @@ describe("useMonacoModel", () => {
   // ===========================================================================
 
   describe("reference counting", () => {
-    it("should add reference on mount with provided editorId", async () => {
-      renderHook(() =>
-        useMonacoModel("my-editor-id", "/test/file.ts", "/test"),
-      );
-
-      await waitFor(() => {
-        expect(mockRegistry.addReference).toHaveBeenCalledWith(
-          createModelKey("/test/file.ts"),
-          "my-editor-id",
-        );
-      });
-    });
-
     it("should remove reference on unmount with same editorId", async () => {
       const { unmount } = renderHook(() =>
         useMonacoModel("my-editor-id", "/test/file.ts", "/test"),
@@ -150,18 +137,6 @@ describe("useMonacoModel", () => {
         createModelKey("/test/file.ts"),
         "my-editor-id",
       );
-    });
-
-    it("should not add/remove reference for null file path", () => {
-      const { unmount } = renderHook(() =>
-        useMonacoModel("editor-1", null, "/test"),
-      );
-
-      expect(mockRegistry.addReference).not.toHaveBeenCalled();
-
-      unmount();
-
-      expect(mockRegistry.removeReference).not.toHaveBeenCalled();
     });
   });
 

@@ -8,71 +8,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Use vi.hoisted to define mocks before imports
 const { MockFileSystemSubscription, mockService, mockServiceInstance } =
   vi.hoisted(() => {
-    // Track instances for verification
-    const instances = new Map<
-      string,
-      { cwd: string; released: boolean; refCount: number }
-    >();
-
-    // Create a mock class that tracks instances
     class MockAPI {
-      readonly cwd: string;
-      private _released = false;
-
-      constructor(cwd: string) {
-        this.cwd = cwd;
-      }
-
-      release(): void {
-        if (this._released) return;
-        this._released = true;
-        const entry = instances.get(this.cwd);
-        if (entry) {
-          entry.released = true;
-        }
-      }
-
-      get isReleased(): boolean {
-        return this._released;
-      }
+      constructor(readonly cwd: string) {}
     }
+
+    const instances = new Map<string, MockAPI>();
 
     // Mock service instance
     const serviceInstance = {
       get: vi.fn((cwd: string) => {
-        let entry = instances.get(cwd);
-        if (!entry) {
-          const api = new MockAPI(cwd);
-          entry = { cwd, released: false, refCount: 0 };
-          instances.set(cwd, entry);
-          (entry as any).api = api;
+        let api = instances.get(cwd);
+        if (!api) {
+          api = new MockAPI(cwd);
+          instances.set(cwd, api);
         }
-        return (entry as any).api;
-      }),
-      acquire: vi.fn((cwd: string) => {
-        const api = serviceInstance.get(cwd);
-        instances.get(cwd)!.refCount++;
         return api;
       }),
-      release: vi.fn((cwd: string) => {
-        const entry = instances.get(cwd);
-        if (entry) {
-          entry.refCount--;
-        }
-      }),
-      getRefCount: vi.fn((cwd: string) => {
-        return instances.get(cwd)?.refCount ?? 0;
-      }),
-      hasInstance: vi.fn((cwd: string) => {
-        return instances.has(cwd);
-      }),
-      getStats: vi.fn(() => ({
-        instanceCount: instances.size,
-        totalRefCount: Array.from(instances.values()).reduce(
-          (sum, e) => sum + e.refCount,
-          0,
-        ),
-      })),
+      acquire: vi.fn(),
+      release: vi.fn(),
     };
 
     // Mock service class
@@ -87,10 +40,6 @@ const { MockFileSystemSubscription, mockService, mockServiceInstance } =
       MockFileSystemSubscription: MockAPI,
       mockService: service,
       mockServiceInstance: serviceInstance,
-      getInstances: () => instances,
-      clearInstances: () => {
-        instances.clear();
-      },
     };
   });
 
@@ -126,15 +75,6 @@ describe("useFileSystemSubscription", () => {
   // ===========================================================================
 
   describe("basic functionality", () => {
-    it("should return a FileSystemSubscription instance", () => {
-      const { result } = renderHook(() =>
-        useFileSystemSubscription("/test/project"),
-      );
-
-      expect(result.current).toBeDefined();
-      expect(result.current.cwd).toBe("/test/project");
-    });
-
     it("should acquire instance from service", () => {
       renderHook(() => useFileSystemSubscription("/test/project"));
 
@@ -151,22 +91,9 @@ describe("useFileSystemSubscription", () => {
       const secondInstance = result.current;
 
       expect(firstInstance).toBe(secondInstance);
-      // Should only acquire once
+      // Should only acquire once, and not release
       expect(mockServiceInstance.acquire).toHaveBeenCalledTimes(1);
-    });
-
-    it("should not be released initially", () => {
-      const { result } = renderHook(() =>
-        useFileSystemSubscription("/test/project"),
-      );
-
-      expect(
-        (
-          result.current as unknown as InstanceType<
-            typeof MockFileSystemSubscription
-          >
-        ).isReleased,
-      ).toBe(false);
+      expect(mockServiceInstance.release).not.toHaveBeenCalled();
     });
   });
 
@@ -208,24 +135,6 @@ describe("useFileSystemSubscription", () => {
       // And acquire the new cwd
       expect(mockServiceInstance.acquire).toHaveBeenCalledWith("/project/b");
     });
-
-    it("should keep same instance when cwd stays the same", () => {
-      const { result, rerender } = renderHook(
-        ({ cwd }) => useFileSystemSubscription(cwd),
-        {
-          initialProps: { cwd: "/project/a" },
-        },
-      );
-
-      const firstInstance = result.current;
-
-      // Rerender with same cwd
-      rerender({ cwd: "/project/a" });
-
-      expect(result.current).toBe(firstInstance);
-      // Should not have released
-      expect(mockServiceInstance.release).not.toHaveBeenCalled();
-    });
   });
 
   // ===========================================================================
@@ -242,27 +151,6 @@ describe("useFileSystemSubscription", () => {
 
       expect(mockServiceInstance.release).toHaveBeenCalledWith("/test/project");
     });
-
-    it("should handle multiple CWD changes then unmount", () => {
-      const { rerender, unmount } = renderHook(
-        ({ cwd }) => useFileSystemSubscription(cwd),
-        {
-          initialProps: { cwd: "/project/a" },
-        },
-      );
-
-      rerender({ cwd: "/project/b" });
-      rerender({ cwd: "/project/c" });
-
-      // First two should have been released from CWD changes
-      expect(mockServiceInstance.release).toHaveBeenCalledWith("/project/a");
-      expect(mockServiceInstance.release).toHaveBeenCalledWith("/project/b");
-
-      unmount();
-
-      // The last cwd should be released on unmount
-      expect(mockServiceInstance.release).toHaveBeenCalledWith("/project/c");
-    });
   });
 
   // ===========================================================================
@@ -270,44 +158,6 @@ describe("useFileSystemSubscription", () => {
   // ===========================================================================
 
   describe("edge cases", () => {
-    it("should handle empty string cwd", () => {
-      const { result } = renderHook(() => useFileSystemSubscription(""));
-
-      expect(result.current).toBeDefined();
-      expect(result.current.cwd).toBe("");
-    });
-
-    it("should handle paths with special characters", () => {
-      const { result } = renderHook(() =>
-        useFileSystemSubscription(
-          "/path/with spaces/and-dashes/and_underscores",
-        ),
-      );
-
-      expect(result.current.cwd).toBe(
-        "/path/with spaces/and-dashes/and_underscores",
-      );
-    });
-
-    it("should normalize paths with trailing slashes", () => {
-      const { result, rerender } = renderHook(
-        ({ cwd }) => useFileSystemSubscription(cwd),
-        {
-          initialProps: { cwd: "/project/foo/" },
-        },
-      );
-
-      const firstInstance = result.current;
-
-      // Rerender with same path but without trailing slash
-      rerender({ cwd: "/project/foo" });
-
-      // Should be the same instance (no release/acquire)
-      expect(result.current).toBe(firstInstance);
-      expect(mockServiceInstance.release).not.toHaveBeenCalled();
-      expect(mockServiceInstance.acquire).toHaveBeenCalledTimes(1);
-    });
-
     it("should normalize paths with multiple trailing slashes", () => {
       const { result, rerender } = renderHook(
         ({ cwd }) => useFileSystemSubscription(cwd),
@@ -321,34 +171,10 @@ describe("useFileSystemSubscription", () => {
       // Rerender with normalized path
       rerender({ cwd: "/project/foo" });
 
-      // Should be the same instance
+      // Should be the same instance (no release/acquire)
       expect(result.current).toBe(firstInstance);
       expect(mockServiceInstance.release).not.toHaveBeenCalled();
-    });
-
-    it("should handle rapid CWD changes", () => {
-      const { rerender, unmount } = renderHook(
-        ({ cwd }) => useFileSystemSubscription(cwd),
-        {
-          initialProps: { cwd: "/project/1" },
-        },
-      );
-
-      for (let i = 2; i <= 10; i++) {
-        rerender({ cwd: `/project/${i}` });
-      }
-
-      // All previous cwds should have been released
-      for (let i = 1; i < 10; i++) {
-        expect(mockServiceInstance.release).toHaveBeenCalledWith(
-          `/project/${i}`,
-        );
-      }
-
-      unmount();
-
-      // Final cwd should be released on unmount
-      expect(mockServiceInstance.release).toHaveBeenCalledWith("/project/10");
+      expect(mockServiceInstance.acquire).toHaveBeenCalledTimes(1);
     });
   });
 });

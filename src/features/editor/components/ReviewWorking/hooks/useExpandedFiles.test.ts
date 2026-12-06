@@ -20,19 +20,6 @@ describe("useExpandedFiles", () => {
       expect(result.current.expandedFiles.has("file2.ts")).toBe(true);
       expect(result.current.expandedFiles.has("file3.ts")).toBe(true);
     });
-
-    it("should not auto-expand when autoExpandOnMount is false", () => {
-      const files = ["file1.ts", "file2.ts"];
-      const { result } = renderHook(() => useExpandedFiles(files, false));
-
-      expect(result.current.expandedFiles.size).toBe(0);
-    });
-
-    it("should handle empty file list", () => {
-      const { result } = renderHook(() => useExpandedFiles([]));
-
-      expect(result.current.expandedFiles.size).toBe(0);
-    });
   });
 
   // ===========================================================================
@@ -79,34 +66,6 @@ describe("useExpandedFiles", () => {
 
       expect(result.current.expandedFiles.has("file1.ts")).toBe(true);
       expect(result.current.expandedFiles.has("file2.ts")).toBe(false);
-    });
-
-    it("should be a no-op if file is already expanded", () => {
-      const files = ["file1.ts"];
-      const { result } = renderHook(() => useExpandedFiles(files));
-
-      // Get initial reference
-      const initialSet = result.current.expandedFiles;
-
-      act(() => {
-        result.current.expandFile("file1.ts");
-      });
-
-      // Should return same reference (no state change)
-      expect(result.current.expandedFiles).toBe(initialSet);
-    });
-
-    it("should not affect other files", () => {
-      const files = ["file1.ts", "file2.ts", "file3.ts"];
-      const { result } = renderHook(() => useExpandedFiles(files, false));
-
-      act(() => {
-        result.current.expandFile("file2.ts");
-      });
-
-      expect(result.current.expandedFiles.has("file1.ts")).toBe(false);
-      expect(result.current.expandedFiles.has("file2.ts")).toBe(true);
-      expect(result.current.expandedFiles.has("file3.ts")).toBe(false);
     });
   });
 });

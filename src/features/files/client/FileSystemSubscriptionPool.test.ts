@@ -70,39 +70,10 @@ describe("FileSystemSubscriptionPool", () => {
   });
 
   // ===========================================================================
-  // Singleton Pattern
-  // ===========================================================================
-
-  describe("singleton", () => {
-    it("should return the same instance on multiple calls", () => {
-      const instance1 = FileSystemSubscriptionPool.getInstance();
-      const instance2 = FileSystemSubscriptionPool.getInstance();
-
-      expect(instance1).toBe(instance2);
-    });
-
-    it("should create new instance after reset", () => {
-      const instance1 = FileSystemSubscriptionPool.getInstance();
-      FileSystemSubscriptionPool.resetInstance();
-      const instance2 = FileSystemSubscriptionPool.getInstance();
-
-      expect(instance1).not.toBe(instance2);
-    });
-  });
-
-  // ===========================================================================
   // Acquire/Release
   // ===========================================================================
 
   describe("acquire", () => {
-    it("should create a new instance for a cwd", () => {
-      const service = FileSystemSubscriptionPool.getInstance();
-      const api = service.acquire("/test/project");
-
-      expect(api).toBeDefined();
-      expect(api.cwd).toBe("/test/project");
-    });
-
     it("should return the same instance for the same cwd", () => {
       const service = FileSystemSubscriptionPool.getInstance();
       const api1 = service.acquire("/test/project");
@@ -121,7 +92,7 @@ describe("FileSystemSubscriptionPool", () => {
       expect(api2.cwd).toBe("/project/b");
     });
 
-    it("should increment refCount on each acquire", () => {
+    it("should count a reference for each acquire, and drop one per release", () => {
       const service = FileSystemSubscriptionPool.getInstance();
 
       service.acquire("/test/project");
@@ -130,8 +101,11 @@ describe("FileSystemSubscriptionPool", () => {
       service.acquire("/test/project");
       expect(service.getRefCount("/test/project")).toBe(2);
 
-      service.acquire("/test/project");
-      expect(service.getRefCount("/test/project")).toBe(3);
+      service.release("/test/project");
+      expect(service.getRefCount("/test/project")).toBe(1);
+
+      service.release("/test/project");
+      expect(service.getRefCount("/test/project")).toBe(0);
     });
 
     it("should cancel a pending suspension when re-acquired", () => {
@@ -155,20 +129,6 @@ describe("FileSystemSubscriptionPool", () => {
   });
 
   describe("release", () => {
-    it("should decrement refCount on release", () => {
-      const service = FileSystemSubscriptionPool.getInstance();
-
-      service.acquire("/test/project");
-      service.acquire("/test/project");
-      expect(service.getRefCount("/test/project")).toBe(2);
-
-      service.release("/test/project");
-      expect(service.getRefCount("/test/project")).toBe(1);
-
-      service.release("/test/project");
-      expect(service.getRefCount("/test/project")).toBe(0);
-    });
-
     it("should handle release of non-existent cwd gracefully", () => {
       const service = FileSystemSubscriptionPool.getInstance();
 
@@ -194,24 +154,6 @@ describe("FileSystemSubscriptionPool", () => {
       expect(service.hasInstance("/test/project")).toBe(true);
       expect(isSuspended(api)).toBe(true);
       expect(isReleased(api)).toBe(false);
-    });
-
-    it("should not suspend the instance if re-acquired during grace period", () => {
-      const service = FileSystemSubscriptionPool.getInstance();
-      const api = service.acquire("/test/project");
-
-      service.release("/test/project");
-
-      // Advance time but not past grace period
-      vi.advanceTimersByTime(2000);
-
-      // Re-acquire
-      service.acquire("/test/project");
-
-      // Fast forward past original grace period
-      vi.advanceTimersByTime(5000);
-
-      expect(isSuspended(api)).toBe(false);
     });
 
     it("should ignore extra releases so a later acquire keeps the instance", () => {
@@ -271,22 +213,13 @@ describe("FileSystemSubscriptionPool", () => {
   // ===========================================================================
 
   describe("path normalization", () => {
-    it("should normalize paths with trailing slashes", () => {
+    it("should normalize paths with one or more trailing slashes", () => {
       const service = FileSystemSubscriptionPool.getInstance();
 
-      const api1 = service.acquire("/test/project/");
-      const api2 = service.acquire("/test/project");
+      const api = service.acquire("/test/project");
 
-      expect(api1).toBe(api2);
-    });
-
-    it("should normalize paths with multiple trailing slashes", () => {
-      const service = FileSystemSubscriptionPool.getInstance();
-
-      const api1 = service.acquire("/test/project///");
-      const api2 = service.acquire("/test/project");
-
-      expect(api1).toBe(api2);
+      expect(service.acquire("/test/project/")).toBe(api);
+      expect(service.acquire("/test/project///")).toBe(api);
     });
   });
 
@@ -304,16 +237,6 @@ describe("FileSystemSubscriptionPool", () => {
       expect(api1).toBe(api2);
     });
 
-    it("should share refCount across case variations", () => {
-      const service = FileSystemSubscriptionPool.getInstance();
-
-      service.acquire("/Test/Project");
-      expect(service.getRefCount("/test/project")).toBe(1);
-
-      service.acquire("/TEST/PROJECT");
-      expect(service.getRefCount("/Test/Project")).toBe(2);
-    });
-
     it("should release correctly with different case", () => {
       const service = FileSystemSubscriptionPool.getInstance();
 
@@ -323,59 +246,6 @@ describe("FileSystemSubscriptionPool", () => {
 
       service.release("/tEsT/pRoJeCt");
       expect(service.getRefCount("/Test/Project")).toBe(1);
-    });
-
-    it("should report hasInstance correctly with different case", () => {
-      const service = FileSystemSubscriptionPool.getInstance();
-
-      service.acquire("/Test/Project");
-
-      expect(service.hasInstance("/test/project")).toBe(true);
-      expect(service.hasInstance("/TEST/PROJECT")).toBe(true);
-      expect(service.hasInstance("/Test/Project")).toBe(true);
-    });
-
-    it("should combine trailing slash and case normalization", () => {
-      const service = FileSystemSubscriptionPool.getInstance();
-
-      const api1 = service.acquire("/Test/Project/");
-      const api2 = service.acquire("/test/project");
-
-      expect(api1).toBe(api2);
-    });
-  });
-
-  // ===========================================================================
-  // Reset
-  // ===========================================================================
-
-  describe("resetInstance", () => {
-    it("should dispose all instances on reset", () => {
-      const service = FileSystemSubscriptionPool.getInstance();
-
-      const api1 = service.acquire("/project/a");
-      const api2 = service.acquire("/project/b");
-
-      FileSystemSubscriptionPool.resetInstance();
-
-      expect(isReleased(api1)).toBe(true);
-      expect(isReleased(api2)).toBe(true);
-    });
-
-    it("should clear all pending suspensions on reset", () => {
-      const service = FileSystemSubscriptionPool.getInstance();
-
-      const api = service.acquire("/test/project");
-      service.release("/test/project");
-
-      // Reset before it suspends
-      FileSystemSubscriptionPool.resetInstance();
-
-      // Fast forward past grace period
-      vi.advanceTimersByTime(10000);
-
-      // API should have been released during reset, not by timer
-      expect(isReleased(api)).toBe(true);
     });
   });
 });

@@ -57,20 +57,19 @@ describe("configureMonaco", () => {
     vi.useRealTimers();
   });
 
-  it.each(["zig", "toml", "makefile", "diff"])(
-    "registers %s with a Monarch tokenizer",
-    async (id) => {
-      await configureFreshMonaco();
+  // languageDetection's test checks every detected ID is in MONARCH_LANGUAGES
+  // or ships with Monaco, so one language covers the registration
+  it("registers zig with a Monarch tokenizer", async () => {
+    await configureFreshMonaco();
 
-      expect(languages.register).toHaveBeenCalledWith(
-        expect.objectContaining({ id }),
-      );
-      expect(languages.setMonarchTokensProvider).toHaveBeenCalledWith(
-        id,
-        expect.objectContaining({ tokenizer: expect.any(Object) }),
-      );
-    },
-  );
+    expect(languages.register).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "zig" }),
+    );
+    expect(languages.setMonarchTokensProvider).toHaveBeenCalledWith(
+      "zig",
+      expect.objectContaining({ tokenizer: expect.any(Object) }),
+    );
+  });
 
   it("allows comments and trailing commas in .jsonc files", async () => {
     await configureFreshMonaco();

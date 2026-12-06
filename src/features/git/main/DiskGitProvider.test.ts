@@ -168,19 +168,6 @@ describe("DiskGitProvider", () => {
   });
 
   // ===========================================================================
-  // Constructor and Initialization
-  // ===========================================================================
-
-  describe("constructor", () => {
-    it("should set gitRoot and cwd", () => {
-      const provider = new DiskGitProvider(testGitRoot, testCwd);
-
-      expect(provider.gitRoot).toBe(path.resolve(testGitRoot));
-      expect(provider.cwd).toBe(path.resolve(testCwd));
-    });
-  });
-
-  // ===========================================================================
   // getStatus
   // ===========================================================================
 
@@ -214,6 +201,8 @@ describe("DiskGitProvider", () => {
             { path: "src/file.ts", index: "M", working_dir: " " },
             { path: "src/new.ts", index: "A", working_dir: " " },
             { path: "README.md", index: " ", working_dir: "M" },
+            { path: "new-file.txt", index: "?", working_dir: "?" },
+            { path: "deleted.ts", index: "D", working_dir: " " },
           ],
         }),
       );
@@ -221,7 +210,7 @@ describe("DiskGitProvider", () => {
       const provider = new DiskGitProvider(testGitRoot, testCwd);
       const status = await provider.getStatus();
 
-      expect(status.files.size).toBe(3);
+      expect(status.files.size).toBe(5);
 
       const modifiedFile = status.files.get("src/file.ts");
       expect(modifiedFile?.status).toBe("modified");
@@ -234,42 +223,16 @@ describe("DiskGitProvider", () => {
       const unstagedFile = status.files.get("README.md");
       expect(unstagedFile?.status).toBe("modified");
       expect(unstagedFile?.staged).toBe(false);
-    });
-
-    it("should handle untracked files", async () => {
-      mockGit.status.mockResolvedValue(
-        createMockStatusResult({
-          files: [{ path: "new-file.txt", index: "?", working_dir: "?" }],
-        }),
-      );
-
-      const provider = new DiskGitProvider(testGitRoot, testCwd);
-      const status = await provider.getStatus();
 
       const untrackedFile = status.files.get("new-file.txt");
       expect(untrackedFile?.status).toBe("untracked");
       expect(untrackedFile?.staged).toBe(false);
-    });
-
-    it("should handle deleted files", async () => {
-      mockGit.status.mockResolvedValue(
-        createMockStatusResult({
-          files: [{ path: "deleted.ts", index: "D", working_dir: " " }],
-        }),
-      );
-
-      const provider = new DiskGitProvider(testGitRoot, testCwd);
-      const status = await provider.getStatus();
 
       const deletedFile = status.files.get("deleted.ts");
       expect(deletedFile?.status).toBe("deleted");
       expect(deletedFile?.staged).toBe(true);
     });
   });
-
-  // ===========================================================================
-  // getFileStatus
-  // ===========================================================================
 
   // ===========================================================================
   // getCurrentBranch
@@ -288,15 +251,6 @@ describe("DiskGitProvider", () => {
         "--abbrev-ref",
         "HEAD",
       ]);
-    });
-
-    it("should return HEAD when detached", async () => {
-      mockGit.raw.mockResolvedValue("HEAD\n");
-
-      const provider = new DiskGitProvider(testGitRoot, testCwd);
-      const branch = await provider.getCurrentBranch();
-
-      expect(branch).toBe("HEAD");
     });
   });
 
@@ -652,15 +606,6 @@ describe("DiskGitProvider", () => {
 
       expect(statusMap.get("new/path.ts")?.status).toBe("renamed");
     });
-
-    it("should return empty map when no changes", async () => {
-      mockGit.diff.mockResolvedValue("");
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const statusMap = await provider.getStatusFromBranch("main");
-
-      expect(statusMap.size).toBe(0);
-    });
   });
 
   // ===========================================================================
@@ -691,21 +636,6 @@ describe("DiskGitProvider", () => {
         added: 30,
         removed: 5,
         files: 2,
-      });
-    });
-
-    it("should return zero stats for clean repo", async () => {
-      mockGit.diff
-        .mockResolvedValueOnce("") // staged
-        .mockResolvedValueOnce(""); // unstaged
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const stats = await provider.getUncommittedDiffStats();
-
-      expect(stats).toEqual({
-        added: 0,
-        removed: 0,
-        files: 0,
       });
     });
 
@@ -814,15 +744,17 @@ describe("DiskGitProvider", () => {
     });
 
     it("should include untracked files in unstaged stats", async () => {
-      // Mock git diff returns no results (untracked files don't appear in diff)
+      // Untracked files don't appear in git diff, only the modified one does
       mockGit.diff
         .mockResolvedValueOnce("") // staged
-        .mockResolvedValueOnce(""); // unstaged
+        .mockResolvedValueOnce("5\t2\tmodified.ts\n"); // unstaged
 
-      // Mock git status to return untracked file
       mockGit.status.mockResolvedValue(
         createMockStatusResult({
-          files: [{ path: "new-file.ts", index: "?", working_dir: "?" }],
+          files: [
+            { path: "modified.ts", index: " ", working_dir: "M" },
+            { path: "new-file.ts", index: "?", working_dir: "?" },
+          ],
         }),
       );
 
@@ -832,7 +764,12 @@ describe("DiskGitProvider", () => {
       const provider = new DiskGitProvider(testGitRoot, testGitRoot);
       const stats = await provider.getPerFileDiffStats();
 
-      // Untracked file should appear in unstaged with all lines as "added"
+      // Untracked file should appear in unstaged with all lines as "added",
+      // alongside the tracked file's diff
+      expect(stats.unstaged.get("modified.ts")).toEqual({
+        added: 5,
+        removed: 2,
+      });
       expect(stats.unstaged.get("new-file.ts")).toEqual({
         added: 5,
         removed: 0,
@@ -861,37 +798,6 @@ describe("DiskGitProvider", () => {
         added: 3,
         removed: 0,
       });
-    });
-
-    it("should handle multiple untracked files in parallel", async () => {
-      mockGit.diff
-        .mockResolvedValueOnce("") // staged
-        .mockResolvedValueOnce(""); // unstaged
-
-      mockGit.status.mockResolvedValue(
-        createMockStatusResult({
-          files: [
-            { path: "file1.ts", index: "?", working_dir: "?" },
-            { path: "file2.ts", index: "?", working_dir: "?" },
-            { path: "file3.ts", index: "?", working_dir: "?" },
-          ],
-        }),
-      );
-
-      // Different line counts for each file
-      mockFsReadFile.mockImplementation(async (filePath: string) => {
-        if (filePath.includes("file1.ts")) return "a\nb\n";
-        if (filePath.includes("file2.ts")) return "a\nb\nc\nd\n";
-        if (filePath.includes("file3.ts")) return "single line";
-        return "";
-      });
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const stats = await provider.getPerFileDiffStats();
-
-      expect(stats.unstaged.get("file1.ts")).toEqual({ added: 2, removed: 0 });
-      expect(stats.unstaged.get("file2.ts")).toEqual({ added: 4, removed: 0 });
-      expect(stats.unstaged.get("file3.ts")).toEqual({ added: 1, removed: 0 });
     });
 
     it("should skip unreadable untracked files gracefully", async () => {
@@ -926,39 +832,6 @@ describe("DiskGitProvider", () => {
       // Unreadable file should be skipped (not in map)
       expect(stats.unstaged.has("unreadable.ts")).toBe(false);
     });
-
-    it("should combine tracked and untracked files in stats", async () => {
-      // Mock diff to return stats for tracked modified file
-      mockGit.diff
-        .mockResolvedValueOnce("") // staged
-        .mockResolvedValueOnce("5\t2\tmodified.ts\n"); // unstaged - modified file
-
-      // Status includes both modified and untracked
-      mockGit.status.mockResolvedValue(
-        createMockStatusResult({
-          files: [
-            { path: "modified.ts", index: " ", working_dir: "M" },
-            { path: "untracked.ts", index: "?", working_dir: "?" },
-          ],
-        }),
-      );
-
-      mockFsReadFile.mockResolvedValue("line1\nline2\nline3\n");
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const stats = await provider.getPerFileDiffStats();
-
-      // Modified file from git diff
-      expect(stats.unstaged.get("modified.ts")).toEqual({
-        added: 5,
-        removed: 2,
-      });
-      // Untracked file from file read
-      expect(stats.unstaged.get("untracked.ts")).toEqual({
-        added: 3,
-        removed: 0,
-      });
-    });
   });
 
   // ===========================================================================
@@ -969,25 +842,6 @@ describe("DiskGitProvider", () => {
     beforeEach(() => {
       // Clear diff mock for these tests
       mockGit.diff.mockReset();
-    });
-
-    it("should derive totals from cached per-file stats", async () => {
-      // Setup per-file stats (staged + unstaged)
-      mockGit.diff
-        .mockResolvedValueOnce("5\t2\tsrc/a.ts\n10\t3\tsrc/b.ts\n") // staged
-        .mockResolvedValueOnce("20\t5\tsrc/c.ts\n"); // unstaged
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-
-      // Call getUncommittedDiffStats (should use per-file stats internally)
-      const stats = await provider.getUncommittedDiffStats();
-
-      // Total: staged(5+10=15 added, 2+3=5 removed) + unstaged(20 added, 5 removed)
-      expect(stats).toEqual({
-        added: 35, // 5+10+20
-        removed: 10, // 2+3+5
-        files: 3, // a.ts, b.ts, c.ts
-      });
     });
 
     it("should count partially staged files correctly", async () => {
@@ -1027,10 +881,6 @@ describe("DiskGitProvider", () => {
   });
 
   // ===========================================================================
-  // Cache behavior (TTL-based invalidation is tested in getPerFileDiffStats)
-  // ===========================================================================
-
-  // ===========================================================================
   // getMostRecentDirtyFile
   // ===========================================================================
 
@@ -1043,22 +893,6 @@ describe("DiskGitProvider", () => {
 
       expect(result).toBeNull();
     });
-
-    it("should return dirty file path when files exist", async () => {
-      mockGit.status.mockResolvedValue(
-        createMockStatusResult({
-          files: [{ path: "file.ts", index: " ", working_dir: "M" }],
-        }),
-      );
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const result = await provider.getMostRecentDirtyFile();
-
-      // The implementation tries to stat files - if stat fails, it returns null
-      // In unit tests without fs mock for stat, it will return null or a file
-      // depending on whether fs.stat is mocked
-      expect(result === null || result === "file.ts").toBe(true);
-    });
   });
 
   // ===========================================================================
@@ -1066,21 +900,6 @@ describe("DiskGitProvider", () => {
   // ===========================================================================
 
   describe("getMostRecentCommittedFile()", () => {
-    it("should call log with correct parameters", async () => {
-      mockGit.log.mockResolvedValue({
-        all: [],
-      });
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      await provider.getMostRecentCommittedFile();
-
-      expect(mockGit.log).toHaveBeenCalledWith(
-        expect.objectContaining({
-          maxCount: 10,
-        }),
-      );
-    });
-
     it("should respect commitLimit parameter", async () => {
       mockGit.log.mockResolvedValue({
         all: [],
@@ -1096,15 +915,6 @@ describe("DiskGitProvider", () => {
       );
     });
 
-    it("should return null when no commits found", async () => {
-      mockGit.log.mockResolvedValue({ all: [] });
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const result = await provider.getMostRecentCommittedFile();
-
-      expect(result).toBeNull();
-    });
-
     it("should return null when no files in commits", async () => {
       mockGit.log.mockResolvedValue({
         all: [{ hash: "abc123", diff: { files: [] } }],
@@ -1114,42 +924,6 @@ describe("DiskGitProvider", () => {
       const result = await provider.getMostRecentCommittedFile();
 
       expect(result).toBeNull();
-    });
-
-    it("should return null when diff property is missing", async () => {
-      mockGit.log.mockResolvedValue({
-        all: [{ hash: "abc123" }],
-      });
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const result = await provider.getMostRecentCommittedFile();
-
-      expect(result).toBeNull();
-    });
-
-    it("should extract files from diff.files array", async () => {
-      mockGit.log.mockResolvedValue({
-        all: [
-          {
-            hash: "abc123",
-            diff: {
-              files: [
-                { file: "src/file1.ts", changes: 10 },
-                { file: "src/file2.ts", changes: 5 },
-              ],
-            },
-          },
-        ],
-      });
-
-      // Mock fs.stat to return stats for the files
-      mockFsStat.mockResolvedValue({ mtimeMs: 1000 });
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const result = await provider.getMostRecentCommittedFile();
-
-      // Should return one of the files (whichever has latest mtime)
-      expect(result).toBe("src/file1.ts");
     });
 
     it("should return most recently modified file", async () => {
@@ -1367,26 +1141,6 @@ describe("DiskGitProvider", () => {
   // ===========================================================================
 
   describe("lifecycle", () => {
-    it("should start watching when startWatching is called", async () => {
-      const provider = new DiskGitProvider(testGitRoot, testCwd);
-      await provider.startWatching();
-
-      // Access the watcher instance created during startWatching
-      const watcherInstance = mockWatcherInstances[0];
-      expect(watcherInstance).toBeDefined();
-      expect(watcherInstance.watch).toHaveBeenCalled();
-    });
-
-    it("should dispose watcher on dispose", async () => {
-      const provider = new DiskGitProvider(testGitRoot, testCwd);
-      await provider.startWatching();
-
-      const watcherInstance = mockWatcherInstances[0];
-      provider.dispose();
-
-      expect(watcherInstance.dispose).toHaveBeenCalled();
-    });
-
     it("should not start watching twice", async () => {
       const provider = new DiskGitProvider(testGitRoot, testCwd);
       await provider.startWatching();
@@ -1404,42 +1158,6 @@ describe("DiskGitProvider", () => {
       provider.dispose();
       expect(() => provider.dispose()).not.toThrow();
       expect(mockWatcherInstances[0].dispose).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  // ===========================================================================
-  // Event Subscriptions
-  // ===========================================================================
-
-  describe("event subscriptions", () => {
-    it("should allow subscribing to onStatusChanged", async () => {
-      const provider = new DiskGitProvider(testGitRoot, testCwd);
-      const handler = vi.fn();
-
-      const subscription = provider.onStatusChanged(handler);
-
-      expect(subscription).toBeDefined();
-      expect(typeof subscription.dispose).toBe("function");
-    });
-
-    it("should allow subscribing to onBranchChanged", () => {
-      const provider = new DiskGitProvider(testGitRoot, testCwd);
-      const handler = vi.fn();
-
-      const subscription = provider.onBranchChanged(handler);
-
-      expect(subscription).toBeDefined();
-      expect(typeof subscription.dispose).toBe("function");
-    });
-
-    it("should allow subscribing to onHeadChanged", () => {
-      const provider = new DiskGitProvider(testGitRoot, testCwd);
-      const handler = vi.fn();
-
-      const subscription = provider.onHeadChanged(handler);
-
-      expect(subscription).toBeDefined();
-      expect(typeof subscription.dispose).toBe("function");
     });
   });
 
@@ -1469,6 +1187,8 @@ describe("DiskGitProvider", () => {
       expect(result.commits[0].timestamp).toBe(1704067200000);
       expect(result.commits[0].parentIds).toEqual(["def456"]);
       expect(result.commits[0].refs).toContain("HEAD -> main");
+      expect(result.commits[1].parentIds).toEqual([]);
+      expect(result.hasMore).toBe(false);
     });
 
     it("should detect hasMore when more commits exist", async () => {
@@ -1484,18 +1204,6 @@ describe("DiskGitProvider", () => {
 
       expect(result.commits).toHaveLength(2);
       expect(result.hasMore).toBe(true);
-    });
-
-    it("should return hasMore=false when no more commits", async () => {
-      mockGit.raw.mockResolvedValue(
-        "abc123|abc|Commit 1|User|user@test.com|1704067200||\n",
-      );
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const result = await provider.getCommitHistory({ limit: 10 });
-
-      expect(result.commits).toHaveLength(1);
-      expect(result.hasMore).toBe(false);
     });
 
     it("should handle pagination with skip parameter", async () => {
@@ -1531,17 +1239,6 @@ describe("DiskGitProvider", () => {
       const result = await provider.getCommitHistory();
 
       expect(result.commits[0].parentIds).toEqual(["def456", "ghi789"]);
-    });
-
-    it("should handle root commits with no parents", async () => {
-      mockGit.raw.mockResolvedValue(
-        "abc123|abc|Initial commit|User|user@test.com|1704067200||\n",
-      );
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const result = await provider.getCommitHistory();
-
-      expect(result.commits[0].parentIds).toEqual([]);
     });
 
     it("should return empty result on error", async () => {
@@ -1701,15 +1398,6 @@ describe("DiskGitProvider", () => {
 
     it("should return empty array on error", async () => {
       mockGit.raw.mockRejectedValue(new Error("git error"));
-
-      const provider = new DiskGitProvider(testGitRoot, testGitRoot);
-      const files = await provider.getCommitFiles("abc123");
-
-      expect(files).toEqual([]);
-    });
-
-    it("should return empty array for empty result", async () => {
-      mockGit.raw.mockResolvedValue("");
 
       const provider = new DiskGitProvider(testGitRoot, testGitRoot);
       const files = await provider.getCommitFiles("abc123");

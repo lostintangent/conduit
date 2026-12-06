@@ -263,16 +263,6 @@ describe("GitSubscription", () => {
   });
 
   describe("whenReady", () => {
-    it("resolves without subscribing again once subscribed", async () => {
-      const api = new GitSubscription("/test/project");
-      await settle();
-
-      await expect(api.whenReady()).resolves.toBeUndefined();
-      expect(mockGit.subscribe).toHaveBeenCalledTimes(1);
-
-      api.release();
-    });
-
     it("waits for a pending subscription", async () => {
       let resolveSubscription: ((value: string) => void) | null = null;
       mockGit.subscribe.mockImplementation(

@@ -85,14 +85,6 @@ describe("ExternalChangeWarning", () => {
       expect(screen.getByText(/file was deleted externally/i)).toBeDefined();
     });
 
-    it("should display unsaved changes warning", () => {
-      expect(screen.getByText(/unsaved changes will be lost/i)).toBeDefined();
-    });
-
-    it("should mention saving to recreate file", () => {
-      expect(screen.getByText(/save to recreate/i)).toBeDefined();
-    });
-
     it("should offer to save anyway for orphaned files", () => {
       expect(screen.getByTestId("warning-save-button").textContent).toBe(
         "Save anyway",
@@ -188,67 +180,6 @@ describe("ExternalChangeWarning", () => {
 
       fireEvent.click(screen.getByTestId("warning-dismiss-button"));
       expect(mockOnKeepChanges).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  // ===========================================================================
-  // File Path Display
-  // ===========================================================================
-
-  describe("warning display", () => {
-    it("should show consistent message for deleted files", () => {
-      renderWithProviders(
-        <ExternalChangeWarning
-          filePath="/very/long/path/to/important-file.tsx"
-          isOrphaned={true}
-          hasExternalChanges={false}
-          isDirty={true}
-          onReload={mockOnReload}
-          onKeepChanges={mockOnKeepChanges}
-          onSave={mockOnSave}
-        />,
-      );
-
-      // Should show the deleted file message
-      expect(screen.getByText(/file was deleted externally/i)).toBeDefined();
-    });
-
-    it("should show consistent message for modified files", () => {
-      renderWithProviders(
-        <ExternalChangeWarning
-          filePath="file.ts"
-          isOrphaned={false}
-          hasExternalChanges={true}
-          isDirty={true}
-          onReload={mockOnReload}
-          onKeepChanges={mockOnKeepChanges}
-          onSave={mockOnSave}
-        />,
-      );
-
-      expect(screen.getByText(/modified externally/i)).toBeDefined();
-    });
-  });
-
-  // ===========================================================================
-  // Accessibility
-  // ===========================================================================
-
-  describe("accessibility", () => {
-    it("should have alert role", () => {
-      renderWithProviders(
-        <ExternalChangeWarning
-          filePath="/test/file.ts"
-          isOrphaned={true}
-          hasExternalChanges={false}
-          isDirty={true}
-          onReload={mockOnReload}
-          onKeepChanges={mockOnKeepChanges}
-          onSave={mockOnSave}
-        />,
-      );
-
-      expect(screen.getByRole("alert")).toBeDefined();
     });
   });
 

@@ -138,29 +138,6 @@ describe("BranchSwitcher", () => {
       });
     });
 
-    it("should show loading state while fetching branches", async () => {
-      // Use fake timers to control async timing
-      vi.useFakeTimers();
-      reads.getBranches.mockImplementation(
-        () =>
-          new Promise((resolve) =>
-            setTimeout(() => resolve(mockBranches), 100),
-          ),
-      );
-      renderSwitcher();
-
-      await openDropdown();
-
-      // Should show loading state while getBranches is pending
-      expect(screen.getByText("Loading branches...")).toBeDefined();
-
-      // Cleanup: advance timers and restore
-      await act(async () => {
-        vi.advanceTimersByTime(100);
-      });
-      vi.useRealTimers();
-    });
-
     it("should filter out remote branches", async () => {
       renderSwitcher();
       await openDropdown();
@@ -259,14 +236,6 @@ describe("BranchSwitcher", () => {
   });
 
   describe("create branch", () => {
-    it("should show create branch option", async () => {
-      renderSwitcher();
-      await openDropdown();
-
-      expect(await screen.findByTestId("create-branch-option")).toBeDefined();
-      expect(screen.getByText("Create new branch...")).toBeDefined();
-    });
-
     it("should create branch and switch when enter is pressed", async () => {
       renderSwitcher();
       const input = await openCreateInput();

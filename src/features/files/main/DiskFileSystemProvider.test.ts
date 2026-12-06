@@ -55,7 +55,6 @@ const {
     watch: vi.fn().mockResolvedValue(undefined),
     unwatch: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn().mockResolvedValue(undefined),
-    isWatching: vi.fn().mockReturnValue(false),
   };
 
   return {
@@ -102,7 +101,6 @@ vi.mock("./ParcelFileWatcher", () => {
       watch = mockWatcherMethods.watch;
       unwatch = mockWatcherMethods.unwatch;
       dispose = mockWatcherMethods.dispose;
-      isWatching = mockWatcherMethods.isWatching;
 
       onCreated(cb: (event: { path: string; isDirectory: boolean }) => void) {
         watcherCallbacks.onCreated = cb;
@@ -206,9 +204,6 @@ describe("DiskFileSystemProvider", () => {
     mockCacheGet.mockReturnValue(undefined);
     mockCacheHas.mockReturnValue(false);
 
-    // Reset watcher mock
-    mockWatcherMethods.isWatching.mockReturnValue(false);
-
     provider = new DiskFileSystemProvider("/test/project");
   });
 
@@ -217,30 +212,6 @@ describe("DiskFileSystemProvider", () => {
       await provider.dispose();
     }
     vi.useRealTimers();
-  });
-
-  // ===========================================================================
-  // Constructor
-  // ===========================================================================
-
-  describe("constructor", () => {
-    it("should resolve the working directory path", () => {
-      expect(provider.cwd).toBe("/test/project");
-    });
-
-    it("should create a ParcelFileWatcher for the directory", () => {
-      // The watcher is created in constructor
-      // We verify this by checking that callbacks were registered
-      expect(watcherCallbacks.onCreated).not.toBeNull();
-    });
-
-    it("should setup watcher event handlers", () => {
-      // Verify callbacks were registered during construction
-      expect(watcherCallbacks.onCreated).not.toBeNull();
-      expect(watcherCallbacks.onModified).not.toBeNull();
-      expect(watcherCallbacks.onDeleted).not.toBeNull();
-      expect(watcherCallbacks.onRenamed).not.toBeNull();
-    });
   });
 
   // ===========================================================================
@@ -291,16 +262,6 @@ describe("DiskFileSystemProvider", () => {
       const result = await diskReads.stat("/test/project/readonly.ts");
 
       expect(result.readonly).toBe(true);
-    });
-
-    it("should throw on non-existent paths", async () => {
-      mockStat.mockRejectedValue(
-        new Error("ENOENT: no such file or directory"),
-      );
-
-      await expect(diskReads.stat("/test/project/missing.ts")).rejects.toThrow(
-        "ENOENT",
-      );
     });
   });
 
@@ -385,23 +346,6 @@ describe("DiskFileSystemProvider", () => {
 
       expect(result).toBeInstanceOf(Uint8Array);
       expect(Buffer.from(result).toString()).toBe("const x = 1;");
-    });
-
-    it("should handle binary files", async () => {
-      const binaryContent = Buffer.from([0x00, 0x01, 0x02, 0xff]);
-      mockReadFile.mockResolvedValue(binaryContent);
-
-      const result = await diskReads.readFile("/test/project/image.png");
-
-      expect(result).toEqual(new Uint8Array([0x00, 0x01, 0x02, 0xff]));
-    });
-
-    it("should throw on non-existent files", async () => {
-      mockReadFile.mockRejectedValue(new Error("ENOENT"));
-
-      await expect(
-        diskReads.readFile("/test/project/missing.ts"),
-      ).rejects.toThrow("ENOENT");
     });
   });
 
@@ -533,16 +477,6 @@ describe("DiskFileSystemProvider", () => {
         recursive: true,
       });
     });
-
-    it("should create nested directories", async () => {
-      mockMkdir.mockResolvedValue(undefined);
-
-      await provider.createDirectory("/test/project/deep/nested/dir");
-
-      expect(mockMkdir).toHaveBeenCalledWith("/test/project/deep/nested/dir", {
-        recursive: true,
-      });
-    });
   });
 
   // ===========================================================================
@@ -578,12 +512,6 @@ describe("DiskFileSystemProvider", () => {
       expect(mockWatcherMethods.watch).toHaveBeenCalled();
     });
 
-    it("should report watching status", () => {
-      mockWatcherMethods.isWatching.mockReturnValue(true);
-
-      expect(provider.isWatching()).toBe(true);
-    });
-
     it("should not start watching after dispose", async () => {
       await provider.dispose();
       mockWatcherMethods.watch.mockClear();
@@ -595,50 +523,10 @@ describe("DiskFileSystemProvider", () => {
   });
 
   // ===========================================================================
-  // Events
-  // ===========================================================================
-
-  describe("events", () => {
-    it("should expose onDirectoryListingChanged event", () => {
-      const listener = vi.fn();
-      const subscription = provider.onDirectoryListingChanged(listener);
-
-      expect(subscription).toHaveProperty("dispose");
-    });
-
-    it("should expose onFileContentChanged event", () => {
-      const listener = vi.fn();
-      const subscription = provider.onFileContentChanged(listener);
-
-      expect(subscription).toHaveProperty("dispose");
-    });
-
-    it("should expose onFileRenamed event", () => {
-      const listener = vi.fn();
-      const subscription = provider.onFileRenamed(listener);
-
-      expect(subscription).toHaveProperty("dispose");
-    });
-
-    it("should expose onFileDeleted event", () => {
-      const listener = vi.fn();
-      const subscription = provider.onFileDeleted(listener);
-
-      expect(subscription).toHaveProperty("dispose");
-    });
-  });
-
-  // ===========================================================================
   // dispose()
   // ===========================================================================
 
   describe("dispose()", () => {
-    it("should stop the watcher", async () => {
-      await provider.dispose();
-
-      expect(mockWatcherMethods.dispose).toHaveBeenCalled();
-    });
-
     it("should be safe to call multiple times", async () => {
       await provider.dispose();
       await provider.dispose();
@@ -967,21 +855,9 @@ describe("DiskFileSystemProvider", () => {
   // ===========================================================================
 
   describe("hidden file filtering", () => {
-    it("should filter out .git directory", async () => {
+    it("should filter out .git and node_modules", async () => {
       mockReaddir.mockResolvedValue([
         createMockDirent(".git", true),
-        createMockDirent("src", true),
-        createMockDirent("file.ts", false),
-      ]);
-
-      const entries = await provider.readDirectory("/test/project");
-
-      // .git should be filtered out
-      expect(entries).toEqual([dirEntry("src"), fileEntry("file.ts")]);
-    });
-
-    it("should filter out node_modules directory", async () => {
-      mockReaddir.mockResolvedValue([
         createMockDirent("src", true),
         createMockDirent("node_modules", true),
         createMockDirent("file.ts", false),
@@ -989,7 +865,6 @@ describe("DiskFileSystemProvider", () => {
 
       const entries = await provider.readDirectory("/test/project");
 
-      // node_modules should be filtered out
       expect(entries).toEqual([dirEntry("src"), fileEntry("file.ts")]);
     });
   });

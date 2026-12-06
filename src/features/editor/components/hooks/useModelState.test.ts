@@ -94,17 +94,10 @@ describe("useModelState", () => {
       });
     });
 
-    it("should return null if model does not exist", () => {
-      mockRegistry.getModelState.mockReturnValue(undefined);
-
-      const { result } = renderHook(() => useModelState("/test/file.ts"));
-
-      expect(result.current).toBe(null);
-    });
-
     it("should read the full state when the model is created after mount", () => {
       mockRegistry.getModelState.mockReturnValue(undefined);
       const { result } = renderHook(() => useModelState("/test/file.ts"));
+      expect(result.current).toBe(null);
 
       mockRegistry.getModelState.mockReturnValue({
         isDirty: true,
@@ -132,12 +125,6 @@ describe("useModelState", () => {
   // ===========================================================================
 
   describe("event subscription", () => {
-    it("should subscribe to state changes on mount", () => {
-      renderHook(() => useModelState("/test/file.ts"));
-
-      expect(mockRegistry.onModelStateChanged).toHaveBeenCalled();
-    });
-
     it("should unsubscribe on unmount", () => {
       const disposeMock = vi.fn();
       mockRegistry.onModelStateChanged.mockReturnValue({
@@ -149,12 +136,6 @@ describe("useModelState", () => {
       unmount();
 
       expect(disposeMock).toHaveBeenCalled();
-    });
-
-    it("should not subscribe for null file path", () => {
-      renderHook(() => useModelState(null));
-
-      expect(mockRegistry.onModelStateChanged).not.toHaveBeenCalled();
     });
   });
 

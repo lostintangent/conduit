@@ -37,12 +37,6 @@ describe("FileTreeItemRename", () => {
   }
 
   describe("initial rendering", () => {
-    it("should render with initial name", () => {
-      const input = renderRename();
-
-      expect(input.value).toBe("test.txt");
-    });
-
     it("should auto-focus the input", () => {
       const input = renderRename();
 
@@ -117,13 +111,16 @@ describe("FileTreeItemRename", () => {
       expect(mockOnCommit).not.toHaveBeenCalled();
     });
 
-    it("should not commit on Enter with invalid name", () => {
+    it("should not commit on Enter with invalid name, and mark the input invalid", () => {
       const input = renderRename();
+      expect(input.getAttribute("aria-invalid")).toBe("false");
 
       submit(input, "");
 
       expect(mockOnCommit).not.toHaveBeenCalled();
       expect(mockOnCancel).not.toHaveBeenCalled();
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(input.getAttribute("aria-describedby")).toBe("rename-error");
     });
   });
 
@@ -234,16 +231,6 @@ describe("FileTreeItemRename", () => {
       fireEvent.click(screen.getByTestId("file-tree-rename-input"));
 
       expect(parentClick).not.toHaveBeenCalled();
-    });
-
-    it("should have proper aria attributes for invalid state", () => {
-      const input = renderRename();
-      expect(input.getAttribute("aria-invalid")).toBe("false");
-
-      submit(input, "");
-
-      expect(input.getAttribute("aria-invalid")).toBe("true");
-      expect(input.getAttribute("aria-describedby")).toBe("rename-error");
     });
   });
 });

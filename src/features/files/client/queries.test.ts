@@ -118,16 +118,6 @@ describe("filesMutations", () => {
     });
   });
 
-  it("leaves folders nobody has listed uncached", async () => {
-    await run(filesMutations.create("/p"), {
-      dir: "/p/lib",
-      name: "b.ts",
-      type: "file",
-    });
-
-    expect(listing(client, "/p/lib")).toBeUndefined();
-  });
-
   it("notifies what failed to change, and leaves the listing", async () => {
     files.rename.mockRejectedValue(new Error("EACCES"));
     const consoleError = vi

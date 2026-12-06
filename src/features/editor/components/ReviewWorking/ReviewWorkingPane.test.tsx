@@ -118,24 +118,11 @@ describe("FileEditor (inline working mode)", () => {
   }
 
   describe("rendering", () => {
-    it("should render the file header", () => {
-      renderEditor();
-
-      expect(screen.getByTestId("editor-toolbar")).toBeDefined();
-      expect(screen.getByText("src/test.ts")).toBeDefined();
-    });
-
     it("should show git status badge", () => {
       renderEditor();
 
       // Modified status shows "M" badge
       expect(screen.getByTitle("Modified")).toBeDefined();
-    });
-
-    it("should not show diff editor when collapsed", () => {
-      renderEditor({ isExpanded: false });
-
-      expect(screen.queryByTestId("file-editor-content")).toBeNull();
     });
 
     it("should show diff editor when expanded", () => {
@@ -144,18 +131,6 @@ describe("FileEditor (inline working mode)", () => {
       expect(
         screen.getByText(/^Mock Diff Editor for .*\/src\/test\.ts$/),
       ).toBeDefined();
-    });
-  });
-
-  describe("toggle", () => {
-    it("should call onToggle when header is clicked", () => {
-      const onToggle = vi.fn();
-      renderEditor({ onToggle });
-
-      // Click on the toolbar header (not the file path which copies to clipboard)
-      fireEvent.click(screen.getByTestId("editor-toolbar"));
-
-      expect(onToggle).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -240,25 +215,7 @@ describe("ReviewWorkingPane", () => {
   const typeCommitMessage = (value: string) =>
     fireEvent.change(commitInput(), { target: { value } });
 
-  describe("loading state", () => {
-    it("should show loading state initially", async () => {
-      reads.getStatus.mockImplementation(() => new Promise(() => {})); // Never resolves
-
-      renderWithProviders(<ReviewWorkingPane cwd={TEST_CWD} git={git} />);
-
-      expect(screen.getByText("Loading changes...")).toBeDefined();
-    });
-  });
-
   describe("empty state", () => {
-    it("should show empty state when no changes", async () => {
-      reads.getStatus.mockResolvedValue(createMockStatus([]));
-
-      renderWithProviders(<ReviewWorkingPane cwd={TEST_CWD} git={git} />);
-
-      expect(await screen.findByText("No changes to review")).toBeDefined();
-    });
-
     it.each([
       ["loading", () => new Promise(() => {}), "Loading changes..."],
       [
@@ -311,19 +268,6 @@ describe("ReviewWorkingPane", () => {
   });
 
   describe("expand/collapse individual files", () => {
-    it("should auto-expand files on mount and allow collapsing", async () => {
-      await renderPane([unstaged]);
-
-      expect(await screen.findByTestId("file-editor-content")).toBeDefined();
-
-      // Click on toolbar header to collapse (not file path which copies to clipboard)
-      fireEvent.click(screen.getByTestId("editor-toolbar"));
-
-      await waitFor(() => {
-        expect(screen.queryByTestId("file-editor-content")).toBeNull();
-      });
-    });
-
     it("should re-expand file when header is clicked after collapse", async () => {
       await renderPane([unstaged]);
       expect(await screen.findByTestId("file-editor-content")).toBeDefined();

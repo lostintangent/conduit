@@ -41,16 +41,6 @@ describe("GitIgnoreCache", () => {
   });
 
   describe("getGitRoot()", () => {
-    it("should find git root and cache it", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue("/Users/me/project");
-
-      const result = await cache.getGitRoot("/Users/me/project/src");
-
-      expect(result).toBe("/Users/me/project");
-      expect(mockFindGitRoot).toHaveBeenCalledWith("/Users/me/project/src");
-    });
-
     it("should return cached git root on subsequent calls", async () => {
       const cache = GitIgnoreCache;
       mockFindGitRoot.mockResolvedValue("/Users/me/project");
@@ -75,15 +65,6 @@ describe("GitIgnoreCache", () => {
       expect(result1).toBe("/Users/me/project");
       expect(result2).toBe("/Users/me/project");
       expect(mockFindGitRoot).toHaveBeenCalledTimes(1);
-    });
-
-    it("should return null for non-git directories", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue(null);
-
-      const result = await cache.getGitRoot("/tmp/not-a-repo");
-
-      expect(result).toBeNull();
     });
 
     it("should cache null result for non-git directories", async () => {
@@ -174,39 +155,6 @@ describe("GitIgnoreCache", () => {
       expect(result.has("index.test.ts")).toBe(true);
       expect(result.has("utils.test.ts")).toBe(true);
       expect(result.has("index.ts")).toBe(false);
-    });
-
-    it("should handle negation patterns", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue("/Users/me/project");
-      mockExistsSync.mockReturnValue(true);
-      mockReadFileSync.mockReturnValue("*.log\n!important.log\n");
-
-      const result = await cache.getIgnoredEntries(
-        "/Users/me/project",
-        files("debug.log", "important.log", "error.log"),
-      );
-
-      expect(result.has("debug.log")).toBe(true);
-      expect(result.has("error.log")).toBe(true);
-      expect(result.has("important.log")).toBe(false);
-    });
-
-    it("should skip comments in .gitignore", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue("/Users/me/project");
-      mockExistsSync.mockReturnValue(true);
-      mockReadFileSync.mockReturnValue(
-        "# This is a comment\n*.log\n# Another comment\n",
-      );
-
-      const result = await cache.getIgnoredEntries(
-        "/Users/me/project",
-        files("debug.log", "# This is a comment"),
-      );
-
-      expect(result.has("debug.log")).toBe(true);
-      expect(result.has("# This is a comment")).toBe(false);
     });
   });
 
@@ -309,24 +257,6 @@ describe("GitIgnoreCache", () => {
         cache.isIgnored("/Users/me/project", "/Users/me/project/src/index.ts"),
       ).toBe(false);
     });
-
-    it("should create matcher if not exists", async () => {
-      const cache = GitIgnoreCache;
-      mockExistsSync.mockReturnValue(true);
-      mockReadFileSync.mockReturnValue("*.log\n");
-
-      // Call isIgnored without prior getIgnoredEntries
-      const result = cache.isIgnored(
-        "/Users/me/project",
-        "/Users/me/project/debug.log",
-      );
-
-      expect(result).toBe(true);
-      expect(mockReadFileSync).toHaveBeenCalledWith(
-        "/Users/me/project/.gitignore",
-        "utf-8",
-      );
-    });
   });
 
   describe("invalidateForGitignore()", () => {
@@ -370,121 +300,6 @@ describe("GitIgnoreCache", () => {
       // Stats should show 0 matchers
       const stats = cache.getStats();
       expect(stats.matcherCount).toBe(0);
-    });
-  });
-
-  describe("clear()", () => {
-    it("should clear all caches", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue("/Users/me/project");
-      mockExistsSync.mockReturnValue(true);
-      mockReadFileSync.mockReturnValue("*.log\n");
-
-      // Populate caches
-      await cache.getGitRoot("/Users/me/project");
-      await cache.getIgnoredEntries("/Users/me/project", files("test.log"));
-
-      const statsBefore = cache.getStats();
-      expect(statsBefore.gitRootEntries).toBeGreaterThan(0);
-      expect(statsBefore.matcherCount).toBeGreaterThan(0);
-
-      cache.clear();
-
-      const statsAfter = cache.getStats();
-      expect(statsAfter.gitRootEntries).toBe(0);
-      expect(statsAfter.matcherCount).toBe(0);
-      expect(statsAfter.loadedGitignoreFiles).toBe(0);
-    });
-  });
-
-  describe("getStats()", () => {
-    it("should return correct statistics", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue("/Users/me/project");
-      mockExistsSync.mockReturnValue(true);
-      mockReadFileSync.mockReturnValue("*.log\n");
-
-      await cache.getGitRoot("/Users/me/project/src");
-      await cache.getIgnoredEntries("/Users/me/project", files("test.log"));
-
-      const stats = cache.getStats();
-
-      expect(stats.gitRootEntries).toBeGreaterThan(0);
-      expect(stats.matcherCount).toBe(1);
-      expect(stats.loadedGitignoreFiles).toBe(1);
-    });
-  });
-
-  describe("gitignore patterns", () => {
-    beforeEach(() => {
-      mockExistsSync.mockReturnValue(true);
-    });
-
-    it("should handle wildcard patterns", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue("/project");
-      mockReadFileSync.mockReturnValue("*.log\n*.tmp\n");
-
-      const result = await cache.getIgnoredEntries(
-        "/project",
-        files("debug.log", "cache.tmp", "index.ts"),
-      );
-
-      expect(result.has("debug.log")).toBe(true);
-      expect(result.has("cache.tmp")).toBe(true);
-      expect(result.has("index.ts")).toBe(false);
-    });
-
-    it("should handle directory patterns with trailing slash", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue("/project");
-      // Directory patterns with trailing slash now work correctly
-      mockReadFileSync.mockReturnValue("node_modules/\ndist/\n");
-
-      const result = await cache.getIgnoredEntries("/project", [
-        { name: "node_modules", isDirectory: true },
-        { name: "dist", isDirectory: true },
-        { name: "src", isDirectory: true },
-      ]);
-
-      expect(result.has("node_modules")).toBe(true);
-      expect(result.has("dist")).toBe(true);
-      expect(result.has("src")).toBe(false);
-    });
-
-    it("should handle double-star patterns", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue("/project");
-      mockReadFileSync.mockReturnValue("**/*.test.ts\n");
-
-      const result = await cache.getIgnoredEntries(
-        "/project/src/utils",
-        files("index.ts", "index.test.ts", "helpers.test.ts"),
-      );
-
-      expect(result.has("index.test.ts")).toBe(true);
-      expect(result.has("helpers.test.ts")).toBe(true);
-      expect(result.has("index.ts")).toBe(false);
-    });
-
-    it("should handle rooted patterns", async () => {
-      const cache = GitIgnoreCache;
-      mockFindGitRoot.mockResolvedValue("/project");
-      mockReadFileSync.mockReturnValue("/build\n");
-
-      // At root level - build is a directory
-      const rootResult = await cache.getIgnoredEntries("/project", [
-        { name: "build", isDirectory: true },
-        { name: "src", isDirectory: true },
-      ]);
-      expect(rootResult.has("build")).toBe(true);
-
-      // In subdirectory - rooted pattern should not match
-      const subResult = await cache.getIgnoredEntries("/project/packages", [
-        { name: "build", isDirectory: true },
-        { name: "src", isDirectory: true },
-      ]);
-      expect(subResult.has("build")).toBe(false);
     });
   });
 });

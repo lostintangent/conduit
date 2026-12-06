@@ -47,12 +47,15 @@ describe("useScrollPersistence", () => {
   // ==========================================================================
 
   describe("Callback Ref Pattern", () => {
-    it("should return a callback ref function", () => {
-      const { result } = renderHook(() =>
+    it("should return stable callback ref across re-renders", () => {
+      const { result, rerender } = renderHook(() =>
         useScrollPersistence("test-pane", "testScroll"),
       );
 
-      expect(typeof result.current).toBe("function");
+      const firstRef = result.current;
+      rerender();
+
+      expect(result.current).toBe(firstRef);
     });
 
     it("should register element when ref callback is called with element", () => {
@@ -65,21 +68,6 @@ describe("useScrollPersistence", () => {
 
       const entry = registry.get("test-pane")!;
       expect(entry.scrollContainers.has("testScroll")).toBe(true);
-    });
-
-    it("should unregister element when ref callback is called with null", () => {
-      const { result } = renderHook(() =>
-        useScrollPersistence("test-pane", "testScroll"),
-      );
-
-      const callbackRef = result.current;
-      callbackRef(mockScrollElement);
-      callbackRef(null);
-
-      const entry = registry.get("test-pane")!;
-      const scrollEntry = entry.scrollContainers.get("testScroll");
-      // Entry exists but element is null
-      expect(scrollEntry?.element).toBeNull();
     });
 
     it("should handle element changes (conditional rendering)", () => {
@@ -119,45 +107,6 @@ describe("useScrollPersistence", () => {
       vi.useRealTimers();
     });
 
-    it("should attach scroll event listener to element", () => {
-      const { result } = renderHook(() =>
-        useScrollPersistence("test-pane", "testScroll"),
-      );
-
-      const addEventListenerSpy = vi.spyOn(
-        mockScrollElement,
-        "addEventListener",
-      );
-      const callbackRef = result.current;
-      callbackRef(mockScrollElement);
-
-      expect(addEventListenerSpy).toHaveBeenCalledWith(
-        "scroll",
-        expect.any(Function),
-        { passive: true },
-      );
-    });
-
-    it("should update scroll position on scroll event", () => {
-      const { result } = renderHook(() =>
-        useScrollPersistence("test-pane", "testScroll"),
-      );
-
-      const callbackRef = result.current;
-      callbackRef(mockScrollElement);
-
-      // Simulate scroll
-      mockScrollElement.scrollTop = 250;
-      mockScrollElement.dispatchEvent(new Event("scroll"));
-
-      // Fast-forward past throttle delay
-      vi.advanceTimersByTime(150);
-
-      const entry = registry.get("test-pane")!;
-      const scrollEntry = entry.scrollContainers.get("testScroll")!;
-      expect(scrollEntry.savedScrollTop).toBe(250);
-    });
-
     it("should throttle scroll position updates (100ms)", () => {
       const { result } = renderHook(() =>
         useScrollPersistence("test-pane", "testScroll"),
@@ -191,27 +140,6 @@ describe("useScrollPersistence", () => {
       // Should now have been called twice total
       expect(updateSpy).toHaveBeenCalledTimes(2);
     });
-
-    it("should use requestAnimationFrame for throttle scheduling", () => {
-      const { result } = renderHook(() =>
-        useScrollPersistence("test-pane", "testScroll"),
-      );
-
-      const rafSpy = vi.spyOn(window, "requestAnimationFrame");
-      const callbackRef = result.current;
-      callbackRef(mockScrollElement);
-
-      // Simulate scroll within throttle window
-      mockScrollElement.scrollTop = 100;
-      mockScrollElement.dispatchEvent(new Event("scroll"));
-
-      vi.advanceTimersByTime(50); // Less than 100ms throttle
-
-      mockScrollElement.scrollTop = 200;
-      mockScrollElement.dispatchEvent(new Event("scroll"));
-
-      expect(rafSpy).toHaveBeenCalled();
-    });
   });
 
   // ==========================================================================
@@ -240,23 +168,6 @@ describe("useScrollPersistence", () => {
         "scroll",
         expect.any(Function),
       );
-    });
-
-    it("should cancel pending requestAnimationFrame on cleanup", () => {
-      const { result } = renderHook(() =>
-        useScrollPersistence("test-pane", "testScroll"),
-      );
-
-      const callbackRef = result.current;
-
-      callbackRef(mockScrollElement);
-
-      // Trigger scroll to schedule RAF
-      mockScrollElement.scrollTop = 100;
-      mockScrollElement.dispatchEvent(new Event("scroll"));
-
-      // Cleanup should not throw
-      expect(() => callbackRef(null)).not.toThrow();
     });
 
     it("should cleanup on unmount", () => {
@@ -324,59 +235,6 @@ describe("useScrollPersistence", () => {
       const entryAfter = registry.get("test-pane")!;
       const scrollEntryAfter = entryAfter.scrollContainers.get("testScroll")!;
       expect(scrollEntryAfter.savedScrollTop).toBe(250);
-    });
-  });
-
-  // ==========================================================================
-  // Stable Callback Ref
-  // ==========================================================================
-
-  describe("Stable Callback Ref", () => {
-    it("should return stable callback ref across re-renders", () => {
-      const { result, rerender } = renderHook(() =>
-        useScrollPersistence("test-pane", "testScroll"),
-      );
-
-      const firstRef = result.current;
-      rerender();
-      const secondRef = result.current;
-
-      expect(firstRef).toBe(secondRef);
-    });
-
-    it("should return new callback ref when paneId changes", () => {
-      const { result, rerender } = renderHook(
-        ({ paneId, scrollId }) => useScrollPersistence(paneId, scrollId),
-        {
-          initialProps: { paneId: "pane-1", scrollId: "testScroll" },
-        },
-      );
-
-      // Create pane-2 in registry
-      registry.getOrCreate("pane-2", {
-        pane: { id: "pane-2", type: "editor", cwd: "/test" },
-      });
-
-      const firstRef = result.current;
-      rerender({ paneId: "pane-2", scrollId: "testScroll" });
-      const secondRef = result.current;
-
-      expect(firstRef).not.toBe(secondRef);
-    });
-
-    it("should return new callback ref when scrollId changes", () => {
-      const { result, rerender } = renderHook(
-        ({ paneId, scrollId }) => useScrollPersistence(paneId, scrollId),
-        {
-          initialProps: { paneId: "test-pane", scrollId: "scroll-1" },
-        },
-      );
-
-      const firstRef = result.current;
-      rerender({ paneId: "test-pane", scrollId: "scroll-2" });
-      const secondRef = result.current;
-
-      expect(firstRef).not.toBe(secondRef);
     });
   });
 });

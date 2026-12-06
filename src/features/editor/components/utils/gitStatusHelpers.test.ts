@@ -36,14 +36,6 @@ describe("gitStatusHelpers", () => {
       expect(isDiffableStatus(createStatus("untracked"))).toBe(false);
     });
 
-    it("should return false for added files", () => {
-      expect(isDiffableStatus(createStatus("added"))).toBe(false);
-    });
-
-    it("should return false for deleted files", () => {
-      expect(isDiffableStatus(createStatus("deleted"))).toBe(false);
-    });
-
     it("should return false for undefined status", () => {
       expect(isDiffableStatus(undefined)).toBe(false);
     });

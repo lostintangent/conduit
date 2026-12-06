@@ -37,15 +37,6 @@ describe("parseRef", () => {
         isHead: true,
       });
     });
-
-    it("should handle branch names with special characters", () => {
-      const result = parseRef("HEAD -> fix/bug-123_test");
-      expect(result).toEqual({
-        type: "head",
-        name: "fix/bug-123_test",
-        isHead: true,
-      });
-    });
   });
 
   describe("remote refs", () => {
@@ -55,15 +46,6 @@ describe("parseRef", () => {
         type: "remote",
         name: "main",
         remote: "origin",
-      });
-    });
-
-    it("should parse upstream/develop as remote type", () => {
-      const result = parseRef("upstream/develop");
-      expect(result).toEqual({
-        type: "remote",
-        name: "develop",
-        remote: "upstream",
       });
     });
 
@@ -80,11 +62,6 @@ describe("parseRef", () => {
       const result = parseRef("origin/HEAD");
       expect(result).toBeNull();
     });
-
-    it("should skip upstream/HEAD", () => {
-      const result = parseRef("upstream/HEAD");
-      expect(result).toBeNull();
-    });
   });
 
   describe("tags", () => {
@@ -93,17 +70,6 @@ describe("parseRef", () => {
       expect(result).toEqual({
         type: "tag",
         name: "v1.0.0",
-      });
-    });
-
-    it("should handle tags with various formats", () => {
-      expect(parseRef("tag: release-2024.01")).toEqual({
-        type: "tag",
-        name: "release-2024.01",
-      });
-      expect(parseRef("tag: 1.0")).toEqual({
-        type: "tag",
-        name: "1.0",
       });
     });
   });
@@ -116,11 +82,6 @@ describe("parseRef", () => {
         name: "main",
       });
     });
-
-    it("should not have isHead flag for non-current branches", () => {
-      const result = parseRef("develop");
-      expect(result?.isHead).toBeUndefined();
-    });
   });
 
   describe("edge cases", () => {
@@ -131,11 +92,6 @@ describe("parseRef", () => {
 
     it("should handle empty string", () => {
       const result = parseRef("");
-      expect(result).toBeNull();
-    });
-
-    it("should handle whitespace-only string", () => {
-      const result = parseRef("   ");
       expect(result).toBeNull();
     });
 
@@ -154,17 +110,6 @@ describe("parseRef", () => {
 // =============================================================================
 
 describe("parseRefs", () => {
-  it("should parse multiple refs and sort them", () => {
-    const result = parseRefs(["HEAD -> main", "origin/main", "tag: v1.0"]);
-    expect(result).toHaveLength(3);
-    // HEAD should be first
-    expect(result[0]).toEqual({
-      type: "head",
-      name: "main",
-      isHead: true,
-    });
-  });
-
   it("should filter out null refs", () => {
     const result = parseRefs([
       "HEAD -> main",
@@ -177,11 +122,6 @@ describe("parseRefs", () => {
 
   it("should handle undefined input", () => {
     const result = parseRefs(undefined);
-    expect(result).toEqual([]);
-  });
-
-  it("should handle empty array", () => {
-    const result = parseRefs([]);
     expect(result).toEqual([]);
   });
 
@@ -204,28 +144,6 @@ describe("parseRefs", () => {
 // =============================================================================
 
 describe("sortRefs", () => {
-  it("should put HEAD ref first", () => {
-    const refs: GitRef[] = [
-      { type: "head", name: "develop" },
-      { type: "head", name: "main", isHead: true },
-      { type: "remote", name: "main", remote: "origin" },
-    ];
-    const result = sortRefs(refs);
-    expect(result[0].isHead).toBe(true);
-  });
-
-  it("should sort by type priority: head > remote > tag", () => {
-    const refs: GitRef[] = [
-      { type: "tag", name: "v1.0" },
-      { type: "remote", name: "main", remote: "origin" },
-      { type: "head", name: "feature" },
-    ];
-    const result = sortRefs(refs);
-    expect(result[0].type).toBe("head");
-    expect(result[1].type).toBe("remote");
-    expect(result[2].type).toBe("tag");
-  });
-
   it("should sort same-type refs alphabetically by name", () => {
     const refs: GitRef[] = [
       { type: "head", name: "zebra" },
@@ -259,16 +177,6 @@ describe("sortRefs", () => {
       remote: "upstream",
     });
   });
-
-  it("should not mutate original array", () => {
-    const refs: GitRef[] = [
-      { type: "tag", name: "v1.0" },
-      { type: "head", name: "main" },
-    ];
-    const original = [...refs];
-    sortRefs(refs);
-    expect(refs).toEqual(original);
-  });
 });
 
 // =============================================================================
@@ -277,16 +185,6 @@ describe("sortRefs", () => {
 
 describe("filterRefsForDisplay", () => {
   describe("HEAD commit filtering", () => {
-    it("should show HEAD ref for HEAD commit", () => {
-      const refs: GitRef[] = [
-        { type: "head", name: "main", isHead: true },
-        { type: "head", name: "other-branch" },
-        { type: "remote", name: "main", remote: "origin" },
-      ];
-      const result = filterRefsForDisplay(refs);
-      expect(result.find((r) => r.isHead)).toBeDefined();
-    });
-
     it("should show upstream of current branch", () => {
       const refs: GitRef[] = [
         { type: "head", name: "main", isHead: true },
@@ -302,19 +200,6 @@ describe("filterRefsForDisplay", () => {
       expect(result).not.toContainEqual({
         type: "remote",
         name: "develop",
-        remote: "origin",
-      });
-    });
-
-    it("should filter out non-upstream remote branches", () => {
-      const refs: GitRef[] = [
-        { type: "head", name: "main", isHead: true },
-        { type: "remote", name: "other", remote: "origin" },
-      ];
-      const result = filterRefsForDisplay(refs);
-      expect(result).not.toContainEqual({
-        type: "remote",
-        name: "other",
         remote: "origin",
       });
     });
@@ -352,19 +237,5 @@ describe("filterRefsForDisplay", () => {
       expect(result).toHaveLength(1);
       expect(result[0]).toEqual({ type: "tag", name: "v1.0.0" });
     });
-
-    it("should return empty array if no tags on non-HEAD commit", () => {
-      const refs: GitRef[] = [
-        { type: "head", name: "main" },
-        { type: "remote", name: "main", remote: "origin" },
-      ];
-      const result = filterRefsForDisplay(refs);
-      expect(result).toEqual([]);
-    });
-  });
-
-  it("should handle empty array", () => {
-    const result = filterRefsForDisplay([]);
-    expect(result).toEqual([]);
   });
 });

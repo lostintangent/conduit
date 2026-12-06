@@ -124,17 +124,7 @@ describe("FileSystemSubscription", () => {
   // ===========================================================================
 
   describe("release", () => {
-    it("should unsubscribe from main process", async () => {
-      const api = new FileSystemSubscription("/test/project");
-
-      await settle();
-
-      api.release();
-
-      expect(files.unsubscribe).toHaveBeenCalledWith("test-sub-id");
-    });
-
-    it("should be idempotent", async () => {
+    it("should unsubscribe from main process once, however often it's released", async () => {
       const api = new FileSystemSubscription("/test/project");
 
       await settle();
@@ -143,8 +133,8 @@ describe("FileSystemSubscription", () => {
       api.release();
       api.release();
 
-      // Should only call unsubscribe once
       expect(files.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(files.unsubscribe).toHaveBeenCalledWith("test-sub-id");
     });
 
     it("should refuse new listeners", () => {

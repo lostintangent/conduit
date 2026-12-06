@@ -19,24 +19,10 @@ describe("ReviewCommitPaneFooter", () => {
     vi.useRealTimers();
   });
 
-  it("should render file count", () => {
-    renderWithProviders(<ReviewCommitPaneFooter fileCount={5} />);
-
-    expect(screen.getByText(/5 files changed/)).toBeDefined();
-  });
-
   it("should use singular 'file' for single file", () => {
     renderWithProviders(<ReviewCommitPaneFooter fileCount={1} />);
 
     expect(screen.getByText(/1 file changed/)).toBeDefined();
-  });
-
-  it("should render author", () => {
-    renderWithProviders(
-      <ReviewCommitPaneFooter fileCount={3} author="Jane Doe" />,
-    );
-
-    expect(screen.getByText("Jane Doe")).toBeDefined();
   });
 
   it("should render timestamp as relative time", () => {
@@ -53,7 +39,7 @@ describe("ReviewCommitPaneFooter", () => {
     expect(footer.textContent).toContain("1d");
   });
 
-  it("should render all elements in correct order: author, timestamp, files", () => {
+  it("should render author, timestamp and files in order with separators", () => {
     const timestamp = Math.floor(
       new Date("2024-01-14T12:00:00Z").getTime() / 1000,
     );
@@ -65,34 +51,9 @@ describe("ReviewCommitPaneFooter", () => {
       />,
     );
 
-    const footer = screen.getByTestId("commit-footer");
-    const text = footer.textContent ?? "";
-
-    // Verify order by checking positions
-    const authorPos = text.indexOf("Jane Doe");
-    const filesPos = text.indexOf("5 files changed");
-
-    expect(authorPos).toBeLessThan(filesPos);
-    // Author should come before files count
-    expect(authorPos).toBeGreaterThanOrEqual(0);
-    expect(filesPos).toBeGreaterThan(0);
-  });
-
-  it("should show separators between elements", () => {
-    const timestamp = Math.floor(
-      new Date("2024-01-14T12:00:00Z").getTime() / 1000,
+    expect(screen.getByTestId("commit-footer").textContent).toBe(
+      "Jane Doe • 1d • 5 files changed",
     );
-    renderWithProviders(
-      <ReviewCommitPaneFooter
-        fileCount={5}
-        author="Jane Doe"
-        timestamp={timestamp}
-      />,
-    );
-
-    const footer = screen.getByTestId("commit-footer");
-    // Should have bullet separators
-    expect(footer.textContent).toContain("•");
   });
 
   it("should handle missing author gracefully", () => {

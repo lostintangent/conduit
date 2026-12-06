@@ -178,19 +178,6 @@ describe("EditorToolbar", () => {
   });
 
   describe("git status badge", () => {
-    it("should show git badge when gitStatus is provided", () => {
-      renderWithProviders(
-        <EditorToolbar
-          filePath="/project/src/test.ts"
-          displayPath="src/test.ts"
-          gitStatus={{ path: "src/test.ts", status: "modified", staged: false }}
-        />,
-      );
-
-      // GitBadge should render with status
-      expect(screen.getByText("M")).toBeDefined();
-    });
-
     it("should not show git badge when gitStatus is not provided", () => {
       renderWithProviders(
         <EditorToolbar

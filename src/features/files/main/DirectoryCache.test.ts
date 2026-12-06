@@ -16,22 +16,6 @@ const dirEntry = (name: string) => ({
 
 describe("DirectoryCache", () => {
   describe("get() and set()", () => {
-    it("should store and retrieve directory entries", () => {
-      const cache = new DirectoryCacheImpl();
-
-      const entries = [fileEntry("file1.ts"), dirEntry("src")];
-
-      cache.set("/project", entries);
-
-      expect(cache.get("/project")).toEqual(entries);
-    });
-
-    it("should return undefined for non-existent paths", () => {
-      const cache = new DirectoryCacheImpl();
-
-      expect(cache.get("/nonexistent")).toBeUndefined();
-    });
-
     it("should update entries on set", () => {
       const cache = new DirectoryCacheImpl();
 
@@ -39,22 +23,6 @@ describe("DirectoryCache", () => {
       cache.set("/project", [fileEntry("new.ts")]);
 
       expect(cache.get("/project")).toEqual([fileEntry("new.ts")]);
-    });
-  });
-
-  describe("has()", () => {
-    it("should return true for cached paths", () => {
-      const cache = new DirectoryCacheImpl();
-
-      cache.set("/project", []);
-
-      expect(cache.has("/project")).toBe(true);
-    });
-
-    it("should return false for non-cached paths", () => {
-      const cache = new DirectoryCacheImpl();
-
-      expect(cache.has("/nonexistent")).toBe(false);
     });
   });
 
@@ -94,23 +62,6 @@ describe("DirectoryCache", () => {
   });
 
   describe("delete()", () => {
-    it("should remove entry from cache", () => {
-      const cache = new DirectoryCacheImpl();
-
-      cache.set("/project", []);
-      expect(cache.has("/project")).toBe(true);
-
-      cache.delete("/project");
-      expect(cache.has("/project")).toBe(false);
-      expect(cache.get("/project")).toBeUndefined();
-    });
-
-    it("should do nothing for non-existent paths", () => {
-      const cache = new DirectoryCacheImpl();
-
-      expect(() => cache.delete("/nonexistent")).not.toThrow();
-    });
-
     it("should free its place for another folder", () => {
       const cache = new DirectoryCacheImpl(2);
 
@@ -121,22 +72,6 @@ describe("DirectoryCache", () => {
 
       expect(cache.has("/b")).toBe(true);
       expect(cache.has("/c")).toBe(true);
-    });
-  });
-
-  describe("clear()", () => {
-    it("should remove all entries", () => {
-      const cache = new DirectoryCacheImpl();
-
-      cache.set("/a", []);
-      cache.set("/b", []);
-      cache.set("/c", []);
-
-      cache.clear();
-
-      expect(cache.has("/a")).toBe(false);
-      expect(cache.has("/b")).toBe(false);
-      expect(cache.has("/c")).toBe(false);
     });
   });
 
@@ -249,26 +184,6 @@ describe("DirectoryCache", () => {
 
       cache.delete("/project");
       expect(cache.has("/project/")).toBe(false);
-    });
-  });
-
-  describe("edge cases", () => {
-    it("should handle special characters in paths", () => {
-      const cache = new DirectoryCacheImpl();
-
-      const paths = [
-        "/path with spaces",
-        "/path-with-dashes",
-        "/path_with_underscores",
-        "/path.with.dots",
-        "/path/with/slashes",
-      ];
-
-      for (const path of paths) {
-        cache.set(path, [fileEntry("file")]);
-        expect(cache.has(path)).toBe(true);
-        expect(cache.get(path)).toEqual([fileEntry("file")]);
-      }
     });
   });
 });

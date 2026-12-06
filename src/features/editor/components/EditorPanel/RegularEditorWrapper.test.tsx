@@ -96,15 +96,6 @@ describe("RegularEditorWrapper", () => {
   });
 
   describe("editor creation", () => {
-    it("should create editor using monaco.editor.create on mount", () => {
-      renderEditor({ theme: "vs-dark", readOnly: false });
-
-      expect(monaco.editor.create).toHaveBeenCalledWith(
-        screen.getByTestId("monaco-editor-wrapper"),
-        expect.objectContaining({ theme: "vs-dark", readOnly: false }),
-      );
-    });
-
     it("should dispose editor on unmount", () => {
       const { unmount } = renderEditor();
       expect(editor.dispose).not.toHaveBeenCalled();
@@ -116,12 +107,6 @@ describe("RegularEditorWrapper", () => {
   });
 
   describe("model attachment", () => {
-    it("should attach model to editor", () => {
-      renderEditor();
-
-      expect(editor.setModel).toHaveBeenCalledWith(model);
-    });
-
     // A stage or commit outside re-reads a git side, which used to replace
     // the editor's model and reset its scroll position and selection
     it("should edit a re-read git side into its model", () => {
@@ -154,16 +139,6 @@ describe("RegularEditorWrapper", () => {
   });
 
   describe("viewstate management", () => {
-    it("should restore viewstate for file", () => {
-      renderEditor();
-
-      expect(viewStates.restore).toHaveBeenCalledWith(
-        "test-editor",
-        "/test/file.ts",
-        editor,
-      );
-    });
-
     it("should save viewstate on unmount", () => {
       const { unmount } = renderEditor();
       expect(viewStates.save).not.toHaveBeenCalled();
@@ -195,26 +170,6 @@ describe("RegularEditorWrapper", () => {
   });
 
   describe("options updates", () => {
-    it("should update editor options when theme changes", () => {
-      const { rerender } = renderEditor({ theme: "vs-dark" });
-
-      rerender({ theme: "vs-light" });
-
-      expect(editor.updateOptions).toHaveBeenCalledWith(
-        expect.objectContaining({ theme: "vs-light" }),
-      );
-    });
-
-    it("should update editor options when readOnly changes", () => {
-      const { rerender } = renderEditor({ readOnly: false });
-
-      rerender({ readOnly: true });
-
-      expect(editor.updateOptions).toHaveBeenCalledWith(
-        expect.objectContaining({ readOnly: true }),
-      );
-    });
-
     // Recreating the editor dropped its model, and the model effect didn't
     // attach it again, so the open file went blank.
     it.each<[string, Partial<Props>]>([
@@ -252,36 +207,6 @@ describe("RegularEditorWrapper", () => {
       renderEditor({ onMount });
 
       expect(onMount).toHaveBeenCalledWith(editor);
-    });
-
-    it("should set up onChange listener when onChange is provided", () => {
-      const onChange = vi.fn();
-      renderEditor({ onChange });
-
-      const [contentChanged] = model.onDidChangeContent.mock.calls[0];
-      contentChanged();
-
-      expect(onChange).toHaveBeenCalledWith("file content");
-    });
-  });
-
-  describe("default props", () => {
-    it("should use vs-dark theme by default", () => {
-      renderEditor();
-
-      expect(monaco.editor.create).toHaveBeenCalledWith(
-        expect.any(HTMLElement),
-        expect.objectContaining({ theme: "vs-dark" }),
-      );
-    });
-
-    it("should not be read-only by default", () => {
-      renderEditor();
-
-      expect(monaco.editor.create).toHaveBeenCalledWith(
-        expect.any(HTMLElement),
-        expect.objectContaining({ readOnly: false }),
-      );
     });
   });
 

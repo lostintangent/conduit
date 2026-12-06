@@ -115,44 +115,24 @@ describe("FileTreeChanges", () => {
   });
 
   describe("section display", () => {
-    it("should show Staged Changes section when there are staged files", () => {
-      renderTree();
-
-      expect(screen.getByTestId(STAGED)).toBeDefined();
-      expect(screen.getByText("Staged Changes")).toBeDefined();
-    });
-
-    it("should show Changes section when there are unstaged files", () => {
-      renderTree();
+    it("should only show the sections that have files", () => {
+      const report = renderTree({ gitStatus: UNSTAGED_ONLY });
 
       expect(screen.getByTestId(CHANGES)).toBeDefined();
-      expect(screen.getByText("Changes")).toBeDefined();
-    });
-
-    it("should not show Staged Changes section when all files unstaged", () => {
-      renderTree({ gitStatus: UNSTAGED_ONLY });
-
-      expect(screen.getByTestId("file-tree-changes")).toBeDefined();
       expect(screen.queryByTestId(STAGED)).toBeNull();
-    });
+      expect(
+        screen.getByRole("button", { name: /^Changes \(2\)/ }),
+      ).toBeDefined();
 
-    it("should not show Changes section when all files staged", () => {
-      renderTree({ gitStatus: STAGED_ONLY });
+      report(STAGED_ONLY);
 
-      expect(screen.getByTestId("file-tree-changes")).toBeDefined();
+      expect(screen.getByTestId(STAGED)).toBeDefined();
       expect(screen.queryByTestId(CHANGES)).toBeNull();
-    });
-
-    it("should display file count in section header", () => {
-      renderTree();
-
-      // Two files staged, and two not
-      expect(screen.getAllByText("(2)")).toHaveLength(2);
     });
   });
 
   describe("section toggle", () => {
-    it("should collapse section when toggle is clicked", () => {
+    it("should collapse and expand a section when its toggle is clicked", () => {
       renderTree();
       expect(screen.getByTestId("change-item-index.ts")).toBeDefined();
 
@@ -161,19 +141,15 @@ describe("FileTreeChanges", () => {
       );
 
       expect(screen.queryByTestId("change-item-index.ts")).toBeNull();
-      expect(
+
+      fireEvent.click(
         screen.getByRole("button", { name: /^Changes/, expanded: false }),
-      ).toBeDefined();
-    });
+      );
 
-    it("should expand collapsed section when toggle is clicked", () => {
-      renderTree();
-      const toggle = () => fireEvent.click(row("section-toggle", CHANGES));
-
-      toggle();
-      expect(screen.queryByTestId("change-item-index.ts")).toBeNull();
-      toggle();
       expect(screen.getByTestId("change-item-index.ts")).toBeDefined();
+      expect(
+        screen.getByRole("button", { name: /^Changes/, expanded: true }),
+      ).toBeDefined();
     });
 
     it("should collapse a nested folder from its name button", () => {
@@ -482,16 +458,18 @@ describe("FileTreeChanges", () => {
   });
 
   describe("git status badge", () => {
-    it.each([
-      ["should show M badge for modified files", "change-item-index.ts", "M"],
-      ["should show A badge for added files", "change-item-utils.ts", "A"],
-      ["should show D badge for deleted files", "change-item-README.md", "D"],
-    ])("%s", (_title, testId, letter) => {
+    it("should show each file's status in its badge", () => {
       renderTree();
 
-      expect(within(row(testId)).getByTestId("git-badge").textContent).toBe(
-        letter,
-      );
+      for (const [testId, letter] of [
+        ["change-item-index.ts", "M"],
+        ["change-item-utils.ts", "A"],
+        ["change-item-README.md", "D"],
+      ]) {
+        expect(within(row(testId)).getByTestId("git-badge").textContent).toBe(
+          letter,
+        );
+      }
     });
   });
 
@@ -539,24 +517,6 @@ describe("FileTreeChanges", () => {
           ["file5.ts", true, "added"],
         ),
       });
-    });
-
-    it("should select single item on regular click", () => {
-      fireEvent.click(row("change-item-file1.ts"));
-
-      expect(onFileSelect).toHaveBeenCalledWith(
-        expect.objectContaining({ name: "file1.ts" }),
-        "file1.ts",
-      );
-    });
-
-    it("should select range with shift-click", () => {
-      fireEvent.click(row("change-item-file1.ts"));
-      fireEvent.click(row("change-item-file3.ts"), { shiftKey: true });
-
-      for (const name of ["file1.ts", "file2.ts", "file3.ts"]) {
-        expect(row(`change-item-${name}`).className).toContain("bg-accent");
-      }
     });
 
     it("should toggle selection with cmd-click", () => {

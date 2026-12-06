@@ -22,55 +22,31 @@ describe("CheckoutConflictDialog", () => {
     vi.clearAllMocks();
   });
 
-  describe("rendering", () => {
-    it("should render nothing when not open", () => {
-      const { container } = render(
-        <CheckoutConflictDialog
-          isOpen={false}
-          targetBranch="develop"
-          isLoading={false}
-          onStashAndCheckout={mockOnStashAndCheckout}
-          onForceCheckout={mockOnForceCheckout}
-          onCancel={mockOnCancel}
-        />,
-      );
+  it("should render only when open, naming the target branch", () => {
+    const { rerender } = render(
+      <CheckoutConflictDialog
+        isOpen={false}
+        targetBranch="develop"
+        isLoading={false}
+        onStashAndCheckout={mockOnStashAndCheckout}
+        onForceCheckout={mockOnForceCheckout}
+        onCancel={mockOnCancel}
+      />,
+    );
+    expect(screen.queryByText("Uncommitted Changes")).toBeNull();
 
-      // Dialog should not render any visible content
-      expect(screen.queryByText("Uncommitted Changes")).toBeNull();
-    });
-
-    it("should render dialog with target branch name when open", () => {
-      render(
-        <CheckoutConflictDialog
-          isOpen={true}
-          targetBranch="develop"
-          isLoading={false}
-          onStashAndCheckout={mockOnStashAndCheckout}
-          onForceCheckout={mockOnForceCheckout}
-          onCancel={mockOnCancel}
-        />,
-      );
-
-      expect(screen.getByText("Uncommitted Changes")).toBeDefined();
-      expect(screen.getByText(/develop/)).toBeDefined();
-    });
-
-    it("should render all three action buttons", () => {
-      render(
-        <CheckoutConflictDialog
-          isOpen={true}
-          targetBranch="develop"
-          isLoading={false}
-          onStashAndCheckout={mockOnStashAndCheckout}
-          onForceCheckout={mockOnForceCheckout}
-          onCancel={mockOnCancel}
-        />,
-      );
-
-      expect(screen.getByText("Stash & Checkout")).toBeDefined();
-      expect(screen.getByText("Force Checkout")).toBeDefined();
-      expect(screen.getByText("Cancel")).toBeDefined();
-    });
+    rerender(
+      <CheckoutConflictDialog
+        isOpen={true}
+        targetBranch="develop"
+        isLoading={false}
+        onStashAndCheckout={mockOnStashAndCheckout}
+        onForceCheckout={mockOnForceCheckout}
+        onCancel={mockOnCancel}
+      />,
+    );
+    expect(screen.getByText("Uncommitted Changes")).toBeDefined();
+    expect(screen.getByText("develop")).toBeDefined();
   });
 
   describe("button interactions", () => {
@@ -130,7 +106,7 @@ describe("CheckoutConflictDialog", () => {
   });
 
   describe("loading state", () => {
-    it("should disable buttons when loading", () => {
+    it("should disable buttons, and ignore clicks, when loading", () => {
       render(
         <CheckoutConflictDialog
           isOpen={true}
@@ -150,40 +126,15 @@ describe("CheckoutConflictDialog", () => {
       expect(stashButton.hasAttribute("disabled")).toBe(true);
       expect(forceButton.hasAttribute("disabled")).toBe(true);
       expect(cancelButton.hasAttribute("disabled")).toBe(true);
-    });
+      expect(stashButton.textContent).toBe("Switching...");
 
-    it("should show 'Switching...' text when loading", () => {
-      render(
-        <CheckoutConflictDialog
-          isOpen={true}
-          targetBranch="develop"
-          isLoading={true}
-          onStashAndCheckout={mockOnStashAndCheckout}
-          onForceCheckout={mockOnForceCheckout}
-          onCancel={mockOnCancel}
-        />,
-      );
-
-      expect(screen.getByText("Switching...")).toBeDefined();
-    });
-
-    it("should not call handlers when buttons are clicked while loading", () => {
-      render(
-        <CheckoutConflictDialog
-          isOpen={true}
-          targetBranch="develop"
-          isLoading={true}
-          onStashAndCheckout={mockOnStashAndCheckout}
-          onForceCheckout={mockOnForceCheckout}
-          onCancel={mockOnCancel}
-        />,
-      );
-
-      // Use data-testid since button text changes when loading
-      const stashButton = screen.getByTestId("checkout-conflict-stash");
       fireEvent.click(stashButton);
+      fireEvent.click(forceButton);
+      fireEvent.click(cancelButton);
 
       expect(mockOnStashAndCheckout).not.toHaveBeenCalled();
+      expect(mockOnForceCheckout).not.toHaveBeenCalled();
+      expect(mockOnCancel).not.toHaveBeenCalled();
     });
   });
 });

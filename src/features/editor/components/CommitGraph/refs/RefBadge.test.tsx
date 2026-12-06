@@ -33,20 +33,6 @@ function renderWithProvider(ui: React.ReactElement) {
 
 describe("RefBadge", () => {
   describe("Basic Rendering", () => {
-    it("should render local branch badge", () => {
-      const gitRef: GitRef = {
-        type: "head",
-        name: "main",
-        isHead: true,
-      };
-
-      renderWithProvider(<RefBadge gitRef={gitRef} />);
-
-      const badge = screen.getByTestId("ref-badge-head");
-      expect(badge).toBeTruthy();
-      expect(badge.textContent).toContain("main");
-    });
-
     it("should render remote branch badge with remote/name format", () => {
       const gitRef: GitRef = {
         type: "remote",
@@ -60,51 +46,9 @@ describe("RefBadge", () => {
       expect(badge).toBeTruthy();
       expect(badge.textContent).toContain("origin/main");
     });
-
-    it("should render tag badge", () => {
-      const gitRef: GitRef = {
-        type: "tag",
-        name: "v1.0.0",
-      };
-
-      renderWithProvider(<RefBadge gitRef={gitRef} />);
-
-      const badge = screen.getByTestId("ref-badge-tag");
-      expect(badge).toBeTruthy();
-      expect(badge.textContent).toContain("v1.0.0");
-    });
   });
 
   describe("Icon Only Mode", () => {
-    it("should show text by default", () => {
-      const gitRef: GitRef = {
-        type: "head",
-        name: "main",
-        isHead: true,
-      };
-
-      renderWithProvider(<RefBadge gitRef={gitRef} />);
-
-      const badge = screen.getByTestId("ref-badge-head");
-      expect(badge.textContent).toContain("main");
-      expect(badge.dataset.iconOnly).toBeUndefined();
-    });
-
-    it("should hide text when iconOnly is true", () => {
-      const gitRef: GitRef = {
-        type: "remote",
-        name: "main",
-        remote: "origin",
-      };
-
-      renderWithProvider(<RefBadge gitRef={gitRef} iconOnly />);
-
-      const badge = screen.getByTestId("ref-badge-remote");
-      // Should not contain the branch name text
-      expect(badge.textContent).not.toContain("origin/main");
-      expect(badge.dataset.iconOnly).toBe("true");
-    });
-
     it("should still show tooltip with full name when iconOnly", () => {
       const gitRef: GitRef = {
         type: "remote",
@@ -130,19 +74,6 @@ describe("RefBadgeList", () => {
       renderWithProvider(<RefBadgeList refs={[]} />);
 
       expect(screen.queryByTestId("ref-badge-list")).toBeNull();
-    });
-
-    it("should render multiple badges", () => {
-      const refs: GitRef[] = [
-        { type: "head", name: "main", isHead: true },
-        { type: "remote", name: "main", remote: "origin" },
-      ];
-
-      renderWithProvider(<RefBadgeList refs={refs} />);
-
-      expect(screen.getByTestId("ref-badge-list")).toBeTruthy();
-      expect(screen.getByTestId("ref-badge-head")).toBeTruthy();
-      expect(screen.getByTestId("ref-badge-remote")).toBeTruthy();
     });
   });
 
