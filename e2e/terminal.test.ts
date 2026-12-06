@@ -112,6 +112,16 @@ describe("terminal and CLI", () => {
     expect(height / Number(rows)).toBeLessThan(16);
   });
 
+  // Thrush 0.12.1 wrapped a count past 31 bits, so a cursor moved the wrong
+  // way, and one that overflowed a position stopped the terminal
+  it("takes a huge escape count as the edge of the screen", async () => {
+    const counts = String.raw`printf 'x\e[3000000000Cy\n\e7\e[2147483648A\e8'`;
+    expect(await terminal.run(counts)).toBe(0);
+    expect(await terminal.text()).toMatch(/^x +y$/m);
+    expect(await terminal.run("echo after-$((6 * 7))")).toBe(0);
+    expect(await terminal.text()).toMatch(/^after-42$/m);
+  });
+
   // Its Match Case button took the pointer there while the bar was hidden
   it("leaves the place its closed find bar shows in to the terminal", async () => {
     const box = (await app.page.getByTitle("Match case").boundingBox())!;
