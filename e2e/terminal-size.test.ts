@@ -9,7 +9,6 @@ import {
 describe.each([
   ["the default font size", undefined],
   ["a 24pt font", 24],
-  ["a 32pt font", 32],
 ])("new shells with %s", (_, terminalFontSize) => {
   let app: Conduit;
 

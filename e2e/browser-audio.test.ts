@@ -110,7 +110,8 @@ describe("a page's sound", () => {
     tab.locator(":scope > span:last-child > svg");
 
   const showTab = async (tab: Locator) => {
-    await tab.click();
+    // At its start, since its middle may be the speaker
+    await tab.click({ position: { x: 4, y: 4 } });
     await until(
       async () => (await tab.getAttribute("aria-selected")) === "true",
       "the tab to show",
@@ -141,50 +142,64 @@ describe("a page's sound", () => {
       "the speaker to go",
     );
 
-  it("shows a speaker after its tab's label while it plays, and goes when it stops", async () => {
+  // The overview labels each tab with a button titled with the tab's label
+  const overviewTab = (label: string) =>
+    app.page.locator(`button[title="${label}"]`);
+  const showOverview = () =>
+    app.page.getByRole("button", { name: "View all tabs" }).click();
+  const leaveOverview = async (label: string) => {
+    await app.page.getByRole("button", { name: "Exit tab overview" }).click();
+    await overviewTab(label).waitFor({ state: "detached" });
+  };
+
+  it("shows after its tab's label while it plays, from the background, under the pointer and in the overview of all tabs, and mutes its page from page to page", async () => {
     await pageTab().filter({ hasText: /^Tone/ }).waitFor();
     expect(await speakerIn(pageTab()).count()).toBe(0);
 
+    // It shows on its tab while the tab is away, whose speaker mutes it
+    // without showing it
+    await showTab(splitTab());
     await play(page());
+    await (await soundOf(pageTab(), "playing")).click();
+    await until(() => isMuted(page()), "the page to be muted");
+    await soundOf(pageTab(), "muted");
+    expect(await pageTab().getAttribute("aria-selected")).toBe("false");
+    await speakerIn(pageTab()).click();
+    await until(async () => !(await isMuted(page())), "the page to unmute");
 
+    await showTab(pageTab());
     const speaker = await soundOf(labelOf(pageTab()), "playing");
     expect(await speaker.getAttribute("aria-label")).toBe("Mute");
     expect(await slotIconIn(pageTab()).count()).toBe(1);
 
-    await stop(page());
-
-    await quietOn(pageTab());
-  });
-
-  it("mutes its page from its tab, under the pointer, and unmutes it", async () => {
-    await play(page());
-    await soundOf(pageTab(), "playing");
+    await showOverview();
+    const overviewSpeaker = await soundOf(overviewTab("Tone"), "playing");
+    expect(await overviewSpeaker.getAttribute("aria-label")).toBe("Playing");
+    await leaveOverview("Tone");
 
     // Hovering a tab shows its close button, which leaves the speaker be
     await pageTab().hover();
     await soundOf(pageTab(), "playing");
     await speakerIn(pageTab()).click();
-
     await until(() => isMuted(page()), "the page to be muted");
-    const speaker = await soundOf(pageTab(), "muted");
-    expect(await speaker.getAttribute("aria-label")).toBe("Unmute");
+    const muted = await soundOf(pageTab(), "muted");
+    expect(await muted.getAttribute("aria-label")).toBe("Unmute");
     expect(await isAudible(page())).toBe(true);
 
     await speakerIn(pageTab()).click();
-
     await until(async () => !(await isMuted(page())), "the page to unmute");
     await soundOf(pageTab(), "playing");
     expect(await app.page.getByRole("tab").count()).toBe(2);
-    await stop(page());
-    await quietOn(pageTab());
-  });
 
-  it("stays muted from page to page", async () => {
-    await play(page());
-    await (await soundOf(pageTab(), "playing")).click();
+    // A double click on the speaker doesn't rename its tab
+    await speakerIn(pageTab()).dispatchEvent("dblclick");
+    await app.page.evaluate(() => new Promise(requestAnimationFrame));
+    expect(await pageTab().locator("input").count()).toBe(0);
+
+    // Muted stays from page to page
+    await speakerIn(pageTab()).click();
     await until(() => isMuted(page()), "the page to be muted");
     await stop(page());
-
     await inWebview(
       page(),
       `location.href = ${JSON.stringify(`${site}/next`)}`,
@@ -197,33 +212,15 @@ describe("a page's sound", () => {
       "the page to go on",
     );
     await play(page());
-
     await soundOf(pageTab(), "muted");
     expect(await isMuted(page())).toBe(true);
 
     await speakerIn(pageTab()).click();
     await soundOf(pageTab(), "playing");
     await stop(page());
-    await quietOn(pageTab());
   });
 
-  it("shows on its tab while the tab is away, whose speaker mutes it without showing it", async () => {
-    await showTab(splitTab());
-    await play(page());
-
-    await (await soundOf(pageTab(), "playing")).click();
-
-    await until(() => isMuted(page()), "the page to be muted");
-    await soundOf(pageTab(), "muted");
-    expect(await pageTab().getAttribute("aria-selected")).toBe("false");
-
-    await speakerIn(pageTab()).click();
-    await until(async () => !(await isMuted(page())), "the page to unmute");
-    await stop(page());
-    await quietOn(pageTab());
-  });
-
-  it("shows on its tab from behind the tab's shell, and on its pane's bar when collapsed, whose speaker mutes just its page", async () => {
+  it("shows behind its tab's shell and on its pane's collapsed bar, keeps through a short pause until it's been quiet for two seconds, and stays muted once quiet on a named tab that closes from under it", async () => {
     await showTab(splitTab());
     await play(splitPage());
 
@@ -252,18 +249,10 @@ describe("a page's sound", () => {
     );
     await soundOf(bar(), "playing");
 
-    await stop(splitPage());
-    await quietOn(bar());
-    await quietOn(splitTab());
-  });
-
-  it("keeps its tab's speaker through a short pause, until it's been quiet for two seconds", async () => {
     await play(page());
-    await play(splitPage());
     await soundOf(pageTab(), "playing");
-    await soundOf(splitTab(), "playing");
 
-    // The other page goes quiet after this one pauses, so its speaker goes
+    // The other page goes quiet after this one pauses, so its speakers go
     // after this one's would have, had the pause taken it away
     await stop(page());
     await until(async () => !(await isAudible(page())), "the page to pause");
@@ -273,6 +262,7 @@ describe("a page's sound", () => {
       "the other page to stop",
     );
     await play(page());
+    await quietOn(bar());
     await quietOn(splitTab());
     expect(await speakerIn(pageTab()).getAttribute("data-sound")).toBe(
       "playing",
@@ -282,55 +272,10 @@ describe("a page's sound", () => {
     await stop(page());
     await quietOn(pageTab());
     expect(Date.now() - stopped).toBeGreaterThanOrEqual(2000);
-  });
 
-  it("shows on its tab in the overview of all tabs, as it plays and once it's muted", async () => {
-    // The overview labels each tab with a button titled with the tab's label
-    const overviewTab = app.page.locator('button[title="Tone"]');
-    const showOverview = () =>
-      app.page.getByRole("button", { name: "View all tabs" }).click();
-    const leaveOverview = async () => {
-      await app.page.getByRole("button", { name: "Exit tab overview" }).click();
-      await overviewTab.waitFor({ state: "detached" });
-    };
-
-    await play(page());
-    await soundOf(pageTab(), "playing");
-
-    await showOverview();
-    const speaker = await soundOf(overviewTab, "playing");
-    expect(await speaker.getAttribute("aria-label")).toBe("Playing");
-    await leaveOverview();
-
-    await speakerIn(pageTab()).click();
-    await until(() => isMuted(page()), "the page to be muted");
-    await stop(page());
-    await until(async () => !(await isAudible(page())), "the page to stop");
-
-    await showOverview();
-    await soundOf(overviewTab, "muted");
-    await leaveOverview();
-
-    await speakerIn(pageTab()).click();
-    await until(async () => !(await isMuted(page())), "the page to unmute");
-    await quietOn(pageTab());
-  });
-
-  it("keeps a double click on its tab's speaker from renaming the tab", async () => {
-    await play(page());
-    await soundOf(pageTab(), "playing");
-
-    await speakerIn(pageTab()).dispatchEvent("dblclick");
-    await app.page.evaluate(() => new Promise(requestAnimationFrame));
-    expect(await pageTab().locator("input").count()).toBe(0);
-
-    await stop(page());
-    await quietOn(pageTab());
-  });
-
-  it("shows on a tab the user named, since a name only replaces the tab's label", async () => {
-    // A tab in the background swaps its button out once it shows, which would
-    // split the double click across two buttons
+    // A name only replaces the tab's label, so the speaker still shows after
+    // it. A tab in the background swaps its button out once it shows, which
+    // would split the double click across two buttons.
     await showTab(pageTab());
     await labelOf(pageTab()).dblclick();
     const name = pageTab().locator("input");
@@ -345,28 +290,25 @@ describe("a page's sound", () => {
     await speakerIn(pageTab()).click();
     await until(() => isMuted(page()), "the page to be muted");
     await soundOf(pageTab(), "muted");
-
     await speakerIn(pageTab()).click();
     await until(async () => !(await isMuted(page())), "the page to unmute");
-    await stop(page());
-    await quietOn(pageTab());
-  });
-
-  it("stays muted after its page goes quiet, and closes from its tab's close button, which the speaker leaves in place", async () => {
-    await play(page());
-    await (await soundOf(pageTab(), "playing")).click();
-    await until(() => isMuted(page()), "the page to be muted");
-    await play(splitPage());
-    await soundOf(splitTab(), "playing");
 
     // Muted stays once the page goes quiet, so it doesn't come back loud. The
     // other page goes quiet after this one, so once its speaker goes, this
     // one's tab has heard that its page is quiet too.
+    await speakerIn(pageTab()).click();
+    await until(() => isMuted(page()), "the page to be muted");
+    await play(splitPage());
+    await soundOf(splitTab(), "playing");
     await stop(page());
     await until(async () => !(await isAudible(page())), "the page to stop");
     await stop(splitPage());
     await quietOn(splitTab());
     expect(await speakerIn(pageTab()).getAttribute("data-sound")).toBe("muted");
+
+    await showOverview();
+    await soundOf(overviewTab("Radio"), "muted");
+    await leaveOverview("Radio");
 
     await pageTab().hover();
     await slotIconIn(pageTab()).click();

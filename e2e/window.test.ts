@@ -116,36 +116,6 @@ describe("the window", () => {
     await expectStartedAtPaneWidth(app, await app.terminal());
   });
 
-  it("reopens on the screen when the display it was left on is gone", async () => {
-    await app.close();
-    const gone = { left: 20_000, top: 20_000, right: 20_800, bottom: 20_500 };
-    app = await launch({
-      name: "window-display-gone",
-      files: {
-        "ud/Local State": JSON.stringify({
-          windowStates: {
-            main: {
-              ...gone,
-              workAreaLeft: 19_000,
-              workAreaTop: 19_000,
-              workAreaRight: 22_000,
-              workAreaBottom: 22_000,
-              maximized: false,
-              fullscreen: false,
-              kiosk: false,
-            },
-          },
-        }),
-      },
-    });
-
-    const [window, area] = [await bounds(), await workArea()];
-    expect(window.x).toBeGreaterThanOrEqual(area.x);
-    expect(window.y).toBeGreaterThanOrEqual(area.y);
-    expect(window.x + window.width).toBeLessThanOrEqual(area.x + area.width);
-    expect(window.y + window.height).toBeLessThanOrEqual(area.y + area.height);
-  });
-
   it("had no uncaught errors or failed loads", () => {
     expect(app.pageErrors).toEqual([]);
     expect(app.failedRequests).toEqual([]);

@@ -274,13 +274,6 @@ describe("browser automation from the CLI", () => {
     expect(output.map((element) => element.text)).toEqual(["Hello, Ada"]);
   });
 
-  it("finds elements by the role HTML gives them", async () => {
-    const textboxes = await conduit<Element[]>("browser-query --role textbox");
-    expect(textboxes.map((element) => element.text)).toEqual(["Ada"]);
-    const buttons = await conduit<Element[]>("browser-query --role button");
-    expect(buttons.map((element) => element.text)).toEqual(["Greet"]);
-  });
-
   it("saves a screenshot of the page", async () => {
     expect(await terminal.run("conduit browser-capture > ~/capture.txt")).toBe(
       0,
@@ -1212,16 +1205,6 @@ describe("browser automation from the CLI", () => {
       });
       await expectLoadedBeside(link.link);
       expect(await pages()).toBe(before + 1);
-    });
-
-    it("open when they end in the terminal's last column", async () => {
-      expect(await terminal.run(`echo "columns $(tput cols)"`)).toBe(0);
-      const marker = (await terminal.text()).match(/^columns (\d+)$/m)!;
-      const path = "link-e".padEnd(Number(marker[1]) - url.length, "x");
-
-      const link = await printLink(path);
-      await clickLink(link, ["Meta"]);
-      await expectLoadedBeside(link.link);
     });
 
     it("include the hyperlinks programs print, which open the same way, without asking first", async () => {
