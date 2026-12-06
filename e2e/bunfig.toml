@@ -1,0 +1,3 @@
+[test]
+# Counts failed tests for the harness. See failures.ts.
+preload = ["./failures.ts"]

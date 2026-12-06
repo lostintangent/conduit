@@ -11,7 +11,7 @@ Install Node 22.13 or newer, which Electron Forge needs, and [Bun](https://bun.s
 - `bun check` typechecks the app, and `bun check -p build` typechecks the build scripts, which run under Bun.
 - `bun run package`, then `bun run e2e`, runs the end-to-end tests against the packaged app.
 
-Each e2e launch gets its own temporary home and user data directory, and its app stops when the test run does, even one that times out or is stopped with Ctrl-C. `CONDUIT_E2E_KEEP=1` keeps them, and `CONDUIT_E2E_APP` points at another `Conduit.app`. `CONDUIT_E2E_ARTIFACTS=<dir>` saves each launch's last screenshot, app log and Playwright trace, and CI uploads these when a run fails.
+Each e2e launch gets its own temporary home and user data directory, and its app stops when the test run does, even one that times out or is stopped with Ctrl-C. `CONDUIT_E2E_KEEP=1` keeps them, and `CONDUIT_E2E_APP` points at another `Conduit.app`. `CONDUIT_E2E_ARTIFACTS=<dir>` saves each launch's last screenshot, app log and Playwright trace, and CI uploads these when a run fails. A launch that a test quits or crashes always saves its log, and saves its screenshot and trace first if a test has failed since it started, so passing runs quit with no delay.
 
 Only one e2e run goes at a time on a machine, since two runs' windows take focus from each other. A second run waits on `/tmp/conduit-e2e.lock` and says so, and the lock goes when the run holding it ends, however it ends.
 

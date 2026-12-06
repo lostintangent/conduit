@@ -54,6 +54,61 @@ describe("a launch", () => {
     }
   });
 
+  // CI uploads each launch's screenshot, trace and log when a run fails, and a
+  // file's last launch can be one that a test quit, like quick-pane's.
+  it("saves its window and log when a test fails before another quits it", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conduit-artifacts-"));
+    const artifacts = path.join(dir, "artifacts");
+    const launched = path.join(dir, "home");
+    const testFile = path.join(dir, "quit.test.ts");
+    fs.writeFileSync(
+      testFile,
+      `import { afterAll, expect, test } from "bun:test";
+import { launch } from ${JSON.stringify(path.join(import.meta.dirname, "app.ts"))};
+
+let app: Awaited<ReturnType<typeof launch>>;
+afterAll(() => app?.close());
+
+test("fails", async () => {
+  app = await launch({ name: "quit" });
+  await Bun.write(${JSON.stringify(launched)}, app.home);
+  expect("the window").toBe("as it should be");
+}, 60_000);
+
+test("quits", () => app.quit(), 30_000);
+`,
+    );
+    // In e2e, like the suite, for its bunfig.toml.
+    const run = spawn(process.execPath, ["test", testFile], {
+      cwd: import.meta.dirname,
+      env: { ...process.env, CONDUIT_E2E_ARTIFACTS: artifacts },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let output = "";
+    run.stderr!.on("data", (data) => (output += data));
+    try {
+      await new Promise((resolve) => run.once("exit", resolve));
+      expect(output).toContain("(pass) quits");
+      expect(fs.readdirSync(artifacts).sort()).toEqual([
+        "quit.log",
+        "quit.png",
+        "quit.trace.zip",
+      ]);
+    } catch (error) {
+      throw new Error(
+        `${(error as Error).message}\nThe run's output:\n${output}`,
+      );
+    } finally {
+      if (fs.existsSync(launched)) {
+        fs.rmSync(fs.readFileSync(launched, "utf8"), {
+          recursive: true,
+          force: true,
+        });
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // A run that ends without closing its app, like one where a test timed out
   // or afterAll threw, and one stopped with a Ctrl-C.
   it.each([

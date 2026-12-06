@@ -99,7 +99,9 @@ type Truthy<T> = Exclude<T, false | 0 | "" | null | undefined>;
 /**
  * Polls `check` until it returns a truthy value, and returns that value. A
  * check that never settles, like a script waiting on a page that stopped
- * drawing, times out too.
+ * drawing, times out too. The error says what the last check to settle
+ * returned, and how long one still running at the deadline had run, which
+ * tells a hung check from a deadline that landed during one.
  */
 export async function until<T>(
   check: () => T | Promise<T>,
@@ -108,7 +110,9 @@ export async function until<T>(
 ): Promise<Truthy<T>> {
   const deadline = Date.now() + timeout;
   let last: unknown;
+  let settled = false;
   while (Date.now() < deadline) {
+    const started = Date.now();
     const pending = Promise.resolve().then(check);
     pending.catch(() => {});
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -118,12 +122,15 @@ export async function until<T>(
     try {
       const value = await Promise.race([pending, stalled]);
       if (value === STALLED) {
-        last = "a check still running at the deadline";
+        const running = `a check still running after ${Date.now() - started}ms`;
+        last = settled ? `${last}, and ${running}` : running;
         break;
       }
+      settled = true;
       if (value) return value as Truthy<T>;
       last = value;
     } catch (error) {
+      settled = true;
       last = error;
     } finally {
       clearTimeout(timer);
@@ -136,6 +143,9 @@ export async function until<T>(
 }
 
 const STALLED = Symbol("stalled");
+
+/** Tests that have failed in this run, which e2e/failures.ts counts. */
+const failures = () => globalThis.e2eFailures ?? 0;
 
 /** Whether `check` comes true within a moment, for what shouldn't happen. */
 export function happens(
@@ -708,6 +718,7 @@ export async function launch(options: LaunchOptions): Promise<Conduit> {
   const failedRequests: string[] = [];
   /** Set once the app crashed or quit, which leaves its home for a relaunch. */
   let stopped = false;
+  const failuresAtLaunch = failures();
 
   /**
    * Waits for the app's processes to exit, and kills any that don't. Takes
@@ -730,46 +741,75 @@ export async function launch(options: LaunchOptions): Promise<Conduit> {
     }
   }
 
+  /** Saves the window's screenshot and its trace since launch. */
+  async function saveWindow() {
+    if (!artifactsDir || !page) return;
+    fs.mkdirSync(artifactsDir, { recursive: true });
+    await page
+      .screenshot({ path: path.join(artifactsDir, `${options.name}.png`) })
+      .catch(() => {});
+    await page
+      .context()
+      .tracing.stop({
+        path: path.join(artifactsDir, `${options.name}.trace.zip`),
+      })
+      .catch(() => {});
+  }
+
+  function saveLog() {
+    if (!artifactsDir) return;
+    fs.mkdirSync(artifactsDir, { recursive: true });
+    fs.copyFileSync(
+      path.join(home, "app.log"),
+      path.join(artifactsDir, `${options.name}.log`),
+    );
+  }
+
+  /**
+   * Saves the window before a crash or quit closes it, but only once a test
+   * has failed since launch, since the time that takes would let a debounced
+   * save land first and hide one that a quit should have made.
+   */
+  async function saveWindowIfFailed() {
+    if (failures() > failuresAtLaunch) await saveWindow();
+  }
+
   async function crash() {
+    await saveWindowIfFailed();
     stopped = true;
     await browser?.close().catch(() => {});
     const tree = processTree(child.pid!);
     process.kill(-child.pid!, "SIGKILL");
-    await waitForExit(tree);
+    try {
+      await waitForExit(tree);
+    } finally {
+      saveLog();
+    }
   }
 
   async function quit() {
+    await saveWindowIfFailed();
     stopped = true;
     const tree = processTree(child.pid!);
     child.kill("SIGTERM");
-    await until(
-      () => child.exitCode !== null || child.signalCode !== null,
-      "the app to quit",
-      10_000,
-    );
-    // Only once it has exited, so the page closes because its window did.
-    await browser?.close().catch(() => {});
-    await waitForExit(tree);
+    try {
+      await until(
+        () => child.exitCode !== null || child.signalCode !== null,
+        "the app to quit",
+        10_000,
+      );
+      // Only once it has exited, so the page closes because its window did.
+      await browser?.close().catch(() => {});
+      await waitForExit(tree);
+    } finally {
+      saveLog();
+    }
   }
 
   async function close() {
     if (stopped) return;
-    if (artifactsDir && page) {
-      fs.mkdirSync(artifactsDir, { recursive: true });
-      await page
-        .screenshot({ path: path.join(artifactsDir, `${options.name}.png`) })
-        .catch(() => {});
-      await page
-        .context()
-        .tracing.stop({
-          path: path.join(artifactsDir, `${options.name}.trace.zip`),
-        })
-        .catch(() => {});
-      fs.copyFileSync(
-        path.join(home, "app.log"),
-        path.join(artifactsDir, `${options.name}.log`),
-      );
-    }
+    await saveWindow();
+    saveLog();
     await browser?.close().catch(() => {});
     const signalGroup = (signal: NodeJS.Signals) => {
       try {
