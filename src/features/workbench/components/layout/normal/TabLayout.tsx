@@ -268,6 +268,7 @@ function buildGridTemplateStyles(
 function TabPanel({
   tabId,
   isActive,
+  canHoldFocus,
   isVisible,
   tabContent,
   children,
@@ -275,6 +276,11 @@ function TabPanel({
 }: React.ComponentProps<"div"> & {
   tabId: string;
   isActive: boolean;
+  /**
+   * Whether focus may stay in the tab: the strip's active tab, which a quick
+   * pane opening over it takes focus from itself, or the front quick pane
+   */
+  canHoldFocus: boolean;
   isVisible: boolean;
   tabContent: React.ReactNode;
 }) {
@@ -287,13 +293,16 @@ function TabPanel({
   });
   const ref = (panel: HTMLDivElement) => attachPanel(tabId, panel, host);
 
-  // A hidden element keeps focus until the next tab's pane takes it a frame
-  // later, so keys typed in between would go to this tab, e.g. to its shell
+  // A hidden tab, or a quick pane that another opened in front of, keeps
+  // focus until the pane with the keys takes it a frame later, so keys typed
+  // in between would go to it, e.g. to its shell. A quick editor behind would
+  // even take focus back as its file loads, since Monaco refocuses a new
+  // model's input, and the front pane leaves focus that moved like that alone.
   useLayoutEffect(() => {
-    if (!isActive && host.contains(document.activeElement)) {
+    if (!canHoldFocus && host.contains(document.activeElement)) {
       (document.activeElement as HTMLElement).blur();
     }
-  }, [isActive, host]);
+  }, [canHoldFocus, host]);
 
   return (
     <div {...props} aria-hidden={!isActive} ref={ref}>
@@ -776,6 +785,7 @@ export function TabLayout({
         key={tab.id}
         tabId={tab.id}
         isActive={isActive}
+        canHoldFocus={isActive || tab.id === frontTabId}
         isVisible={isActive || isTabInPreview(tab.id) || Boolean(tab.quick)}
         tabContent={tabContent}
         role="tabpanel"

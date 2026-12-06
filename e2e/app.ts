@@ -182,6 +182,48 @@ export async function pressInPage(
   }
 }
 
+/**
+ * Holds the window's animation frames while `run` runs, like a busy window
+ * that's slow to draw, then lets them go and waits for two more. A pane takes
+ * focus a frame after it becomes active, so this shows what happens before.
+ */
+export async function withFramesHeld(
+  page: Page,
+  run: () => Promise<void>,
+): Promise<void> {
+  await page.evaluate(() => {
+    const { requestAnimationFrame, cancelAnimationFrame } = window;
+    const held = new Map<number, FrameRequestCallback>();
+    let handle = 0;
+    window.requestAnimationFrame = (callback) => {
+      held.set(--handle, callback);
+      return handle;
+    };
+    window.cancelAnimationFrame = (handle) => {
+      if (!held.delete(handle)) cancelAnimationFrame(handle);
+    };
+    Object.assign(window, {
+      releaseFrames: () => {
+        Object.assign(window, { requestAnimationFrame, cancelAnimationFrame });
+        held.forEach((callback) => requestAnimationFrame(callback));
+      },
+    });
+  });
+  try {
+    await run();
+  } finally {
+    await page.evaluate(() =>
+      (window as unknown as { releaseFrames(): void }).releaseFrames(),
+    );
+  }
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+}
+
 // Far longer than the window takes to answer a key, even on a busy runner.
 const keyAnswerTimeout = 10_000;
 

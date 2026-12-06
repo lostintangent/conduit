@@ -15,6 +15,7 @@ import {
   serve,
   Terminal,
   until,
+  withFramesHeld,
 } from "./app";
 
 describe("a quick pane", () => {
@@ -645,6 +646,40 @@ describe("a quick pane", () => {
       async () => (await wrappers()) === before,
       "the closed editors to let go of their wrappers",
     );
+  });
+
+  // A busy window can open the front one before the one behind has its file,
+  // and that one's editor takes focus back as the file loads, which the
+  // front one's pane then leaves alone, as somewhere focus moved on purpose
+  it("takes focus from a quick editor as soon as another opens in front of it", async () => {
+    const go = path.join(app.home, "go");
+    await shell.type(
+      '(conduit --quick b.txt; echo b-""shut) & (until [ -e ~/go ]; do sleep 0.05; done; conduit --quick a.txt; echo a-""shut) &\n',
+    );
+    await quickPaneCount(1);
+    await quickEditorWith("bravo");
+    const behind = quickPanes().first().locator(".monaco-editor");
+
+    await withFramesHeld(app.page, async () => {
+      fs.writeFileSync(go, "");
+      await quickPaneCount(2);
+      await until(
+        async () => !(await editorFocused(behind)),
+        "focus out of the quick editor behind",
+      );
+      // Typed before the front one's pane takes focus, these go nowhere
+      await app.page.keyboard.type("early ");
+    });
+    await quickEditorWith("alpha");
+    expect(await editorText(behind)).not.toContain("early");
+
+    await control("Close").click();
+    await quickPaneCount(1);
+    await control("Close").click();
+    await quickPaneCount(0);
+    await shell.waitForText("a-shut");
+    await shell.waitForText("b-shut");
+    fs.rmSync(go);
   });
 
   it("closes a saved quick editor on Esc, but not on a click in it", async () => {

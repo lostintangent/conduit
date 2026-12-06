@@ -535,6 +535,22 @@ describe("TabLayout tab switching", () => {
     // Keys typed before tab 2's pane takes focus would go to tab 1's shell
     expect(document.activeElement).toBe(document.body);
   });
+
+  it("takes focus out of a quick pane as soon as another opens in front of it", () => {
+    const behind = { ...tab, id: "quick-1", quick: true as const };
+    tabsAtom.set([tab, behind]);
+    activeTabIdAtom.set("tab-1");
+    renderTabLayout();
+    const terminal = screen.getByTestId("terminal-quick-1");
+    terminal.tabIndex = -1;
+    terminal.focus();
+
+    act(() =>
+      tabsAtom.set([tab, behind, { ...tab, id: "quick-2", quick: true }]),
+    );
+
+    expect(document.activeElement).toBe(document.body);
+  });
 });
 
 describe("TabLayout agent session pills", () => {
