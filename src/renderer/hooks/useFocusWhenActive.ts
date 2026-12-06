@@ -13,6 +13,28 @@ const SETTLE_MS = 500;
 /** The active pane's way to take focus back, see `focusActivePane` */
 const focusRequests = new Set<(isNow: boolean) => void>();
 
+/** Each pane's try that waits on the next frame, by the pane's request */
+const nextFrameTries = new Map<(isNow: boolean) => void, () => void>();
+let nextFrame = 0;
+
+/**
+ * Tries on the next frame, newest pane first like `focusActivePane`, so of
+ * panes that become active together, the newest takes focus. Like a hyper
+ * terminal that opens as the quick pane it moved out of closes, which makes
+ * the tab's pane behind it active again.
+ */
+function tryNextFrame(request: (isNow: boolean) => void, tryFocus: () => void) {
+  nextFrameTries.set(request, tryFocus);
+  nextFrame ||= requestAnimationFrame(() => {
+    nextFrame = 0;
+    const tries = [...focusRequests]
+      .reverse()
+      .flatMap((request) => nextFrameTries.get(request) ?? []);
+    nextFrameTries.clear();
+    tries.forEach((tryFocus) => tryFocus());
+  });
+}
+
 /**
  * Moves focus into a pane when it becomes the active pane, whether by a tab
  * switch, pane navigation or a click, so keystrokes go where the user is
@@ -64,12 +86,13 @@ export function useFocusWhenActive(
   useEffect(() => {
     if (!isActive) return;
 
-    let frame = 0;
     let start = 0;
     // Where focus was as the pane became active. Tries go on only while it's
     // still there or lost, so they never take focus from where the user moved
     // it, even before the pane's first frame.
     let from: Element | null = null;
+    // A request only takes focus that was lost
+    const request = (isNow: boolean) => focusFrom(null, isNow);
     const tryFocus = () => {
       const pane = paneRef.current;
       if (!pane) return;
@@ -109,21 +132,22 @@ export function useFocusWhenActive(
       }
 
       if (!settled && !hasFocus()) {
-        frame = requestAnimationFrame(tryFocus);
+        tryNextFrame(request, tryFocus);
       }
     };
 
     const focusFrom = (element: Element | null, isNow = false) => {
-      cancelAnimationFrame(frame);
       start = performance.now();
       from = element;
-      if (isNow) tryFocus();
-      else frame = requestAnimationFrame(tryFocus);
+      if (isNow) {
+        nextFrameTries.delete(request);
+        tryFocus();
+      } else {
+        tryNextFrame(request, tryFocus);
+      }
     };
 
     focusFrom(document.activeElement);
-    // A request only takes focus that was lost
-    const request = (isNow: boolean) => focusFrom(null, isNow);
     // Keeps the most recently focused pane last in line, see `focusActivePane`
     const moveToEnd = () => {
       focusRequests.delete(request);
@@ -135,7 +159,7 @@ export function useFocusWhenActive(
     return () => {
       pane?.removeEventListener("focusin", moveToEnd);
       focusRequests.delete(request);
-      cancelAnimationFrame(frame);
+      nextFrameTries.delete(request);
     };
   }, [isActive, paneRef]);
 

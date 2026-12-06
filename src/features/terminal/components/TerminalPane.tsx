@@ -233,11 +233,19 @@ export const TerminalPane = ({
       return;
     }
 
-    if (applicationMode === previousApplicationModeRef.current) {
+    const previousMode = previousApplicationModeRef.current;
+    if (applicationMode === previousMode) {
       return;
     }
 
     previousApplicationModeRef.current = applicationMode;
+
+    // A quick pane that closes hands focus back through `useFocusWhenActive`,
+    // which leaves it where it went, like the hyper terminal a quick terminal
+    // moved to
+    if (previousMode === "quick") {
+      return;
+    }
 
     if (applicationMode === "focus" || applicationMode === "normal") {
       focusTerminal();

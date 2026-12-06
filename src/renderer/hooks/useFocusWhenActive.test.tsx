@@ -83,4 +83,30 @@ describe("useFocusWhenActive", () => {
 
     await waitFor(() => expect(document.activeElement).toBe(input));
   });
+
+  // Like a hyper terminal that opens as the quick pane it moved out of
+  // closes, which makes the tab's pane behind it active again
+  it("gives focus to the newest of panes that become active together", async () => {
+    const [tab, hyper] = [0, 1].map(() => {
+      const pane = document.createElement("div");
+      const input = document.createElement("input");
+      pane.append(input);
+      document.body.append(pane);
+      mounted.push(pane);
+      return { ref: { current: pane }, input };
+    });
+
+    const ActivePane = ({ pane }: { pane: typeof tab }): null => {
+      useFocusWhenActive(true, pane.ref, () => pane.input.focus());
+      return null;
+    };
+    render(
+      <>
+        <ActivePane pane={tab} />
+        <ActivePane pane={hyper} />
+      </>,
+    );
+
+    await waitFor(() => expect(document.activeElement).toBe(hyper.input));
+  });
 });

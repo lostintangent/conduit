@@ -296,6 +296,9 @@ describe("a quick pane", () => {
       .locator(".fixed")
       .filter({ has: app.page.getByRole("button", { name: "Maximize" }) });
     const moved = new Terminal(app.page, hyper.locator(".terminal-view"));
+    // The keys go with it, rather than to the strip's terminal behind it,
+    // which becomes active again as the quick pane closes
+    await until(() => moved.focused(), "focus in the Hyper Terminal");
     expect(await moved.run('echo "kept is $kept"')).toBe(0);
     expect(await moved.text()).toContain("kept is moved");
 
