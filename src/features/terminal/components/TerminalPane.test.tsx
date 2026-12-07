@@ -1,5 +1,5 @@
 import { act } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 const focus = vi.hoisted(() => vi.fn());
 const getOrCreate = vi.hoisted(() =>
@@ -17,6 +17,7 @@ vi.mock("../client/terminalViews", () => ({
 vi.mock("./shell/RepoScriptsMenu", () => ({ RepoScriptsMenu: () => null }));
 vi.mock("./shell/TerminalGitStats", () => ({ TerminalGitStats: () => null }));
 
+import { getCommandRegistry } from "@/commands";
 import { TerminalPane } from "@features/terminal/components/TerminalPane";
 import { tabsAtom } from "@features/workbench/client/atoms";
 import type { Tab } from "@features/workbench/model";
@@ -24,23 +25,23 @@ import { TooltipProvider } from "@/ui/tooltip";
 import { queryClient } from "@/query";
 import { render, seedSettings } from "../../../../tests/renderer/queryRender";
 
-describe("TerminalPane focus", () => {
-  const pane = (isActive: boolean) => (
-    <TooltipProvider>
-      <TerminalPane
-        pane={{
-          id: "pane-2",
-          type: "terminal",
-          sessionId: "session-2",
-          cwd: "/repo",
-          title: "zsh",
-        }}
-        isActive={isActive}
-        tabId="tab-1"
-      />
-    </TooltipProvider>
-  );
+const pane = (isActive: boolean) => (
+  <TooltipProvider>
+    <TerminalPane
+      pane={{
+        id: "pane-2",
+        type: "terminal",
+        sessionId: "session-2",
+        cwd: "/repo",
+        title: "zsh",
+      }}
+      isActive={isActive}
+      tabId="tab-1"
+    />
+  </TooltipProvider>
+);
 
+describe("TerminalPane focus", () => {
   // Rebuilding it on every focus change also sent the shell a resize.
   it("keeps its terminal set up as the pane gains and loses focus", () => {
     seedSettings(queryClient, {});
@@ -83,5 +84,51 @@ describe("TerminalPane focus", () => {
     elsewhere.remove();
 
     expect(focus).not.toHaveBeenCalled();
+  });
+});
+
+describe("TerminalPane keys", () => {
+  // Thrush takes Cmd+Up and Cmd+Down to jump between commands, which the app
+  // binds to move between panes
+  it("gives the app a Cmd key it binds before the terminal takes it", () => {
+    seedSettings(queryClient, {});
+    const command = getCommandRegistry().registerCommand({
+      id: "test.paneBelow",
+      title: "Pane Below",
+      keybinding: { key: "Cmd+Down" },
+      run: () => {},
+    });
+    onTestFinished(() => command.dispose());
+    render(pane(true), { queryClient });
+    const element: HTMLElement = getOrCreate.mock.results.at(-1)!.value.element;
+    const around = document.body.appendChild(document.createElement("div"));
+    around.append(element);
+    onTestFinished(() => around.remove());
+    // Stand in for the view's input, and for the app's dispatcher
+    const input = element.appendChild(document.createElement("textarea"));
+    const terminalKeys: string[] = [];
+    input.addEventListener("keydown", (event) => terminalKeys.push(event.key));
+    const dispatch = (event: KeyboardEvent) => {
+      if (event.key === "ArrowDown") event.preventDefault();
+    };
+    window.addEventListener("keydown", dispatch);
+    onTestFinished(() => window.removeEventListener("keydown", dispatch));
+
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      input.dispatchEvent(event);
+      return event;
+    };
+    const down = press("ArrowDown");
+    const up = press("ArrowUp");
+
+    expect(terminalKeys).toEqual(["ArrowUp"]);
+    expect(down.defaultPrevented).toBe(true);
+    expect(up.defaultPrevented).toBe(false);
   });
 });

@@ -1,6 +1,9 @@
 import { ApplicationCommands } from "@shared/commands";
 import { useCommand } from "@/commands/hooks/useCommand";
-import { isChordPending } from "@/commands/hooks/useKeybindingDispatch";
+import {
+  isAppKey,
+  isChordPending,
+} from "@/commands/hooks/useKeybindingDispatch";
 import { clearPressedKeys } from "@/commands/keybindings/parser";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 import { useFocusWhenActive } from "@/hooks/useFocusWhenActive";
@@ -31,6 +34,16 @@ import {
 import { pasteImage } from "./pasteImage";
 import { useRuntimeTimer } from "./useRuntimeTimer";
 
+// Gives a key to the app instead of the terminal, from the pane around it. A
+// key the app runs does nothing else, as with a key the app gets straight.
+const sendToApp = (entry: TerminalEntry, event: KeyboardEvent) => {
+  event.stopPropagation();
+  const pane = entry.element.parentElement;
+  if (pane && !pane.dispatchEvent(new KeyboardEvent(event.type, event))) {
+    event.preventDefault();
+  }
+};
+
 // The terminal's own keys, which reach it before the terminal sees them
 const handleTerminalKeys = (
   entry: TerminalEntry,
@@ -41,10 +54,7 @@ const handleTerminalKeys = (
     // While an app chord is pending, its next key goes to the app instead of
     // the shell, as in VS Code. That's how Cmd+K F works from a terminal.
     if (isChordPending()) {
-      event.stopPropagation();
-      entry.element.parentElement?.dispatchEvent(
-        new KeyboardEvent(event.type, event),
-      );
+      sendToApp(entry, event);
       return;
     }
 
@@ -87,7 +97,12 @@ const handleTerminalKeys = (
     ) {
       event.preventDefault();
       entry.view.sendKey({ key: "c", ctrlKey: true });
+      return;
     }
+
+    // Any other Cmd key the app binds is the app's, though the terminal takes
+    // some for itself, like Cmd+Up and Cmd+Down to jump between commands
+    if (event.metaKey && isAppKey(event)) sendToApp(entry, event);
   };
 
   entry.element.addEventListener("keydown", onKeyDown, true);

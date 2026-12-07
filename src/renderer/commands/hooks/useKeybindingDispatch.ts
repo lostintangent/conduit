@@ -7,6 +7,7 @@ import {
   stripTabsAtom,
 } from "@features/workbench/client/atoms";
 import { useEffect, useRef } from "react";
+import { getCommandRegistry, getKeybindingRegistry } from "@/commands";
 import type { CommandRegistry } from "../core/CommandRegistryImpl";
 import type { KeybindingRegistry } from "../keybindings/KeybindingRegistry";
 import {
@@ -22,6 +23,20 @@ let pendingChord: KeyboardEvent | null = null;
 
 /** Whether the dispatcher is waiting for the second part of a chord */
 export const isChordPending = () => pendingChord !== null;
+
+/**
+ * Whether a key starts a chord or runs an enabled command, as the dispatcher
+ * picks it when no chord is pending
+ */
+export function isAppKey(event: KeyboardEvent): boolean {
+  const keybindings = getKeybindingRegistry();
+  const commandId = keybindings.findCommand(event);
+  return (
+    !!commandId &&
+    (keybindings.hasChordContinuation(event) ||
+      getCommandRegistry().isCommandEnabled(commandId))
+  );
+}
 
 /**
  * Hook for dispatching keyboard events to commands

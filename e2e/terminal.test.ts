@@ -376,6 +376,26 @@ describe("terminal and CLI", () => {
     await count(visibleTerminals(), 1, "visible terminal after a second close");
   });
 
+  // Thrush takes Cmd+Up and Cmd+Down itself, to jump between commands
+  it("moves to the pane below and back with Cmd+Down and Cmd+Up", async () => {
+    const top = await app.terminal();
+    expect(await top.run("conduit split bottom")).toBe(0);
+    await count(visibleTerminals(), 2, "visible terminals after a split");
+    const bottom = await app.terminal(1);
+    await top.locator.click();
+    await until(() => top.focused(), "the keys in the top pane");
+
+    await app.page.keyboard.press("Meta+ArrowDown");
+    await until(() => bottom.focused(), "the keys in the pane below");
+    await app.page.keyboard.press("Meta+ArrowUp");
+    await until(() => top.focused(), "the keys in the pane above");
+
+    await bottom.locator.click();
+    await bottom.type("conduit close\n");
+    await count(visibleTerminals(), 1, "visible terminal after a close");
+    expect(await top.focused()).toBe(true);
+  });
+
   // zsh redraws its prompt for a new size from where it drew it for the old
   // one, so a view that drew a wrapped prompt anywhere else as its pane widened
   // erased the line above it. The shell is idle at its prompt as its pane
