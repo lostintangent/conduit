@@ -2,6 +2,8 @@ import { resolveColor } from "@/utils/theme";
 import { UserSettings } from "@features/settings/model";
 import { updateTerminalSessionProperty } from "@features/workbench/client/actions/pane";
 import {
+  TerminalClient,
+  type TerminalClientOptions,
   TerminalView,
   type TerminalProgress,
   type TerminalTheme,
@@ -60,10 +62,15 @@ export function setFontSize(view: TerminalView, size: number) {
 /** Follows a terminal's link, in a new pane when `newPane` is set */
 export type LinkHandler = (url: string, newPane: boolean) => void;
 
+/** The terminal a client hands its PTY, which main's output and sizes go to */
+type Terminal = Parameters<NonNullable<TerminalClientOptions["pty"]>>[0];
+
 export type TerminalEntry = {
   view: TerminalView;
   // The element the view fills, which moves between panes with it
   element: HTMLElement;
+  // Set once the view first fits, which opens the session's PTY
+  terminal?: Terminal;
   // Called when the terminal refits to a new size, though not on its first fit
   onResize?: (cols: number, rows: number) => void;
   // Follows a link, which otherwise opens in the default browser
@@ -106,18 +113,21 @@ function subscribeToOutput() {
     // Nothing shows this session anymore, so its shell shouldn't wait on it.
     if (!entry) return acknowledge(sessionId, data.length);
 
-    // A view parses what it's written before returning.
-    entry.view.write(encoder.encode(data));
+    // A terminal parses what it's written before returning. Main holds a
+    // shell's output until the view first fits and opens the PTY.
+    entry.terminal?.write(encoder.encode(data));
     acknowledge(sessionId, data.length);
     stateTracker.notifyDataReceived(sessionId);
   });
-  // A view takes a new size where its PTY did in the output, so what the shell
-  // wrote for the old size draws at the old size. A prompt zsh laid out on two
-  // rows but drawn on one made its redraw for the new size go up a row too far.
+  // A terminal takes a new size where its PTY did in the output, so what the
+  // shell wrote for the old size draws at the old size. A prompt zsh laid out
+  // on two rows but drawn on one made its redraw for the new size go up a row
+  // too far. So it takes each size as it arrives, even one nobody asked for,
+  // like the size a restored shell printed its output at.
   resizeSubscription ??= api.terminal.on(
     "resized",
     ({ sessionId, cols, rows }) =>
-      entries.get(sessionId)?.view.resize(cols, rows),
+      entries.get(sessionId)?.terminal?.resize(cols, rows),
   );
 }
 
@@ -185,31 +195,32 @@ export function getOrCreate(
     if (event.defaultPrevented) event.stopPropagation();
   });
 
-  let fitted = false;
   let cwd: string | undefined;
-  const view: TerminalView = new TerminalView({
-    element,
-    fontFamily: userSettings.terminalFontFamily,
-    fontSize: drawableFontSize(fontSize),
-    // Rows as close as the font allows, as xterm set them
-    lineHeight: 1,
-    theme: getTerminalTheme(),
-    showsKeyRow: false,
-    onInput: (bytes) => {
-      const input = decoder.decode(bytes);
-      // Suppress echo detection for this terminal's upcoming output.
-      // See also: synchronizeInput.ts which does the same for broadcast targets.
-      stateTracker.notifyUserInput(sessionId);
-      api.terminal.input(sessionId, input);
-      broadcastTerminalInput(sessionId, input);
-    },
-    // The first fit sizes the PTY too, which is when main sends the output it
-    // kept, and a restored shell starts at its saved size rather than 80x24.
-    // The view takes the size once main says the PTY has.
-    onFit: (cols, rows) => {
-      api.terminal.resize(sessionId, cols, rows);
-      if (fitted) entry.onResize?.(cols, rows);
-      fitted = true;
+  // Main starts and closes the shell, and this connects its PTY to the view
+  const client = new TerminalClient({
+    // The view's first fit sizes the PTY, which is when main sends the output
+    // it kept, and a restored shell starts at its saved size rather than
+    // 80x24. The terminal takes each size once main says the PTY has.
+    pty: (terminal) => {
+      entry.terminal = terminal;
+      api.terminal.resize(sessionId, terminal.columns, terminal.rows);
+      return {
+        // What a person types and pastes, and the terminal's replies
+        write: (bytes) => {
+          const input = decoder.decode(bytes);
+          // Suppress echo detection for this terminal's upcoming output.
+          // See also: synchronizeInput.ts which does the same for broadcast targets.
+          stateTracker.notifyUserInput(sessionId);
+          api.terminal.input(sessionId, input);
+          broadcastTerminalInput(sessionId, input);
+        },
+        // The view's later fits
+        resize: (cols, rows) => {
+          api.terminal.resize(sessionId, cols, rows);
+          entry.onResize?.(cols, rows);
+        },
+        close: () => api.terminal.close(sessionId),
+      };
     },
     // An empty title asks for the app's own, which the pane already shows
     onTitle: (title) => {
@@ -227,6 +238,16 @@ export function getOrCreate(
         progress ? PROGRESS_STATES[progress.state] : 0,
         progress?.percent ?? 0,
       ),
+  });
+  const view = new TerminalView({
+    element,
+    client,
+    fontFamily: userSettings.terminalFontFamily,
+    fontSize: drawableFontSize(fontSize),
+    // Rows as close as the font allows, as xterm set them
+    lineHeight: 1,
+    theme: getTerminalTheme(),
+    showsKeyRow: false,
     // Thrush only follows a link while Cmd is held, or on a middle click
     onLink: (url, event) => {
       if (entry.onLink) entry.onLink(url, event.shiftKey);
@@ -257,8 +278,24 @@ export function attach(sessionId: string, container: HTMLElement) {
   observeVisibility(sessionId, entry.element);
 }
 
-/** Lets go of a session's terminal view, once no pane shows the session */
+/** Ends a session's shell as a person closes its pane, and lets go of its view */
+export function closeSession(sessionId: string) {
+  const entry = entries.get(sessionId);
+  // A client closes the PTY it opened, and only that one, so main closes a
+  // shell no view showed yet, like one in a tab that never showed
+  if (entry?.terminal) entry.view.client.close();
+  else api.terminal.close(sessionId);
+  release(sessionId);
+}
+
+/** Lets go of a session's terminal view, once its shell exited by itself */
 export function disposeSession(sessionId: string) {
+  // So its client doesn't close the PTY again
+  entries.get(sessionId)?.terminal?.close();
+  release(sessionId);
+}
+
+function release(sessionId: string) {
   const entry = entries.get(sessionId);
   if (!entry) return;
 

@@ -1,4 +1,7 @@
-import { disposeSession } from "@features/terminal/client/terminalViews";
+import {
+  closeSession,
+  disposeSession,
+} from "@features/terminal/client/terminalViews";
 import { detachPane } from "@features/workbench/client/actions/pane";
 import { openTabFromExistingSession } from "@features/workbench/client/actions/tab";
 import { hyperTerminalsAtom, tabsAtom } from "@features/workbench/client/atoms";
@@ -163,13 +166,12 @@ export function closeHyperTerminal(terminalId: string) {
     return;
   }
 
-  api.terminal.close(terminalId);
-  disposeSession(terminalId);
+  closeSession(terminalId);
 }
 
 /**
  * Handles cleanup when a hyper terminal exits externally (e.g., process died).
- * Only disposes the session and removes from state without calling api.terminal.close.
+ * Only disposes the session and removes from state without closing its shell.
  *
  * @param terminalId - The terminal session ID that exited
  */

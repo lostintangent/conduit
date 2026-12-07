@@ -7,6 +7,7 @@ const api = vi.hoisted(() => {
       ack: vi.fn(),
       input: vi.fn(),
       resize: vi.fn(),
+      close: vi.fn(),
       setVisible: vi.fn(),
     },
     workbench: { openExternal: vi.fn() },
@@ -45,49 +46,91 @@ const screen = vi.hoisted(() => {
   };
 });
 
-/** Thrush's views, which draw with WebGPU, as plain records of their calls */
-const views = vi.hoisted(() => {
-  type Options = {
-    element: HTMLElement;
-    fontSize: number;
-    onInput: (bytes: Uint8Array) => void;
-    onFit: (cols: number, rows: number) => void;
+/** Thrush's clients and views, which draw with WebGPU, as records of their calls */
+const thrush = vi.hoisted(() => {
+  type PTY = {
+    write(bytes: Uint8Array): void;
+    resize(cols: number, rows: number): void;
+    close(): void;
+  };
+  type ClientOptions = {
+    pty: (terminal: FakeTerminal) => PTY;
     onWorkingDirectory: (url: string) => void;
+  };
+  type ViewOptions = {
+    element: HTMLElement;
+    client: FakeTerminalClient;
+    fontSize: number;
     onLink: (url: string, event: MouseEvent) => void;
   };
+  /** The terminal a client hands its PTY, as a log of what reached it */
+  class FakeTerminal {
+    log: string[] = [];
+    constructor(
+      public columns: number,
+      public rows: number,
+    ) {}
+    write(bytes: Uint8Array) {
+      this.log.push(new TextDecoder().decode(bytes));
+    }
+    resize(cols: number, rows: number) {
+      this.log.push(`${cols}x${rows}`);
+    }
+    close() {
+      this.log.push("closed");
+    }
+  }
+  class FakeTerminalClient {
+    terminal?: FakeTerminal;
+    pty?: PTY;
+    constructor(public options: ClientOptions) {}
+    /** Stands in for the first fit of the view that shows it */
+    fit(cols: number, rows: number) {
+      this.terminal = new FakeTerminal(cols, rows);
+      this.pty = this.options.pty(this.terminal);
+      return this.pty;
+    }
+    // As Thrush does, it closes the PTY it opened, unless the program ended
+    close() {
+      if (this.pty && !this.terminal?.log.includes("closed")) this.pty.close();
+    }
+  }
   class FakeTerminalView {
-    written: string[] = [];
-    sizes: [number, number][] = [];
     mounts = 0;
     disposed = false;
     fontFamily = "";
     fontSize: number;
-    constructor(public options: Options) {
+    constructor(public options: ViewOptions) {
       this.fontSize = options.fontSize;
-      views.created.push(this);
+      thrush.views.push(this);
     }
-    write(bytes: Uint8Array) {
-      this.written.push(new TextDecoder().decode(bytes));
+    get client() {
+      return this.options.client;
     }
     mount() {
       this.mounts++;
-    }
-    resize(cols: number, rows: number) {
-      this.sizes.push([cols, rows]);
     }
     dispose() {
       this.disposed = true;
     }
   }
-  return { FakeTerminalView, created: [] as FakeTerminalView[] };
+  return {
+    FakeTerminalClient,
+    FakeTerminalView,
+    views: [] as FakeTerminalView[],
+  };
 });
-vi.mock("thrush", () => ({ TerminalView: views.FakeTerminalView }));
+vi.mock("thrush", () => ({
+  TerminalClient: thrush.FakeTerminalClient,
+  TerminalView: thrush.FakeTerminalView,
+}));
 
 import type { UserSettings } from "@features/settings/model";
 import { activeTabIdAtom, tabsAtom } from "@features/workbench/client/atoms";
 import type { Tab, TerminalPane } from "@features/workbench/model";
 import {
   attach,
+  closeSession,
   disposeSession,
   getOrCreate,
   updateTerminalFonts,
@@ -101,7 +144,14 @@ const settings = {
 /** The view a session's terminal draws with */
 function open(sessionId: string) {
   const { view } = getOrCreate(sessionId, settings);
-  return view as unknown as InstanceType<typeof views.FakeTerminalView>;
+  return view as unknown as InstanceType<typeof thrush.FakeTerminalView>;
+}
+
+/** A session's view, fitted at 80x24, and the PTY that opened */
+function fitted(sessionId: string) {
+  const view = open(sessionId);
+  const pty = view.client.fit(80, 24);
+  return { view, pty, terminal: view.client.terminal! };
 }
 
 /** Sends an event the way main does */
@@ -133,32 +183,37 @@ afterEach(() => {
 });
 
 describe("a terminal's output in the renderer", () => {
-  it("is written to its session's view as it arrives", () => {
-    const view = open("session");
+  it("is written to its session's terminal as it arrives", () => {
+    const { terminal } = fitted("session");
 
     output("session", "héllo");
-    expect(view.written).toEqual(["héllo"]);
+    expect(terminal.log).toEqual(["héllo"]);
   });
 
   it("is acknowledged once parsed, in batches of at least 5,000 characters", () => {
-    open("session");
+    const { terminal } = fitted("session");
+    const parsed: string[][] = [];
+    api.terminal.ack.mockImplementationOnce(() =>
+      parsed.push([...terminal.log]),
+    );
 
     output("session", "x".repeat(3_000));
     expect(api.terminal.ack).not.toHaveBeenCalled();
 
-    output("session", "x".repeat(3_000));
+    output("session", "y".repeat(3_000));
     expect(api.terminal.ack).toHaveBeenCalledExactlyOnceWith("session", 6_000);
+    expect(parsed).toEqual([["x".repeat(3_000), "y".repeat(3_000)]]);
   });
 
   it("is acknowledged right away once no pane shows its session", () => {
-    const view = open("closed");
+    const { view, terminal } = fitted("closed");
     output("closed", "x".repeat(3_000));
     disposeSession("closed");
 
     output("closed", "x".repeat(5_000));
 
     expect(view.disposed).toBe(true);
-    expect(view.written).toHaveLength(1);
+    expect(terminal.log).toEqual(["x".repeat(3_000), "closed"]);
     expect(api.terminal.ack).toHaveBeenCalledExactlyOnceWith("closed", 5_000);
   });
 });
@@ -166,7 +221,7 @@ describe("a terminal's output in the renderer", () => {
 describe("a session's terminal", () => {
   it("keeps its view, and what it shows, as its session moves to another pane", () => {
     // As a hyper terminal's session moves into a tab's new pane
-    const view = open("session");
+    const { view, terminal } = fitted("session");
     const hyperTerminal = document.body.appendChild(
       document.createElement("div"),
     );
@@ -177,12 +232,12 @@ describe("a session's terminal", () => {
     expect(open("session")).toBe(view);
     attach("session", tabPane);
 
-    expect(views.created.filter((created) => !created.disposed)).toEqual([
-      view,
-    ]);
+    expect(thrush.views.filter((created) => !created.disposed)).toEqual([view]);
     expect(view.options.element.parentElement).toBe(tabPane);
     expect(view.mounts).toBe(2);
-    expect(view.written).toEqual(["built in 2s"]);
+    expect(view.client.terminal).toBe(terminal);
+    expect(terminal.log).toEqual(["built in 2s"]);
+    expect(api.terminal.close).not.toHaveBeenCalled();
     hyperTerminal.remove();
     tabPane.remove();
   });
@@ -190,28 +245,79 @@ describe("a session's terminal", () => {
   it("sizes its PTY on its first fit, and reports later fits as resizes", () => {
     const entry = getOrCreate("session", settings);
     entry.onResize = vi.fn();
-    const { options } = entry.view as unknown as InstanceType<
-      typeof views.FakeTerminalView
+    const { client } = entry.view as unknown as InstanceType<
+      typeof thrush.FakeTerminalView
     >;
 
-    options.onFit(80, 24);
+    const pty = client.fit(80, 24);
     expect(api.terminal.resize).toHaveBeenCalledWith("session", 80, 24);
     expect(entry.onResize).not.toHaveBeenCalled();
 
-    options.onFit(100, 30);
+    pty.resize(100, 30);
     expect(api.terminal.resize).toHaveBeenLastCalledWith("session", 100, 30);
     expect(entry.onResize).toHaveBeenCalledExactlyOnceWith(100, 30);
   });
 
   // Output main sent before it resized the PTY was written for the old size
   it("takes a new size once main resized its PTY, rather than as it fits", () => {
-    const view = open("session");
+    const { pty, terminal } = fitted("session");
 
-    view.options.onFit(127, 30);
-    expect(view.sizes).toEqual([]);
+    pty.resize(127, 30);
+    expect(terminal.log).toEqual([]);
 
     send("resized", { sessionId: "session", cols: 127, rows: 30 });
-    expect(view.sizes).toEqual([[127, 30]]);
+    expect(terminal.log).toEqual(["127x30"]);
+  });
+
+  // Main reports the size it saved, sends what the shell printed at it, then
+  // reports the size it fits
+  it("draws a restored shell's output at the size the shell printed it", () => {
+    const view = open("session");
+    view.client.fit(127, 30);
+
+    send("resized", { sessionId: "session", cols: 100, rows: 30 });
+    output("session", "printed at 100");
+    send("resized", { sessionId: "session", cols: 127, rows: 30 });
+
+    expect(view.client.terminal!.log).toEqual([
+      "100x30",
+      "printed at 100",
+      "127x30",
+    ]);
+  });
+
+  it("closes its shell once, as its pane closes", () => {
+    const { view, terminal } = fitted("session");
+
+    closeSession("session");
+
+    expect(api.terminal.close).toHaveBeenCalledExactlyOnceWith("session");
+    expect(view.disposed).toBe(true);
+    expect(terminal.log).toEqual([]);
+  });
+
+  it("closes a shell no view opened yet, as its pane closes", () => {
+    const view = open("session");
+
+    closeSession("session");
+    closeSession("never-shown");
+
+    expect(api.terminal.close.mock.calls).toEqual([
+      ["session"],
+      ["never-shown"],
+    ]);
+    expect(view.disposed).toBe(true);
+  });
+
+  it("closes its terminal, but not its shell again, once its shell exited", () => {
+    const { view, terminal } = fitted("session");
+
+    disposeSession("session");
+    view.client.close();
+
+    expect(terminal.log).toEqual(["closed"]);
+    expect(view.disposed).toBe(true);
+    expect(api.terminal.close).not.toHaveBeenCalled();
   });
 
   it("is reported to main as it goes off screen, and on again", () => {
@@ -240,7 +346,7 @@ describe("a session's terminal", () => {
         layout: { id: "layout", type: "pane", paneId: "session" },
       } as Tab,
     ]);
-    const { options } = open("session");
+    const { options } = open("session").client;
     const cwd = () => (tabsAtom.get()[0].panes.session as TerminalPane).cwd;
 
     options.onWorkingDirectory("file://host/Users/me/my%20app");
@@ -298,7 +404,7 @@ describe("a terminal's links", () => {
     const entry = getOrCreate("session", settings);
     entry.onLink = vi.fn();
     const { options } = entry.view as unknown as InstanceType<
-      typeof views.FakeTerminalView
+      typeof thrush.FakeTerminalView
     >;
 
     options.onLink(url, new MouseEvent("mouseup", { metaKey: true }));
@@ -336,8 +442,9 @@ describe("a synchronized tab", () => {
       } as Tab,
     ]);
     activeTabIdAtom.set("tab");
-    const type = (sessionId: string, text: string) =>
-      open(sessionId).options.onInput(new TextEncoder().encode(text));
+    const ptys = { left: fitted("left").pty, right: fitted("right").pty };
+    const type = (sessionId: "left" | "right", text: string) =>
+      ptys[sessionId].write(new TextEncoder().encode(text));
 
     type("left", "ls\r");
     type("right", "x");

@@ -17,6 +17,7 @@ import {
   newCanvasPane,
   newEditorPane,
   removePane,
+  type RemovePaneOptions,
   setPaneMuted,
   updateTerminalSessionProperty,
 } from "@features/workbench/client/actions/pane";
@@ -390,7 +391,7 @@ export function setTabMuted(tabId: string, muted: boolean) {
   }
 }
 
-type CloseTabOptions = {
+type CloseTabOptions = RemovePaneOptions & {
   force?: boolean;
   openReplacement?: boolean;
 };
@@ -416,7 +417,7 @@ export function isLastStripTab(tabs: readonly Tab[], tabId: string): boolean {
 }
 
 export function closeTab(tabId: string, options: CloseTabOptions = {}) {
-  const { force = false, openReplacement = true } = options;
+  const { force = false, openReplacement = true, skipTerminalClose } = options;
   const tabs = tabsAtom.get();
   const targetTab = tabs.find((tab) => tab.id === tabId);
   if (!targetTab || (targetTab.locked && !force)) {
@@ -438,7 +439,7 @@ export function closeTab(tabId: string, options: CloseTabOptions = {}) {
     activeTabIdAtom.set(nextActiveTabId);
   }
 
-  disposePanes(Object.values(targetTab.panes));
+  disposePanes(Object.values(targetTab.panes), { skipTerminalClose });
 
   // Clean up tab state tracking for the closed tab
   tabStateAtom.set(
@@ -779,7 +780,7 @@ export function registerTabEventHandlers() {
       if (targetPane) {
         const paneCount = Object.keys(tab.panes).length;
         if (paneCount <= 1) {
-          closeTab(tab.id, { force: true });
+          closeTab(tab.id, { force: true, skipTerminalClose: true });
         } else {
           removePane(tab.id, targetPane.id, { skipTerminalClose: true });
         }

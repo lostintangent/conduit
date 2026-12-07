@@ -25,8 +25,11 @@ plugin({
 });
 
 // Thrush fetches its wasm as it loads, which happy-dom can't, so tests get a
-// view that does nothing, which a test can mock again to watch its views.
-mock.module("thrush", () => ({ TerminalView: class {} }));
+// client and view that do nothing, which a test can mock again to watch them.
+mock.module("thrush", () => ({
+  TerminalClient: class {},
+  TerminalView: class {},
+}));
 
 // happy-dom doesn't load stylesheets, and by default it fails each one with an
 // `error` event, which React reports as uncaught for the stylesheets it manages

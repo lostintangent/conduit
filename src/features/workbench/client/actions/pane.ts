@@ -5,7 +5,10 @@ import {
 } from "@features/browser/client/webview";
 import { deleteCanvasState } from "@features/canvas/client/canvasStore";
 import { disposeEditorPane } from "@features/editor/components/EditorPaneAnchor";
-import { disposeSession } from "@features/terminal/client/terminalViews";
+import {
+  closeSession,
+  disposeSession,
+} from "@features/terminal/client/terminalViews";
 import {
   exitFocusMode,
   isFocusModeActive,
@@ -958,7 +961,8 @@ export function openCanvasPane(
   return pane.id;
 }
 
-type RemovePaneOptions = {
+export type RemovePaneOptions = {
+  // The pane's shell exited by itself, so there's none to close
   skipTerminalClose?: boolean;
 };
 
@@ -976,8 +980,8 @@ export function disposePanes(
         getWebview(pane.id)?.remove();
         break;
       case "terminal":
-        disposeSession(pane.sessionId);
-        if (!skipTerminalClose) api.terminal.close(pane.sessionId);
+        if (skipTerminalClose) disposeSession(pane.sessionId);
+        else closeSession(pane.sessionId);
         break;
       case "editor":
         disposeEditorPane(pane.id);

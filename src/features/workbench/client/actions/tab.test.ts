@@ -7,6 +7,7 @@ const { mockApi } = vi.hoisted(() => {
       create: vi.fn(),
       captureCommand: vi.fn(),
       input: vi.fn(),
+      close: vi.fn(),
       on: vi.fn(),
     },
     workbench: { on: vi.fn() },
@@ -894,6 +895,16 @@ describe("a tab whose terminal hasn't shown yet", () => {
     expect(tab.panes[tab.activePaneId]).toMatchObject({
       title: "npm run dev",
     });
+  });
+
+  it("closes once its shell exits, without closing the shell again", () => {
+    const [, listener] = mockApi.terminal.on.mock.calls.find(
+      ([event]) => event === "exit",
+    )!;
+    listener({ sessionId: "session-1" });
+
+    expect(tabsAtom.get().map((tab) => tab.id)).toEqual(["shown-tab"]);
+    expect(mockApi.terminal.close).not.toHaveBeenCalled();
   });
 });
 
