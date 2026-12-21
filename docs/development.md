@@ -2,7 +2,7 @@
 
 ## Setup
 
-Install Node 22.13 or newer, which Electron Forge needs, and [Bun](https://bun.sh) canary (`bun upgrade --canary`). Then run `bun install` and `bun start`. `bun install` also adds a pre-commit hook that lints and formats staged files.
+Install Node 22.22.2 or newer (or 24.15 or newer), which node-gyp 13 needs for the watcher build, and [Bun](https://bun.sh) canary (`bun upgrade --canary`). Then run `bun install` and `bun start`. `bun install` also adds a pre-commit hook that lints and formats staged files.
 
 ## Checks
 
